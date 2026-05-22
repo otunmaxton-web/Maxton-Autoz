@@ -263,7 +263,10 @@ async def google_session(body: GoogleSessionIn):
 @api.get("/vehicles")
 async def list_vehicles(authorization: Optional[str] = Header(None)):
     user = await get_current_user(authorization)
-    items = await db.vehicles.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(50)
+    items = await db.vehicles.find(
+        {"user_id": user["user_id"]},
+        {"_id": 0, "vehicle_id": 1, "make": 1, "model": 1, "year": 1, "color": 1, "plate": 1},
+    ).to_list(50)
     return {"vehicles": items}
 
 
@@ -297,7 +300,10 @@ async def services():
 @api.get("/providers/nearby")
 async def nearby_providers(lat: float = 0, lng: float = 0):
     # Seed-style mock nearby providers (online)
-    providers = await db.users.find({"role": "provider", "online": True}, {"_id": 0, "password": 0}).to_list(20)
+    providers = await db.users.find(
+        {"role": "provider", "online": True},
+        {"_id": 0, "user_id": 1, "name": 1, "rating": 1, "vehicle_type": 1, "online": 1},
+    ).to_list(20)
     # Add mock distance/eta
     out = []
     for p in providers:
@@ -349,7 +355,12 @@ async def create_booking(body: BookingIn, authorization: Optional[str] = Header(
 async def list_bookings(authorization: Optional[str] = Header(None)):
     user = await get_current_user(authorization)
     q = {"user_id": user["user_id"]} if user["role"] == "customer" else {"provider_id": user["user_id"]}
-    items = await db.bookings.find(q, {"_id": 0}).sort("created_at", -1).to_list(100)
+    items = await db.bookings.find(
+        q,
+        {"_id": 0, "booking_id": 1, "service_id": 1, "service_name": 1, "status": 1,
+         "price": 1, "eta_min": 1, "provider_name": 1, "payment_status": 1,
+         "created_at": 1, "emergency": 1, "location": 1},
+    ).sort("created_at", -1).to_list(100)
     return {"bookings": items}
 
 
@@ -390,7 +401,9 @@ async def provider_jobs(authorization: Optional[str] = Header(None)):
     # Show jobs assigned to this provider + open jobs (searching)
     mine = await db.bookings.find(
         {"$or": [{"provider_id": user["user_id"]}, {"status": "searching"}]},
-        {"_id": 0},
+        {"_id": 0, "booking_id": 1, "service_id": 1, "service_name": 1, "status": 1,
+         "price": 1, "eta_min": 1, "emergency": 1, "location": 1, "notes": 1,
+         "created_at": 1},
     ).sort("created_at", -1).to_list(50)
     return {"jobs": mine}
 
