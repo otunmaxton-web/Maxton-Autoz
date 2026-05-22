@@ -1,0 +1,137 @@
+{
+  "app_name": "Maxton Autoz",
+  "platform": "React Native Expo",
+  "theme_archetype": "Hybrid: Performance Pro (Tactical) + Jewel & Luxury (Premium Dark Mode)",
+  "vibe": "Uber + AAA + High-End Automotive. Sleek, fast, trustworthy, optimized for emergencies.",
+  "colors": {
+    "dark_mode": {
+      "background_base": "#0A0A0C",
+      "background_surface": "#1C1C1E",
+      "background_glass": "rgba(28, 28, 30, 0.7)",
+      "text_primary": "#FFFFFF",
+      "text_secondary": "#A1A1AA",
+      "border": "#27272A"
+    },
+    "light_mode": {
+      "background_base": "#F8F9FA",
+      "background_surface": "#FFFFFF",
+      "background_glass": "rgba(255, 255, 255, 0.8)",
+      "text_primary": "#0A0A0C",
+      "text_secondary": "#71717A",
+      "border": "#E4E4E7"
+    },
+    "brand": {
+      "primary": "#007AFF",
+      "primary_glow": "rgba(0, 122, 255, 0.4)",
+      "emergency_cta": "#FF3B30",
+      "emergency_glow": "rgba(255, 59, 48, 0.5)",
+      "success": "#34C759",
+      "warning": "#FF9500"
+    }
+  },
+  "typography": {
+    "fonts": {
+      "heading": "Manrope",
+      "body": "Inter"
+    },
+    "scale": {
+      "h1": { "fontSize": 32, "lineHeight": 40, "fontFamily": "Manrope-Bold", "letterSpacing": -1 },
+      "h2": { "fontSize": 24, "lineHeight": 32, "fontFamily": "Manrope-Bold", "letterSpacing": -0.5 },
+      "h3": { "fontSize": 20, "lineHeight": 28, "fontFamily": "Manrope-SemiBold", "letterSpacing": -0.3 },
+      "body_large": { "fontSize": 18, "lineHeight": 26, "fontFamily": "Inter-Regular" },
+      "body": { "fontSize": 16, "lineHeight": 24, "fontFamily": "Inter-Regular" },
+      "label": { "fontSize": 12, "lineHeight": 16, "fontFamily": "Inter-Medium", "textTransform": "uppercase", "letterSpacing": 1.2 }
+    }
+  },
+  "design_system_rules": {
+    "spacing": "Generous spacing. React Native padding increments of 4 (e.g., 8, 16, 24, 32). Containers with borders must have p-24.",
+    "borders": "1px subtle solid borders for structure (Tactical Minimalism). Avoid soft muddy shadows. Use border-[#27272A] in dark mode.",
+    "radii": "Sharp but safe. 12px for cards, 100px for pill buttons.",
+    "glassmorphism": "Use Expo BlurView for sticky headers, map overlays, and bottom sheets. Must have a 1px inner stroke to separate from background.",
+    "accessibility": "Stressed user context. Minimum touch target 48x48. Contrast ratio > 4.5:1. 'Request Help Now' must be the largest, highest-contrast element on screen.",
+    "icons": "lucide-react-native. Consistent stroke width (2px)."
+  },
+  "components": {
+    "buttons": {
+      "primary": "Pill shape, Electric Blue bg, White text, scale down slightly on press.",
+      "emergency": "Massive tap target. Safety Orange bg, pulsing glow effect, bold white text 'REQUEST HELP NOW'.",
+      "secondary": "Transparent bg, 1px border, white text."
+    },
+    "cards": {
+      "service_type": "Rectangular bento-style cards. Surface bg, 1px border, subtle icon on left, label on right. Active state gets Electric Blue border."
+    },
+    "bottom_sheet": "@gorhom/bottom-sheet. Used heavily for map interaction, provider tracking, and service selection. Should have a BlurView background."
+  },
+  "screens": {
+    "Splash": {
+      "layout": "Centered logo (metallic silver/white) on Obsidian background.",
+      "motion": "Subtle fade in, wait 1.5s, slide up transition to Onboarding."
+    },
+    "Onboarding": {
+      "layout": "Full-screen images (use provided URLs) with deep gradient overlay at the bottom. Bold Manrope headings, pill CTA 'Get Started'.",
+      "content": "Value props: 'Stranded? We're on our way', 'Premium roadside care', 'Track your rescue in real-time'."
+    },
+    "Auth": {
+      "layout": "Clean input forms. Email/Password + Google Sign-In. Role toggle switch (Customer / Provider) at the top.",
+      "styling": "Inputs have 1px border, floating labels or clear placeholders. Dark mode inputs use #1C1C1E bg."
+    },
+    "Customer_Home": {
+      "layout": "Z-Stack. Base layer is full-screen react-native-maps (dark map style). Floating header with user profile & active vehicle. Floating massive 'Request Help Now' button at bottom center.",
+      "service_grid": "Horizontal ScrollView or bottom sheet containing quick service cards (Tow Truck, Tire Change, Battery Boost, etc.) above the emergency button."
+    },
+    "Service_Detail_Booking": {
+      "layout": "Bottom sheet expands. Map auto-detects GPS. Step 1: Select issue details. Step 2: Confirm vehicle (dropdown). Step 3: Swipe to confirm booking (prevents accidental taps)."
+    },
+    "Live_Tracking": {
+      "layout": "Map view with live route line. Bottom sheet showing Provider Profile (photo, name, rating, vehicle type), massive ETA timer, and Quick Action buttons (Call, Chat, Cancel).",
+      "visuals": "Pulse animation on provider map marker."
+    },
+    "Chat_System": {
+      "layout": "Standard chat UI. Dark surface bg. User bubbles: Electric Blue. Provider bubbles: Metallic Gray.",
+      "ai_diagnosis": "Pre-booking AI chat to help identify the issue. E.g., 'My car won't start and makes a clicking sound' -> AI suggests Battery Boost."
+    },
+    "Vehicle_Profile": {
+      "layout": "List view of saved vehicles. Add vehicle form (Make/Model/Year/Color/Plate). Highlight active vehicle."
+    },
+    "Service_History": {
+      "layout": "Feed of past jobs. Date, Service Type, Provider, Cost. Tap to view invoice/receipt and re-rate."
+    },
+    "Account_Settings": {
+      "layout": "Standard list group UI. Profile details, payment methods (Stripe integration UI), dark/light toggle, help center."
+    },
+    "Provider_Home": {
+      "layout": "Control Room layout. Massive availability toggle (Online/Offline) at top. Job Feed (FlatList) below. Jobs appear as high-contrast cards indicating distance, payout, and service type."
+    },
+    "Provider_Earnings": {
+      "layout": "Dashboard grid. Big number 'Today's Earnings', weekly chart, breakdown by service type. Clean, data-heavy, professional."
+    },
+    "Provider_Job_Detail": {
+      "layout": "Map showing route to stranded user. Customer details, vehicle info. Action buttons: 'Accept Job', 'Navigate', 'Arrived', 'Job Complete'."
+    }
+  },
+  "image_urls": {
+    "onboarding_stranded_car": {
+      "url": "https://static.prod-images.emergentagent.com/jobs/d17c5671-4825-4ad1-b714-c2bb57a54c33/images/1b03a7b63c0e10e2391cdde3854adad5fe386c038634cbd9e9750a319d58dfe3.png",
+      "description": "Cinematic shot of stranded premium sports car at night. Use in onboarding screen 1."
+    },
+    "onboarding_mechanic": {
+      "url": "https://static.prod-images.emergentagent.com/jobs/d17c5671-4825-4ad1-b714-c2bb57a54c33/images/4dc20aa6415e6c237aa364067ffbf1f56a374297b62a9ed26e04c218d0ce1d59.png",
+      "description": "Trustworthy professional mechanic in garage. Use in onboarding screen 2 or Provider App splash."
+    },
+    "service_tow_truck": {
+      "url": "https://static.prod-images.emergentagent.com/jobs/d17c5671-4825-4ad1-b714-c2bb57a54c33/images/83acc53abf9d18555c82c2d81c1700e3cdf8e515ec47e1f2c4625170cb660b08.png",
+      "description": "Top-down view of premium tow truck. Use as category image for Towing Service or background in booking flow."
+    }
+  },
+  "instructions_to_main_agent": [
+    "This is a React Native Expo app, NOT a web app. Do NOT use div, span, or html tags. Use View, Text, ScrollView, FlatList.",
+    "File extensions should be .js.",
+    "All components must be styled using StyleSheet.create or NativeWind (if configured), ensuring deep dark mode defaults.",
+    "Do NOT use shadcn UI components. Use React Native primitives or Expo recommended libraries.",
+    "For maps, use react-native-maps with a custom dark map style JSON to match the #0A0A0C aesthetic.",
+    "For the bottom sheet, integrate @gorhom/bottom-sheet.",
+    "Ensure all interactive elements (TouchableOpacity, Pressable, TextInput) include a role-based data-testid (e.g., data-testid='login-submit-button').",
+    "Stressed User UX: Do not hide critical actions (Call, SOS, Cancel) in hamburger menus. They must be present on the main screen.",
+    "Avoid using pure black (#000000). Use the defined Obsidian (#0A0A0C) to maintain the premium feel."
+  ]
+}
