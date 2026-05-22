@@ -1,75 +1,608 @@
-from fastapi import FastAPI, APIRouter
+"""Maxton Autoz - Roadside Assistance Backend
+FastAPI + MongoDB + JWT + Emergent Google Auth + Stripe + Emergent LLM
+"""
+import os
+import uuid
+import logging
+import random
+from pathlib import Path
+from datetime import datetime, timedelta, timezone
+from typing import List, Optional, Literal
+
+from fastapi import FastAPI, APIRouter, HTTPException, Header, Request, status
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
-import os
-import logging
-from pathlib import Path
-from pydantic import BaseModel, Field
-from typing import List
-import uuid
-from datetime import datetime
+from pydantic import BaseModel, EmailStr, Field
+import bcrypt
+import jwt as pyjwt
+import httpx
+import stripe
+from emergentintegrations.llm.chat import LlmChat, UserMessage
 
-
+# --- Setup ---
 ROOT_DIR = Path(__file__).parent
-load_dotenv(ROOT_DIR / '.env')
+load_dotenv(ROOT_DIR / ".env")
 
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
+MONGO_URL = os.environ["MONGO_URL"]
+DB_NAME = os.environ["DB_NAME"]
+JWT_SECRET = os.environ["JWT_SECRET"]
+EMERGENT_LLM_KEY = os.environ.get("EMERGENT_LLM_KEY", "")
+STRIPE_API_KEY = os.environ.get("STRIPE_API_KEY", "")
+APP_BASE_URL = os.environ.get("APP_BASE_URL", "")
 
-# Create the main app without a prefix
-app = FastAPI()
+stripe.api_key = STRIPE_API_KEY
 
-# Create a router with the /api prefix
-api_router = APIRouter(prefix="/api")
+client = AsyncIOMotorClient(MONGO_URL)
+db = client[DB_NAME]
+
+app = FastAPI(title="Maxton Autoz API")
+api = APIRouter(prefix="/api")
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("maxton")
 
 
-# Define Models
-class StatusCheck(BaseModel):
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+# --- Models ---
+class UserRegister(BaseModel):
+    email: EmailStr
+    password: str
+    name: str
+    phone: Optional[str] = None
+    role: Literal["customer", "provider"] = "customer"
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
 
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
+class UserLogin(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class GoogleSessionIn(BaseModel):
+    session_id: str
+    role: Literal["customer", "provider"] = "customer"
+
+
+class VehicleIn(BaseModel):
+    make: str
+    model: str
+    year: int
+    color: Optional[str] = None
+    plate: str
+
+
+class BookingIn(BaseModel):
+    service_id: str
+    vehicle_id: Optional[str] = None
+    location_lat: float
+    location_lng: float
+    location_address: Optional[str] = ""
+    notes: Optional[str] = ""
+    emergency: bool = False
+
+
+class AIChatIn(BaseModel):
+    session_id: str
+    message: str
+
+
+class CheckoutIn(BaseModel):
+    booking_id: str
+    amount: int  # cents
+    currency: str = "usd"
+
+
+class AvailabilityIn(BaseModel):
+    online: bool
+
+
+class JobActionIn(BaseModel):
+    booking_id: str
+    action: Literal["accept", "decline", "arrived", "complete"]
+
+
+class RatingIn(BaseModel):
+    booking_id: str
+    stars: int
+    comment: Optional[str] = ""
+
+
+# --- Helpers ---
+def hash_password(pw: str) -> str:
+    return bcrypt.hashpw(pw.encode(), bcrypt.gensalt()).decode()
+
+
+def verify_password(pw: str, hashed: str) -> bool:
+    try:
+        return bcrypt.checkpw(pw.encode(), hashed.encode())
+    except Exception:
+        return False
+
+
+def make_token(user_id: str) -> str:
+    payload = {
+        "user_id": user_id,
+        "exp": datetime.now(timezone.utc) + timedelta(days=30),
+    }
+    return pyjwt.encode(payload, JWT_SECRET, algorithm="HS256")
+
+
+async def get_current_user(authorization: Optional[str] = Header(None)):
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    token = authorization.split(" ", 1)[1]
+    # Try JWT first
+    try:
+        payload = pyjwt.decode(token, JWT_SECRET, algorithms=["HS256"])
+        user_id = payload.get("user_id")
+        user = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password": 0})
+        if user:
+            return user
+    except Exception:
+        pass
+    # Try Emergent session token
+    sess = await db.user_sessions.find_one({"session_token": token}, {"_id": 0})
+    if sess:
+        exp = sess.get("expires_at")
+        if isinstance(exp, datetime) and exp.tzinfo is None:
+            exp = exp.replace(tzinfo=timezone.utc)
+        if exp and exp > datetime.now(timezone.utc):
+            user = await db.users.find_one({"user_id": sess["user_id"]}, {"_id": 0, "password": 0})
+            if user:
+                return user
+    raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+
+# --- Services catalog (static seed) ---
+SERVICES = [
+    {"id": "tow_light", "name": "Light-Duty Tow", "category": "tow", "icon": "truck", "base_price": 7500, "eta_min": 25, "desc": "Standard car towing up to 10 miles"},
+    {"id": "tow_heavy", "name": "Heavy-Duty Tow", "category": "tow", "icon": "truck", "base_price": 18000, "eta_min": 40, "desc": "Trucks, SUVs, and heavy vehicles"},
+    {"id": "tow_flatbed", "name": "Flatbed Tow", "category": "tow", "icon": "truck", "base_price": 11000, "eta_min": 30, "desc": "Luxury / AWD safe flatbed transport"},
+    {"id": "tire_change", "name": "Tire Change", "category": "tire", "icon": "circle", "base_price": 5500, "eta_min": 20, "desc": "Flat tire replacement with spare"},
+    {"id": "tire_swap", "name": "Seasonal Tire Swap", "category": "tire", "icon": "circle", "base_price": 6500, "eta_min": 30, "desc": "Mobile seasonal tire installation"},
+    {"id": "battery_boost", "name": "Battery Boost", "category": "battery", "icon": "battery-charging", "base_price": 4500, "eta_min": 15, "desc": "Jump start your dead battery"},
+    {"id": "fuel_delivery", "name": "Fuel Delivery", "category": "fuel", "icon": "fuel", "base_price": 5000, "eta_min": 25, "desc": "Emergency fuel delivered to you"},
+    {"id": "lockout", "name": "Lockout Assistance", "category": "lockout", "icon": "key", "base_price": 6000, "eta_min": 20, "desc": "Locked keys in your car?"},
+    {"id": "mechanic", "name": "Mobile Mechanic", "category": "mechanic", "icon": "wrench", "base_price": 9500, "eta_min": 35, "desc": "Certified mechanic at your location"},
+]
+
+
+# --- Auth Routes ---
+@api.post("/auth/register")
+async def register(body: UserRegister):
+    existing = await db.users.find_one({"email": body.email})
+    if existing:
+        raise HTTPException(400, "Email already registered")
+    user_id = f"user_{uuid.uuid4().hex[:12]}"
+    user_doc = {
+        "user_id": user_id,
+        "email": body.email,
+        "name": body.name,
+        "phone": body.phone,
+        "role": body.role,
+        "password": hash_password(body.password),
+        "online": False,
+        "rating": 5.0,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.users.insert_one(user_doc)
+    token = make_token(user_id)
+    return {"token": token, "user": {k: v for k, v in user_doc.items() if k not in ("_id", "password")}}
+
+
+@api.post("/auth/login")
+async def login(body: UserLogin):
+    user = await db.users.find_one({"email": body.email})
+    if not user or not verify_password(body.password, user.get("password", "")):
+        raise HTTPException(401, "Invalid credentials")
+    token = make_token(user["user_id"])
+    user.pop("_id", None)
+    user.pop("password", None)
+    return {"token": token, "user": user}
+
+
+@api.get("/auth/me")
+async def me(user=None):
+    user = await get_current_user(user) if isinstance(user, str) else None
+    raise HTTPException(401, "Use header")
+
+
+@api.get("/auth/me-secure")
+async def me_secure(authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    return {"user": user}
+
+
+@api.post("/auth/google/session")
+async def google_session(body: GoogleSessionIn):
+    """Exchange Emergent session_id for app session_token and create/find user."""
+    async with httpx.AsyncClient(timeout=15) as cli:
+        resp = await cli.get(
+            "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data",
+            headers={"X-Session-ID": body.session_id},
+        )
+    if resp.status_code != 200:
+        raise HTTPException(401, "Google session invalid")
+    data = resp.json()
+    email = data["email"]
+    name = data.get("name", email.split("@")[0])
+    picture = data.get("picture")
+    session_token = data["session_token"]
+
+    user = await db.users.find_one({"email": email})
+    if not user:
+        user_id = f"user_{uuid.uuid4().hex[:12]}"
+        user_doc = {
+            "user_id": user_id,
+            "email": email,
+            "name": name,
+            "picture": picture,
+            "role": body.role,
+            "online": False,
+            "rating": 5.0,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        await db.users.insert_one(user_doc)
+        user = user_doc
+    user.pop("_id", None)
+    user.pop("password", None)
+
+    await db.user_sessions.update_one(
+        {"session_token": session_token},
+        {"$set": {
+            "session_token": session_token,
+            "user_id": user["user_id"],
+            "expires_at": datetime.now(timezone.utc) + timedelta(days=7),
+            "created_at": datetime.now(timezone.utc),
+        }},
+        upsert=True,
+    )
+    return {"token": session_token, "user": user}
+
+
+# --- Vehicles ---
+@api.get("/vehicles")
+async def list_vehicles(authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    items = await db.vehicles.find({"user_id": user["user_id"]}, {"_id": 0}).to_list(50)
+    return {"vehicles": items}
+
+
+@api.post("/vehicles")
+async def create_vehicle(body: VehicleIn, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    doc = {
+        "vehicle_id": f"veh_{uuid.uuid4().hex[:10]}",
+        "user_id": user["user_id"],
+        **body.model_dump(),
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.vehicles.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+
+@api.delete("/vehicles/{vehicle_id}")
+async def delete_vehicle(vehicle_id: str, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    await db.vehicles.delete_one({"vehicle_id": vehicle_id, "user_id": user["user_id"]})
+    return {"ok": True}
+
+
+# --- Services & Providers ---
+@api.get("/services")
+async def services():
+    return {"services": SERVICES}
+
+
+@api.get("/providers/nearby")
+async def nearby_providers(lat: float = 0, lng: float = 0):
+    # Seed-style mock nearby providers (online)
+    providers = await db.users.find({"role": "provider", "online": True}, {"_id": 0, "password": 0}).to_list(20)
+    # Add mock distance/eta
+    out = []
+    for p in providers:
+        out.append({
+            **p,
+            "distance_km": round(random.uniform(0.5, 6.0), 1),
+            "eta_min": random.randint(8, 35),
+            "lat": lat + random.uniform(-0.02, 0.02),
+            "lng": lng + random.uniform(-0.02, 0.02),
+        })
+    return {"providers": out}
+
+
+# --- Bookings ---
+@api.post("/bookings")
+async def create_booking(body: BookingIn, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    svc = next((s for s in SERVICES if s["id"] == body.service_id), None)
+    if not svc:
+        raise HTTPException(400, "Unknown service")
+    booking_id = f"bkg_{uuid.uuid4().hex[:10]}"
+    # Auto-assign nearest available provider (mock)
+    provider = await db.users.find_one(
+        {"role": "provider", "online": True}, {"_id": 0, "password": 0}
+    )
+    doc = {
+        "booking_id": booking_id,
+        "user_id": user["user_id"],
+        "service_id": body.service_id,
+        "service_name": svc["name"],
+        "vehicle_id": body.vehicle_id,
+        "location": {"lat": body.location_lat, "lng": body.location_lng, "address": body.location_address},
+        "notes": body.notes,
+        "emergency": body.emergency,
+        "price": svc["base_price"],
+        "eta_min": svc["eta_min"],
+        "status": "assigned" if provider else "searching",
+        "provider_id": provider["user_id"] if provider else None,
+        "provider_name": provider["name"] if provider else None,
+        "payment_status": "pending",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.bookings.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+
+@api.get("/bookings")
+async def list_bookings(authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    q = {"user_id": user["user_id"]} if user["role"] == "customer" else {"provider_id": user["user_id"]}
+    items = await db.bookings.find(q, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return {"bookings": items}
+
+
+@api.get("/bookings/{booking_id}")
+async def get_booking(booking_id: str, authorization: Optional[str] = Header(None)):
+    await get_current_user(authorization)
+    bkg = await db.bookings.find_one({"booking_id": booking_id}, {"_id": 0})
+    if not bkg:
+        raise HTTPException(404, "Not found")
+    return bkg
+
+
+@api.post("/bookings/{booking_id}/cancel")
+async def cancel_booking(booking_id: str, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    await db.bookings.update_one(
+        {"booking_id": booking_id, "user_id": user["user_id"]},
+        {"$set": {"status": "cancelled"}},
+    )
+    return {"ok": True}
+
+
+# --- Provider Routes ---
+@api.post("/provider/availability")
+async def set_availability(body: AvailabilityIn, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    if user["role"] != "provider":
+        raise HTTPException(403, "Provider only")
+    await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"online": body.online}})
+    return {"online": body.online}
+
+
+@api.get("/provider/jobs")
+async def provider_jobs(authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    if user["role"] != "provider":
+        raise HTTPException(403, "Provider only")
+    # Show jobs assigned to this provider + open jobs (searching)
+    mine = await db.bookings.find(
+        {"$or": [{"provider_id": user["user_id"]}, {"status": "searching"}]},
+        {"_id": 0},
+    ).sort("created_at", -1).to_list(50)
+    return {"jobs": mine}
+
+
+@api.post("/provider/job-action")
+async def job_action(body: JobActionIn, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    if user["role"] != "provider":
+        raise HTTPException(403, "Provider only")
+    status_map = {"accept": "assigned", "decline": "searching", "arrived": "arrived", "complete": "completed"}
+    update = {"status": status_map[body.action]}
+    if body.action == "accept":
+        update["provider_id"] = user["user_id"]
+        update["provider_name"] = user["name"]
+    await db.bookings.update_one({"booking_id": body.booking_id}, {"$set": update})
+    return {"ok": True, "status": update["status"]}
+
+
+@api.get("/provider/earnings")
+async def earnings(authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    if user["role"] != "provider":
+        raise HTTPException(403, "Provider only")
+    jobs = await db.bookings.find(
+        {"provider_id": user["user_id"], "status": "completed"}, {"_id": 0}
+    ).to_list(500)
+    total = sum(j.get("price", 0) for j in jobs)
+    # Weekly breakdown (mock split last 7 days)
+    today = datetime.now(timezone.utc).date()
+    weekly = []
+    for i in range(6, -1, -1):
+        d = today - timedelta(days=i)
+        day_total = 0
+        for j in jobs:
+            try:
+                jd = datetime.fromisoformat(j["created_at"].replace("Z", "+00:00")).date()
+                if jd == d:
+                    day_total += j["price"]
+            except Exception:
+                pass
+        weekly.append({"day": d.strftime("%a"), "amount": day_total})
+    return {
+        "total_cents": total,
+        "today_cents": weekly[-1]["amount"],
+        "jobs_completed": len(jobs),
+        "weekly": weekly,
+    }
+
+
+# --- AI Diagnose ---
+@api.post("/ai/diagnose")
+async def ai_diagnose(body: AIChatIn, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    if not EMERGENT_LLM_KEY:
+        raise HTTPException(500, "AI not configured")
+    chat = LlmChat(
+        api_key=EMERGENT_LLM_KEY,
+        session_id=f"diag_{user['user_id']}_{body.session_id}",
+        system_message=(
+            "You are an expert automotive technician for Maxton Autoz, a roadside assistance service. "
+            "Help the user diagnose their car issue in 2-3 short sentences. "
+            "Then recommend ONE service from this list: Light-Duty Tow, Heavy-Duty Tow, Flatbed Tow, "
+            "Tire Change, Battery Boost, Fuel Delivery, Lockout Assistance, Mobile Mechanic. "
+            "Format your response as: \n[Diagnosis: <text>]\n[Recommended: <service name>]\n[Urgency: low/medium/high]\n"
+            "Be empathetic — users may be stranded."
+        ),
+    ).with_model("anthropic", "claude-sonnet-4-5-20250929")
+    try:
+        reply = await chat.send_message(UserMessage(text=body.message))
+    except Exception as e:
+        logger.exception("AI error")
+        raise HTTPException(502, f"AI service error: {e}")
+    # Save to history
+    await db.ai_messages.insert_one({
+        "user_id": user["user_id"],
+        "session_id": body.session_id,
+        "user_msg": body.message,
+        "ai_reply": reply,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    })
+    return {"reply": reply}
+
+
+# --- Stripe Payments ---
+@api.post("/payments/create-checkout")
+async def create_checkout(body: CheckoutIn, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    bkg = await db.bookings.find_one({"booking_id": body.booking_id, "user_id": user["user_id"]}, {"_id": 0})
+    if not bkg:
+        raise HTTPException(404, "Booking not found")
+    try:
+        session = stripe.checkout.Session.create(
+            mode="payment",
+            line_items=[{
+                "price_data": {
+                    "currency": body.currency,
+                    "product_data": {"name": f"Maxton Autoz - {bkg['service_name']}"},
+                    "unit_amount": body.amount,
+                },
+                "quantity": 1,
+            }],
+            client_reference_id=body.booking_id,
+            success_url=f"{APP_BASE_URL}/payment-success?session_id={{CHECKOUT_SESSION_ID}}",
+            cancel_url=f"{APP_BASE_URL}/payment-cancel",
+            metadata={"booking_id": body.booking_id, "user_id": user["user_id"]},
+        )
+    except Exception as e:
+        logger.exception("Stripe error")
+        raise HTTPException(502, f"Stripe error: {e}")
+    await db.payments.insert_one({
+        "booking_id": body.booking_id,
+        "stripe_session_id": session.id,
+        "amount": body.amount,
+        "currency": body.currency,
+        "status": "pending",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    })
+    return {"checkout_url": session.url, "session_id": session.id}
+
+
+@api.get("/payments/status/{session_id}")
+async def payment_status(session_id: str, authorization: Optional[str] = Header(None)):
+    await get_current_user(authorization)
+    try:
+        session = stripe.checkout.Session.retrieve(session_id)
+    except Exception as e:
+        raise HTTPException(502, f"Stripe error: {e}")
+    if session.payment_status == "paid":
+        await db.payments.update_one({"stripe_session_id": session_id}, {"$set": {"status": "paid"}})
+        bkid = session.metadata.get("booking_id") if session.metadata else session.client_reference_id
+        if bkid:
+            await db.bookings.update_one({"booking_id": bkid}, {"$set": {"payment_status": "paid"}})
+    return {"status": session.status, "payment_status": session.payment_status}
+
+
+# --- Ratings ---
+@api.post("/ratings")
+async def rate(body: RatingIn, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    bkg = await db.bookings.find_one({"booking_id": body.booking_id, "user_id": user["user_id"]}, {"_id": 0})
+    if not bkg:
+        raise HTTPException(404, "Booking not found")
+    await db.ratings.insert_one({
+        "booking_id": body.booking_id,
+        "user_id": user["user_id"],
+        "provider_id": bkg.get("provider_id"),
+        "stars": body.stars,
+        "comment": body.comment,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    })
+    await db.bookings.update_one({"booking_id": body.booking_id}, {"$set": {"rating": body.stars}})
+    return {"ok": True}
+
+
+# --- Seed Providers ---
+@api.post("/seed")
+async def seed():
+    """Idempotent seed of demo providers."""
+    providers = [
+        {"email": "marcus@maxton.com", "name": "Marcus Reeves", "phone": "555-0101", "vehicle_type": "Flatbed Tow", "rating": 4.9},
+        {"email": "diana@maxton.com", "name": "Diana Cruz", "phone": "555-0102", "vehicle_type": "Mobile Mechanic Van", "rating": 4.8},
+        {"email": "jamal@maxton.com", "name": "Jamal Carter", "phone": "555-0103", "vehicle_type": "Heavy-Duty Tow", "rating": 5.0},
+    ]
+    for p in providers:
+        existing = await db.users.find_one({"email": p["email"]})
+        if existing:
+            continue
+        await db.users.insert_one({
+            "user_id": f"user_{uuid.uuid4().hex[:12]}",
+            "email": p["email"],
+            "name": p["name"],
+            "phone": p["phone"],
+            "vehicle_type": p["vehicle_type"],
+            "role": "provider",
+            "online": True,
+            "rating": p["rating"],
+            "password": hash_password("Provider@123"),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        })
+    count = await db.users.count_documents({"role": "provider"})
+    return {"ok": True, "providers": count}
+
+
+@api.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"app": "Maxton Autoz", "status": "ok"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.dict()
-    status_obj = StatusCheck(**status_dict)
-    _ = await db.status_checks.insert_one(status_obj.dict())
-    return status_obj
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    status_checks = await db.status_checks.find().to_list(1000)
-    return [StatusCheck(**status_check) for status_check in status_checks]
+# --- Startup ---
+@app.on_event("startup")
+async def on_start():
+    await db.users.create_index("email", unique=True)
+    await db.users.create_index("user_id", unique=True)
+    await db.user_sessions.create_index("session_token", unique=True)
+    await db.user_sessions.create_index("expires_at", expireAfterSeconds=0)
+    await db.bookings.create_index("booking_id", unique=True)
+    await db.vehicles.create_index("vehicle_id", unique=True)
+    # auto-seed providers on first start
+    if await db.users.count_documents({"role": "provider"}) == 0:
+        await seed()
 
-# Include the router in the main app
-app.include_router(api_router)
 
+@app.on_event("shutdown")
+async def on_stop():
+    client.close()
+
+
+app.include_router(api)
 app.add_middleware(
     CORSMiddleware,
-    allow_credentials=True,
     allow_origins=["*"],
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
-
-@app.on_event("shutdown")
-async def shutdown_db_client():
-    client.close()
