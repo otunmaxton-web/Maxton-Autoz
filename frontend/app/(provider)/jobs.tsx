@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, Switch, Alert, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { api, colors } from "@/src/api";
+import { api, colors, formatPrice } from "@/src/api";
 import { useAuth } from "@/src/context/AuthContext";
 
 export default function ProviderJobs() {
@@ -51,7 +51,7 @@ export default function ProviderJobs() {
           <View style={styles.jobCard} testID={`job-${item.booking_id}`}>
             <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
               <Text style={styles.jobSvc}>{item.service_name}</Text>
-              <Text style={styles.jobPrice}>${(item.price / 100).toFixed(0)}</Text>
+              <Text style={styles.jobPrice}>{formatPrice(item.price)}</Text>
             </View>
             <Text style={styles.jobLoc}>📍 {item.location?.address || "Customer location"}</Text>
             <Text style={styles.jobMeta}>ETA {item.eta_min}m · {item.emergency ? "🆘 EMERGENCY" : "Scheduled"}</Text>

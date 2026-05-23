@@ -3,7 +3,7 @@ import { View, Text, TouchableOpacity, ScrollView, StyleSheet, ImageBackground, 
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import { api, colors } from "@/src/api";
+import { api, colors, formatPrice, DEFAULT_LOCATION } from "@/src/api";
 import { useAuth } from "@/src/context/AuthContext";
 
 type Service = { id: string; name: string; category: string; icon: string; base_price: number; eta_min: number; desc: string };
@@ -19,7 +19,7 @@ export default function Home() {
     try {
       const [s, p] = await Promise.all([
         api.get("/services"),
-        api.get("/providers/nearby?lat=37.78&lng=-122.41"),
+        api.get(`/providers/nearby?lat=${DEFAULT_LOCATION.lat}&lng=${DEFAULT_LOCATION.lng}`),
       ]);
       setServices(s.data.services);
       setProviders(p.data.providers);
@@ -42,7 +42,7 @@ export default function Home() {
           <View style={styles.header}>
             <View>
               <Text style={styles.greeting}>Hi, {user?.name?.split(" ")[0] || "Driver"}</Text>
-              <Text style={styles.location}>📍 San Francisco, CA</Text>
+              <Text style={styles.location}>📍 {DEFAULT_LOCATION.address}</Text>
             </View>
             <TouchableOpacity testID="open-vehicles" onPress={() => router.push("/(customer)/vehicles")} style={styles.vehicleBtn}>
               <Text style={styles.vehicleBtnText}>🚗 My Vehicles</Text>
@@ -89,7 +89,7 @@ export default function Home() {
               >
                 <Text style={styles.serviceIcon}>{iconFor(s.category)}</Text>
                 <Text style={styles.serviceName}>{s.name}</Text>
-                <Text style={styles.servicePrice}>${(s.base_price / 100).toFixed(0)} · {s.eta_min}m</Text>
+                <Text style={styles.servicePrice}>{formatPrice(s.base_price)} · {s.eta_min}m</Text>
               </TouchableOpacity>
             ))}
           </View>

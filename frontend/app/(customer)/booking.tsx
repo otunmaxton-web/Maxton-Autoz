@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { api, colors } from "@/src/api";
+import { api, colors, formatPrice, DEFAULT_LOCATION } from "@/src/api";
 
 export default function Booking() {
   const { serviceId, emergency } = useLocalSearchParams<{ serviceId: string; emergency?: string }>();
@@ -29,9 +29,9 @@ export default function Booking() {
       const res = await api.post("/bookings", {
         service_id: serviceId,
         vehicle_id: selectedVehicle,
-        location_lat: 37.78,
-        location_lng: -122.41,
-        location_address: "San Francisco, CA",
+        location_lat: DEFAULT_LOCATION.lat,
+        location_lng: DEFAULT_LOCATION.lng,
+        location_address: DEFAULT_LOCATION.address,
         notes,
         emergency: emergency === "1",
       });
@@ -54,7 +54,7 @@ export default function Booking() {
         <View style={styles.priceBox}>
           <View>
             <Text style={styles.priceLabel}>ESTIMATED COST</Text>
-            <Text style={styles.priceVal}>${(service.base_price / 100).toFixed(0)}</Text>
+            <Text style={styles.priceVal}>{formatPrice(service.base_price)}</Text>
           </View>
           <View>
             <Text style={styles.priceLabel}>ETA</Text>
@@ -77,12 +77,12 @@ export default function Booking() {
 
         <Text style={styles.section}>PICKUP LOCATION</Text>
         <View style={styles.locBox}>
-          <Text style={{ color: "#fff", fontWeight: "700" }}>📍 San Francisco, CA</Text>
-          <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 4 }}>GPS auto-detected · 37.78, -122.41</Text>
+          <Text style={{ color: "#fff", fontWeight: "700" }}>📍 {DEFAULT_LOCATION.address}</Text>
+          <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 4 }}>GPS auto-detected · {DEFAULT_LOCATION.lat}, {DEFAULT_LOCATION.lng}</Text>
         </View>
 
         <TouchableOpacity testID="confirm-booking" style={styles.cta} onPress={confirm} disabled={busy}>
-          <Text style={styles.ctaText}>{busy ? "BOOKING..." : `CONFIRM · $${(service.base_price / 100).toFixed(0)}`}</Text>
+          <Text style={styles.ctaText}>{busy ? "BOOKING..." : `CONFIRM · ${formatPrice(service.base_price)}`}</Text>
         </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>

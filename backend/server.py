@@ -87,8 +87,8 @@ class AIChatIn(BaseModel):
 
 class CheckoutIn(BaseModel):
     booking_id: str
-    amount: int  # cents
-    currency: str = "usd"
+    amount: int  # kobo (1 NGN = 100 kobo)
+    currency: str = "ngn"
 
 
 class AvailabilityIn(BaseModel):
@@ -152,17 +152,17 @@ async def get_current_user(authorization: Optional[str] = Header(None)):
     raise HTTPException(status_code=401, detail="Invalid or expired token")
 
 
-# --- Services catalog (static seed) ---
+# --- Services catalog (Nigeria pricing, stored in kobo) ---
 SERVICES = [
-    {"id": "tow_light", "name": "Light-Duty Tow", "category": "tow", "icon": "truck", "base_price": 7500, "eta_min": 25, "desc": "Standard car towing up to 10 miles"},
-    {"id": "tow_heavy", "name": "Heavy-Duty Tow", "category": "tow", "icon": "truck", "base_price": 18000, "eta_min": 40, "desc": "Trucks, SUVs, and heavy vehicles"},
-    {"id": "tow_flatbed", "name": "Flatbed Tow", "category": "tow", "icon": "truck", "base_price": 11000, "eta_min": 30, "desc": "Luxury / AWD safe flatbed transport"},
-    {"id": "tire_change", "name": "Tire Change", "category": "tire", "icon": "circle", "base_price": 5500, "eta_min": 20, "desc": "Flat tire replacement with spare"},
-    {"id": "tire_swap", "name": "Seasonal Tire Swap", "category": "tire", "icon": "circle", "base_price": 6500, "eta_min": 30, "desc": "Mobile seasonal tire installation"},
-    {"id": "battery_boost", "name": "Battery Boost", "category": "battery", "icon": "battery-charging", "base_price": 4500, "eta_min": 15, "desc": "Jump start your dead battery"},
-    {"id": "fuel_delivery", "name": "Fuel Delivery", "category": "fuel", "icon": "fuel", "base_price": 5000, "eta_min": 25, "desc": "Emergency fuel delivered to you"},
-    {"id": "lockout", "name": "Lockout Assistance", "category": "lockout", "icon": "key", "base_price": 6000, "eta_min": 20, "desc": "Locked keys in your car?"},
-    {"id": "mechanic", "name": "Mobile Mechanic", "category": "mechanic", "icon": "wrench", "base_price": 9500, "eta_min": 35, "desc": "Certified mechanic at your location"},
+    {"id": "tow_light", "name": "Light-Duty Tow", "category": "tow", "icon": "truck", "base_price": 1800000, "eta_min": 25, "desc": "Standard car towing within Lagos (up to 15 km)"},
+    {"id": "tow_heavy", "name": "Heavy-Duty Tow", "category": "tow", "icon": "truck", "base_price": 5500000, "eta_min": 40, "desc": "Trucks, SUVs, and heavy vehicles"},
+    {"id": "tow_flatbed", "name": "Flatbed Tow", "category": "tow", "icon": "truck", "base_price": 3500000, "eta_min": 30, "desc": "Luxury / AWD safe flatbed transport"},
+    {"id": "tire_change", "name": "Tire Change", "category": "tire", "icon": "circle", "base_price": 1000000, "eta_min": 20, "desc": "Flat tire replacement with spare"},
+    {"id": "tire_swap", "name": "Seasonal Tire Swap", "category": "tire", "icon": "circle", "base_price": 1200000, "eta_min": 30, "desc": "Mobile tire installation"},
+    {"id": "battery_boost", "name": "Battery Boost", "category": "battery", "icon": "battery-charging", "base_price": 700000, "eta_min": 15, "desc": "Jump start your dead battery"},
+    {"id": "fuel_delivery", "name": "Fuel Delivery", "category": "fuel", "icon": "fuel", "base_price": 800000, "eta_min": 25, "desc": "Emergency petrol or diesel delivered to you"},
+    {"id": "lockout", "name": "Lockout Assistance", "category": "lockout", "icon": "key", "base_price": 1000000, "eta_min": 20, "desc": "Locked keys in your car?"},
+    {"id": "mechanic", "name": "Mobile Mechanic", "category": "mechanic", "icon": "wrench", "base_price": 2000000, "eta_min": 35, "desc": "Certified mechanic at your location"},
 ]
 
 
@@ -561,11 +561,13 @@ async def rate(body: RatingIn, authorization: Optional[str] = Header(None)):
 # --- Seed Providers ---
 @api.post("/seed")
 async def seed():
-    """Idempotent seed of demo providers."""
+    """Idempotent seed of demo providers (Nigeria launch)."""
+    # Remove legacy US providers if present
+    await db.users.delete_many({"email": {"$in": ["marcus@maxton.com", "diana@maxton.com", "jamal@maxton.com"]}})
     providers = [
-        {"email": "marcus@maxton.com", "name": "Marcus Reeves", "phone": "555-0101", "vehicle_type": "Flatbed Tow", "rating": 4.9},
-        {"email": "diana@maxton.com", "name": "Diana Cruz", "phone": "555-0102", "vehicle_type": "Mobile Mechanic Van", "rating": 4.8},
-        {"email": "jamal@maxton.com", "name": "Jamal Carter", "phone": "555-0103", "vehicle_type": "Heavy-Duty Tow", "rating": 5.0},
+        {"email": "tunde@maxton.ng", "name": "Tunde Adeyemi", "phone": "+234 803 000 0101", "vehicle_type": "Flatbed Tow", "rating": 4.9},
+        {"email": "chioma@maxton.ng", "name": "Chioma Okafor", "phone": "+234 805 000 0102", "vehicle_type": "Mobile Mechanic Van", "rating": 4.8},
+        {"email": "emeka@maxton.ng", "name": "Emeka Nwosu", "phone": "+234 802 000 0103", "vehicle_type": "Heavy-Duty Tow", "rating": 5.0},
     ]
     for p in providers:
         existing = await db.users.find_one({"email": p["email"]})

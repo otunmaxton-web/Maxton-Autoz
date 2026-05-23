@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import * as WebBrowser from "expo-web-browser";
-import { api, colors } from "@/src/api";
+import { api, colors, formatPrice } from "@/src/api";
 
 export default function Tracking() {
   const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
@@ -91,7 +91,7 @@ export default function Tracking() {
             <Text style={{ color: colors.emergency, fontWeight: "800" }}>CANCEL</Text>
           </TouchableOpacity>
           <TouchableOpacity testID="pay-now" style={[styles.actionBtn, { backgroundColor: colors.primary }]} onPress={pay}>
-            <Text style={{ color: "#fff", fontWeight: "800" }}>PAY ${(bkg.price / 100).toFixed(0)}</Text>
+            <Text style={{ color: "#fff", fontWeight: "800" }}>PAY {formatPrice(bkg.price)}</Text>
           </TouchableOpacity>
         </View>
 

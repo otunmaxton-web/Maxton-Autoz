@@ -48,7 +48,7 @@ export default function Signup() {
           <Text style={styles.label}>EMAIL</Text>
           <TextInput testID="signup-email" style={styles.input} value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={colors.textDim} autoCapitalize="none" keyboardType="email-address" />
           <Text style={styles.label}>PHONE</Text>
-          <TextInput testID="signup-phone" style={styles.input} value={phone} onChangeText={setPhone} placeholder="+1 555 0100" placeholderTextColor={colors.textDim} keyboardType="phone-pad" />
+          <TextInput testID="signup-phone" style={styles.input} value={phone} onChangeText={setPhone} placeholder="+234 803 000 0000" placeholderTextColor={colors.textDim} keyboardType="phone-pad" />
           <Text style={styles.label}>PASSWORD</Text>
           <TextInput testID="signup-password" style={styles.input} value={password} onChangeText={setPassword} placeholder="At least 6 characters" placeholderTextColor={colors.textDim} secureTextEntry />
 

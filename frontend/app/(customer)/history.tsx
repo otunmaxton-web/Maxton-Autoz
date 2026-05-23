@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { api, colors } from "@/src/api";
+import { api, colors, formatPrice } from "@/src/api";
 
 export default function History() {
   const router = useRouter();
@@ -33,7 +33,7 @@ export default function History() {
               <Text style={styles.svcMeta}>{item.provider_name || "Unassigned"}</Text>
             </View>
             <View style={{ alignItems: "flex-end" }}>
-              <Text style={styles.price}>${(item.price / 100).toFixed(0)}</Text>
+              <Text style={styles.price}>{formatPrice(item.price)}</Text>
               <View style={[styles.statusPill, { backgroundColor: item.status === "completed" ? colors.success : item.status === "cancelled" ? colors.emergency : colors.primary }]}>
                 <Text style={styles.statusText}>{item.status}</Text>
               </View>

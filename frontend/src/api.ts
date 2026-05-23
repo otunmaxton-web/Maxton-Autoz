@@ -23,3 +23,16 @@ export const colors = {
   warning: "#FF9500",
   gold: "#FFD60A",
 };
+
+// Nigeria launch — display prices stored in kobo as ₦
+export function formatPrice(kobo: number, withSymbol = true): string {
+  const naira = Math.round((kobo || 0) / 100);
+  const formatted = naira.toLocaleString("en-NG");
+  return withSymbol ? `₦${formatted}` : formatted;
+}
+
+export const DEFAULT_LOCATION = {
+  lat: 6.5244,
+  lng: 3.3792,
+  address: "Lagos, Nigeria",
+};

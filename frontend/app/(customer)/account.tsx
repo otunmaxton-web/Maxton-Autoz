@@ -31,7 +31,7 @@ export default function Account() {
         <View style={styles.upsellBox}>
           <Text style={styles.upsellTitle}>⭐ Maxton Premium</Text>
           <Text style={styles.upsellSub}>Unlimited rescues, priority dispatch, 20% off all services.</Text>
-          <Text style={styles.upsellPrice}>$14.99/mo</Text>
+          <Text style={styles.upsellPrice}>₦4,999/mo</Text>
           <TouchableOpacity testID="subscribe-cta" style={styles.upsellBtn}>
             <Text style={{ color: "#000", fontWeight: "900", letterSpacing: 1 }}>UPGRADE</Text>
           </TouchableOpacity>

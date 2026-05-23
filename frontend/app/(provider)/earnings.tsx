@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { View, Text, StyleSheet, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { api, colors } from "@/src/api";
+import { api, colors, formatPrice } from "@/src/api";
 
 export default function Earnings() {
   const [data, setData] = useState<any>(null);
@@ -14,18 +14,18 @@ export default function Earnings() {
         <Text style={styles.h1}>Earnings</Text>
         <View style={styles.bigBox}>
           <Text style={styles.label}>TOTAL EARNED</Text>
-          <Text style={styles.bigNum}>${((data?.total_cents || 0) / 100).toFixed(2)}</Text>
+          <Text style={styles.bigNum}>{formatPrice(data?.total_cents || 0)}</Text>
           <Text style={styles.sub}>{data?.jobs_completed || 0} jobs completed</Text>
         </View>
 
         <View style={styles.row}>
           <View style={styles.smallBox}>
             <Text style={styles.label}>TODAY</Text>
-            <Text style={styles.smallNum}>${((data?.today_cents || 0) / 100).toFixed(0)}</Text>
+            <Text style={styles.smallNum}>{formatPrice(data?.today_cents || 0)}</Text>
           </View>
           <View style={styles.smallBox}>
             <Text style={styles.label}>AVG / JOB</Text>
-            <Text style={styles.smallNum}>${data?.jobs_completed ? ((data.total_cents / data.jobs_completed) / 100).toFixed(0) : "0"}</Text>
+            <Text style={styles.smallNum}>{data?.jobs_completed ? formatPrice(data.total_cents / data.jobs_completed) : "₦0"}</Text>
           </View>
         </View>
 
@@ -35,14 +35,14 @@ export default function Earnings() {
             <View key={i} style={styles.barCol}>
               <View style={[styles.bar, { height: Math.max(6, (d.amount / maxDay) * 130) }]} />
               <Text style={styles.barLbl}>{d.day}</Text>
-              <Text style={styles.barAmt}>${(d.amount / 100).toFixed(0)}</Text>
+              <Text style={styles.barAmt}>{formatPrice(d.amount, false)}</Text>
             </View>
           ))}
         </View>
 
         <View style={styles.payoutBox}>
           <Text style={{ color: "#fff", fontSize: 16, fontWeight: "800" }}>💰 Instant Payout</Text>
-          <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 4 }}>Cash out anytime. Funds deposited in &lt; 30 min.</Text>
+          <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 4 }}>Cash out anytime to your Nigerian bank or wallet. Funds settle in &lt; 30 min.</Text>
         </View>
       </ScrollView>
     </SafeAreaView>
