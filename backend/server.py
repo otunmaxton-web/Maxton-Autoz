@@ -275,15 +275,13 @@ def expiry_email_html(name: str, doc_type: str, expires_at: str, days_left: int)
 
 # --- Services catalog (Nigeria pricing, stored in kobo) ---
 SERVICES = [
+    {"id": "mechanic", "name": "Mobile Mechanic", "category": "mechanic", "icon": "wrench", "base_price": 2000000, "eta_min": 35, "desc": "Certified mechanic at your location"},
     {"id": "tow_light", "name": "Light-Duty Tow", "category": "tow", "icon": "truck", "base_price": 1800000, "eta_min": 25, "desc": "Standard car towing within Lagos (up to 15 km)"},
     {"id": "tow_heavy", "name": "Heavy-Duty Tow", "category": "tow", "icon": "truck", "base_price": 5500000, "eta_min": 40, "desc": "Trucks, SUVs, and heavy vehicles"},
-    {"id": "tow_flatbed", "name": "Flatbed Tow", "category": "tow", "icon": "truck", "base_price": 3500000, "eta_min": 30, "desc": "Luxury / AWD safe flatbed transport"},
     {"id": "tire_change", "name": "Tire Change", "category": "tire", "icon": "circle", "base_price": 1000000, "eta_min": 20, "desc": "Flat tire replacement with spare"},
-    {"id": "tire_swap", "name": "Seasonal Tire Swap", "category": "tire", "icon": "circle", "base_price": 1200000, "eta_min": 30, "desc": "Mobile tire installation"},
     {"id": "battery_boost", "name": "Battery Boost", "category": "battery", "icon": "battery-charging", "base_price": 700000, "eta_min": 15, "desc": "Jump start your dead battery"},
     {"id": "fuel_delivery", "name": "Fuel Delivery", "category": "fuel", "icon": "fuel", "base_price": 800000, "eta_min": 25, "desc": "Emergency petrol or diesel delivered to you"},
     {"id": "lockout", "name": "Lockout Assistance", "category": "lockout", "icon": "key", "base_price": 1000000, "eta_min": 20, "desc": "Locked keys in your car?"},
-    {"id": "mechanic", "name": "Mobile Mechanic", "category": "mechanic", "icon": "wrench", "base_price": 2000000, "eta_min": 35, "desc": "Certified mechanic at your location"},
 ]
 
 
@@ -780,8 +778,8 @@ async def ai_diagnose(body: AIChatIn, authorization: Optional[str] = Header(None
         system_message=(
             "You are an expert automotive technician for Maxton Autoz, a roadside assistance service. "
             "Help the user diagnose their car issue in 2-3 short sentences. "
-            "Then recommend ONE service from this list: Light-Duty Tow, Heavy-Duty Tow, Flatbed Tow, "
-            "Tire Change, Battery Boost, Fuel Delivery, Lockout Assistance, Mobile Mechanic. "
+            "Then recommend ONE service from this list: Mobile Mechanic, Light-Duty Tow, Heavy-Duty Tow, "
+            "Tire Change, Battery Boost, Fuel Delivery, Lockout Assistance. "
             "Format your response as: \n[Diagnosis: <text>]\n[Recommended: <service name>]\n[Urgency: low/medium/high]\n"
             "Be empathetic — users may be stranded."
         ),
@@ -840,9 +838,9 @@ async def ai_max(body: MaxChatIn, authorization: Optional[str] = Header(None)):
             "5. Provider/driver onboarding questions\n"
             "6. Safety tips for stranded drivers\n\n"
             "PRICING (NGN):\n"
-            "- Light Tow ₦18,000 · Heavy Tow ₦55,000 · Flatbed ₦35,000\n"
+            "- Mobile Mechanic ₦20,000 · Light Tow ₦18,000 · Heavy Tow ₦55,000\n"
             "- Tire Change ₦10,000 · Battery Boost ₦7,000 · Fuel Delivery ₦8,000\n"
-            "- Lockout ₦10,000 · Mobile Mechanic ₦20,000\n"
+            "- Lockout ₦10,000\n"
             "- Maxton Premium subscription ₦4,999/month for unlimited rescues\n\n"
             "WHEN TO ESCALATE:\n"
             "- For active mechanical issues, suggest the 🤖 AI Mechanic tab for vehicle diagnosis.\n"
@@ -1042,7 +1040,7 @@ async def seed():
     # Remove legacy US providers if present
     await db.users.delete_many({"email": {"$in": ["marcus@maxton.com", "diana@maxton.com", "jamal@maxton.com"]}})
     providers = [
-        {"email": "tunde@maxton.ng", "name": "Tunde Adeyemi", "phone": "+234 803 000 0101", "vehicle_type": "Flatbed Tow", "rating": 4.9},
+        {"email": "tunde@maxton.ng", "name": "Tunde Adeyemi", "phone": "+234 803 000 0101", "vehicle_type": "Heavy-Duty Tow", "rating": 4.9},
         {"email": "chioma@maxton.ng", "name": "Chioma Okafor", "phone": "+234 805 000 0102", "vehicle_type": "Mobile Mechanic Van", "rating": 4.8},
         {"email": "emeka@maxton.ng", "name": "Emeka Nwosu", "phone": "+234 802 000 0103", "vehicle_type": "Heavy-Duty Tow", "rating": 5.0},
     ]
