@@ -31,6 +31,8 @@ EMERGENT_LLM_KEY = os.environ.get("EMERGENT_LLM_KEY", "")
 STRIPE_API_KEY = os.environ.get("STRIPE_API_KEY", "")
 APP_BASE_URL = os.environ.get("APP_BASE_URL", "")
 
+ADMIN_EMAILS = [e.strip().lower() for e in os.environ.get("ADMIN_EMAILS", "admin@maxton.ng").split(",") if e.strip()]
+
 stripe.api_key = STRIPE_API_KEY
 
 client = AsyncIOMotorClient(MONGO_URL)
@@ -127,8 +129,6 @@ def make_token(user_id: str) -> str:
 
 
 async def get_current_user(authorization: Optional[str] = Header(None)):
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Not authenticated")
     token = authorization.split(" ", 1)[1]
     # Try JWT first
     try:
@@ -150,6 +150,26 @@ async def get_current_user(authorization: Optional[str] = Header(None)):
             if user:
                 return user
     raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+
+async def require_admin(authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    if (user.get("email") or "").lower() not in ADMIN_EMAILS:
+        raise HTTPException(status_code=403, detail="Admin only")
+    return user
+
+
+async def log_event(event_type: str, user_id: Optional[str] = None, meta: Optional[dict] = None):
+    """Fire-and-forget event logger for product analytics."""
+    try:
+        await db.events.insert_one({
+            "event_type": event_type,
+            "user_id": user_id,
+            "meta": meta or {},
+            "created_at": datetime.now(timezone.utc),
+        })
+    except Exception:
+        logger.exception("Failed to log event %s", event_type)
 
 
 # --- Services catalog (Nigeria pricing, stored in kobo) ---
@@ -186,6 +206,7 @@ async def register(body: UserRegister):
     }
     await db.users.insert_one(user_doc)
     token = make_token(user_id)
+    await log_event("user_signup", user_id, {"role": body.role, "method": "email"})
     return {"token": token, "user": {k: v for k, v in user_doc.items() if k not in ("_id", "password")}}
 
 
@@ -197,6 +218,7 @@ async def login(body: UserLogin):
     token = make_token(user["user_id"])
     user.pop("_id", None)
     user.pop("password", None)
+    await log_event("user_login", user["user_id"], {"method": "email"})
     return {"token": token, "user": user}
 
 
@@ -348,6 +370,10 @@ async def create_booking(body: BookingIn, authorization: Optional[str] = Header(
     }
     await db.bookings.insert_one(doc)
     doc.pop("_id", None)
+    await log_event("booking_created", user["user_id"], {
+        "booking_id": booking_id, "service_id": body.service_id,
+        "price": svc["base_price"], "emergency": body.emergency,
+    })
     return doc
 
 
@@ -484,6 +510,7 @@ async def ai_diagnose(body: AIChatIn, authorization: Optional[str] = Header(None
         "ai_reply": reply,
         "created_at": datetime.now(timezone.utc).isoformat(),
     })
+    await log_event("ai_diagnose", user["user_id"], {"session_id": body.session_id})
     return {"reply": reply}
 
 
@@ -556,6 +583,89 @@ async def rate(body: RatingIn, authorization: Optional[str] = Header(None)):
     })
     await db.bookings.update_one({"booking_id": body.booking_id}, {"$set": {"rating": body.stars}})
     return {"ok": True}
+
+
+# --- Admin / Analytics ---
+@api.get("/admin/stats")
+async def admin_stats(authorization: Optional[str] = Header(None)):
+    await require_admin(authorization)
+    now = datetime.now(timezone.utc)
+    last_7d = now - timedelta(days=7)
+    last_30d = now - timedelta(days=30)
+
+    total_users = await db.users.count_documents({})
+    customers = await db.users.count_documents({"role": "customer"})
+    providers = await db.users.count_documents({"role": "provider"})
+    online_pros = await db.users.count_documents({"role": "provider", "online": True})
+    total_bookings = await db.bookings.count_documents({})
+    completed = await db.bookings.count_documents({"status": "completed"})
+    cancelled = await db.bookings.count_documents({"status": "cancelled"})
+    in_progress = await db.bookings.count_documents({"status": {"$in": ["assigned", "arrived", "searching"]}})
+    paid = await db.payments.count_documents({"status": "paid"})
+
+    revenue_agg = await db.bookings.aggregate([
+        {"$match": {"status": "completed"}},
+        {"$group": {"_id": None, "total": {"$sum": "$price"}}},
+    ]).to_list(1)
+    revenue_kobo = revenue_agg[0]["total"] if revenue_agg else 0
+
+    # Signups last 7 days
+    signups_7d = await db.events.count_documents({
+        "event_type": "user_signup",
+        "created_at": {"$gte": last_7d},
+    })
+    bookings_7d = await db.bookings.count_documents({
+        "created_at": {"$gte": last_7d.isoformat()},
+    })
+    ai_30d = await db.events.count_documents({
+        "event_type": "ai_diagnose",
+        "created_at": {"$gte": last_30d},
+    })
+
+    # Top services by booking volume
+    top_services = await db.bookings.aggregate([
+        {"$group": {"_id": "$service_name", "count": {"$sum": 1}, "revenue": {"$sum": "$price"}}},
+        {"$sort": {"count": -1}},
+        {"$limit": 5},
+    ]).to_list(5)
+    top_services = [{"name": t["_id"], "count": t["count"], "revenue_kobo": t["revenue"]} for t in top_services if t["_id"]]
+
+    return {
+        "users": {
+            "total": total_users,
+            "customers": customers,
+            "providers": providers,
+            "online_providers": online_pros,
+            "signups_last_7d": signups_7d,
+        },
+        "bookings": {
+            "total": total_bookings,
+            "completed": completed,
+            "cancelled": cancelled,
+            "in_progress": in_progress,
+            "last_7d": bookings_7d,
+        },
+        "revenue": {
+            "total_kobo": revenue_kobo,
+            "total_ngn": revenue_kobo // 100,
+            "paid_payments": paid,
+        },
+        "ai_diagnoses_last_30d": ai_30d,
+        "top_services": top_services,
+    }
+
+
+@api.get("/admin/events")
+async def admin_events(limit: int = 50, authorization: Optional[str] = Header(None)):
+    await require_admin(authorization)
+    events = await db.events.find(
+        {},
+        {"_id": 0, "event_type": 1, "user_id": 1, "meta": 1, "created_at": 1},
+    ).sort("created_at", -1).to_list(min(limit, 200))
+    for e in events:
+        if isinstance(e.get("created_at"), datetime):
+            e["created_at"] = e["created_at"].isoformat()
+    return {"events": events}
 
 
 # --- Seed Providers ---
