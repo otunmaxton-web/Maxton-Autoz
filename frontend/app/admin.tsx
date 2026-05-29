@@ -119,6 +119,15 @@ export default function Admin() {
           <Text style={{ color: "#000", fontSize: 36, fontWeight: "900", marginTop: 4 }}>{stats!.ai_diagnoses_last_30d}</Text>
         </View>
 
+        {/* Verifications CTA */}
+        <TouchableOpacity testID="goto-verifications" style={styles.verifyBtn} onPress={() => router.push("/admin-verify")}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: "#fff", fontSize: 16, fontWeight: "800" }}>🪪 Pro Verifications</Text>
+            <Text style={{ color: "rgba(255,255,255,0.7)", fontSize: 12, marginTop: 4 }}>Review uploaded govt documents</Text>
+          </View>
+          <Text style={{ color: "#fff", fontSize: 20 }}>›</Text>
+        </TouchableOpacity>
+
         {/* Event stream */}
         <Text style={styles.section}>RECENT EVENTS</Text>
         <View style={styles.eventsBox}>
@@ -185,6 +194,7 @@ const styles = StyleSheet.create({
   barTrack: { height: 5, backgroundColor: colors.bg, borderRadius: 3, marginTop: 6, overflow: "hidden" },
   barFill: { height: "100%", backgroundColor: colors.primary, borderRadius: 3 },
   aiBox: { backgroundColor: colors.gold, padding: 20, borderRadius: 16, marginTop: 16 },
+  verifyBtn: { flexDirection: "row", alignItems: "center", backgroundColor: colors.emergency, padding: 18, borderRadius: 16, marginTop: 16 },
   eventsBox: { backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.border },
   eventRow: { flexDirection: "row", alignItems: "center", padding: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
   eventDot: { width: 8, height: 8, borderRadius: 4, marginRight: 12 },

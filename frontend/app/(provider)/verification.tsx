@@ -43,17 +43,35 @@ export default function Verification() {
       Alert.alert("Document number required", "Please enter the document number first.");
       return;
     }
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    Alert.alert(
+      "Upload document",
+      "Choose source",
+      [
+        { text: "📷 Take Photo", onPress: () => doUpload(docKey, "camera") },
+        { text: "🖼️ Choose from Gallery", onPress: () => doUpload(docKey, "library") },
+        { text: "Cancel", style: "cancel" },
+      ],
+      { cancelable: true }
+    );
+  };
+
+  const doUpload = async (docKey: DocType, source: "camera" | "library") => {
+    const perm = source === "camera"
+      ? await ImagePicker.requestCameraPermissionsAsync()
+      : await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) {
-      Alert.alert("Permission needed", "Allow photo access to upload documents.");
+      Alert.alert("Permission needed", `Allow ${source === "camera" ? "camera" : "photo"} access to upload documents.`);
       return;
     }
-    const res = await ImagePicker.launchImageLibraryAsync({
+    const opts = {
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       base64: true,
       quality: 0.6,
       allowsEditing: true,
-    });
+    };
+    const res = source === "camera"
+      ? await ImagePicker.launchCameraAsync(opts)
+      : await ImagePicker.launchImageLibraryAsync(opts);
     if (res.canceled || !res.assets?.[0]?.base64) return;
 
     setBusy(docKey);

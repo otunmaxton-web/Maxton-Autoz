@@ -369,9 +369,10 @@ async def create_booking(body: BookingIn, authorization: Optional[str] = Header(
     if not svc:
         raise HTTPException(400, "Unknown service")
     booking_id = f"bkg_{uuid.uuid4().hex[:10]}"
-    # Auto-assign nearest available provider (mock)
+    # Auto-assign nearest available + VERIFIED provider only
     provider = await db.users.find_one(
-        {"role": "provider", "online": True}, {"_id": 0, "password": 0}
+        {"role": "provider", "online": True, "verification_status": "approved"},
+        {"_id": 0, "password": 0},
     )
     doc = {
         "booking_id": booking_id,
@@ -583,6 +584,22 @@ async def pending_providers(authorization: Optional[str] = Header(None)):
     for p in pros:
         p["doc_count"] = await db.provider_documents.count_documents({"provider_id": p["user_id"]})
     return {"providers": pros}
+
+
+@api.get("/admin/provider/{provider_id}/documents")
+async def admin_get_provider_docs(provider_id: str, authorization: Optional[str] = Header(None)):
+    """Admin views all docs (with base64 images) for a specific provider."""
+    await require_admin(authorization)
+    pro = await db.users.find_one(
+        {"user_id": provider_id, "role": "provider"},
+        {"_id": 0, "password": 0},
+    )
+    if not pro:
+        raise HTTPException(404, "Provider not found")
+    docs = await db.provider_documents.find(
+        {"provider_id": provider_id}, {"_id": 0},
+    ).to_list(20)
+    return {"provider": pro, "documents": docs}
 
 
 # --- AI Diagnose ---
@@ -876,6 +893,7 @@ async def seed():
             "role": "provider",
             "online": True,
             "rating": p["rating"],
+            "verification_status": "approved",
             "password": hash_password("Provider@123"),
             "created_at": datetime.now(timezone.utc).isoformat(),
         })
