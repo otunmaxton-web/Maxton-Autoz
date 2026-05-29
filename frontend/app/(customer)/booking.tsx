@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIn
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api, colors, formatPrice, DEFAULT_LOCATION } from "@/src/api";
+import { track, FirebaseEvents } from "@/src/analytics";
 
 export default function Booking() {
   const { serviceId, emergency } = useLocalSearchParams<{ serviceId: string; emergency?: string }>();
@@ -36,6 +37,12 @@ export default function Booking() {
         emergency: emergency === "1",
       });
       router.replace({ pathname: "/(customer)/tracking", params: { bookingId: res.data.booking_id } });
+      track(FirebaseEvents.BOOKING_CREATED, {
+        booking_id: res.data.booking_id,
+        service_id: serviceId,
+        price_kobo: res.data.price,
+        emergency: emergency === "1",
+      });
     } catch (e: any) {
       Alert.alert("Booking failed", e?.response?.data?.detail || "Try again");
     }

@@ -2,8 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, KeyboardAvoidingView, Platform, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api, colors } from "@/src/api";
-
-type Msg = { role: "user" | "ai"; text: string };
+import { track, FirebaseEvents } from "@/src/analytics";
 
 export default function Diagnose() {
   const [msgs, setMsgs] = useState<Msg[]>([

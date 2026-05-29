@@ -108,6 +108,11 @@ class RatingIn(BaseModel):
     comment: Optional[str] = ""
 
 
+class TrackEventIn(BaseModel):
+    event_type: str
+    meta: Optional[dict] = None
+
+
 # --- Helpers ---
 def hash_password(pw: str) -> str:
     return bcrypt.hashpw(pw.encode(), bcrypt.gensalt()).decode()
@@ -582,6 +587,20 @@ async def rate(body: RatingIn, authorization: Optional[str] = Header(None)):
         "created_at": datetime.now(timezone.utc).isoformat(),
     })
     await db.bookings.update_one({"booking_id": body.booking_id}, {"$set": {"rating": body.stars}})
+    return {"ok": True}
+
+
+@api.post("/events/track")
+async def track_event(body: TrackEventIn, authorization: Optional[str] = Header(None)):
+    """Client-side event mirror for Firebase fallback. Anonymous tracking allowed."""
+    user_id = None
+    try:
+        if authorization:
+            u = await get_current_user(authorization)
+            user_id = u.get("user_id")
+    except Exception:
+        pass
+    await log_event(body.event_type, user_id, body.meta or {})
     return {"ok": True}
 
 

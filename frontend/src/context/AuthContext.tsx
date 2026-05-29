@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, ReactNode, useCallback } from "react";
 import { storage } from "@/src/utils/storage";
 import { api, setToken } from "@/src/api";
+import { track, FirebaseEvents } from "@/src/analytics";
 
 type User = {
   user_id: string;
@@ -56,18 +57,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await storage.secureSet("auth_token", res.data.token);
     setToken(res.data.token);
     setUser(res.data.user);
+    track(FirebaseEvents.LOGIN, { method: "email", role: res.data.user.role });
   };
   const signUp = async (data: any) => {
     const res = await api.post("/auth/register", data);
     await storage.secureSet("auth_token", res.data.token);
     setToken(res.data.token);
     setUser(res.data.user);
+    track(FirebaseEvents.SIGNUP, { method: "email", role: res.data.user.role });
   };
   const signInGoogle = async (sessionId: string, role: "customer" | "provider") => {
     const res = await api.post("/auth/google/session", { session_id: sessionId, role });
     await storage.secureSet("auth_token", res.data.token);
     setToken(res.data.token);
     setUser(res.data.user);
+    track(FirebaseEvents.LOGIN, { method: "google", role });
     return res.data.user as User;
   };
   const signOut = async () => {
