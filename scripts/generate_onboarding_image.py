@@ -15,26 +15,24 @@ load_dotenv("/app/backend/.env")
 
 PROMPT = (
     "Ultra-photorealistic, magazine-cover automotive photograph (shot on "
-    "a Canon EOS R5, 85mm f/1.4 lens). FOREGROUND (sharp focus): a real "
-    "Nigerian male mobile auto mechanic in his early 30s, clean navy-blue "
-    "mechanic coveralls, leaning over the open engine bay of a modern "
-    "silver Toyota Camry sedan. The hood is fully open and propped up. "
-    "The mechanic is mid-action, holding a real chrome socket wrench, "
-    "tightening a bolt — focused, slight sweat. A red toolbox sits open "
-    "at his feet. Realistic engine details visible: engine block, "
-    "alternator, hoses, Toyota badge, real reflections on silver paint, "
-    "real tyres. BACKGROUND (soft-focus bokeh, less prominent): a clean "
-    "WHITE flatbed tow truck has just arrived behind the sedan — modern, "
-    "spotless, with amber strobe lights gently glowing on its roof bar "
-    "and the flatbed deck already tilting down to load the car. The tow "
-    "truck driver in matching navy uniform is stepping out of the cab. "
-    "Setting: quiet suburban Lagos road, soft-focus palm trees and clear "
-    "blue sky, NO traffic, NO crowds, NO billboards, NO logos. Bright "
-    "natural midday sunlight, soft shadows, hyper-realistic skin and "
-    "metal texture — National Geographic / Top Gear cover quality. "
-    "Vertical 9:19 portrait composition; action in the upper two-thirds, "
-    "calm asphalt/grass in the lower third for text overlay. Absolutely "
-    "NO text, NO logos, NO watermarks — pure photorealism."
+    "a Canon EOS R5, 85mm f/1.4 lens). A real Nigerian male mobile auto "
+    "mechanic in his early 30s, clean navy-blue mechanic coveralls, "
+    "leaning over the open engine bay of a modern silver Toyota Camry "
+    "sedan parked at the side of a quiet suburban Lagos road. The hood "
+    "is fully open and propped up. The mechanic is mid-action, holding a "
+    "real chrome socket wrench, tightening a bolt on the engine — focused "
+    "expression, slight sweat. A red toolbox sits open at his feet. "
+    "Realistic car details: visible engine block, alternator, hoses, "
+    "Toyota badge, real reflections on the silver paint, real tyres. "
+    "Clean and minimal background — soft-focus tree line and clear blue "
+    "Lagos sky, no traffic, no crowds, no signs, no logos. Bright, "
+    "natural midday sunlight with soft shadows. Shallow depth of field, "
+    "subject tack-sharp, background gently blurred (bokeh). Hyper-realistic "
+    "skin texture, fabric weave, metal reflections — like a National "
+    "Geographic / Top Gear cover photo. Vertical 9:19 portrait. Action "
+    "is in the upper two-thirds; the lower third is calm empty asphalt "
+    "and grass for text overlay. Absolutely NO text, NO logos, NO "
+    "watermarks, NO illustrations — photorealism only."
 )
 
 OUT_PATH = "/app/frontend/assets/images/onboarding-bg.png"
@@ -47,7 +45,7 @@ async def main():
 
     chat = LlmChat(
         api_key=api_key,
-        session_id="maxton-onboarding-bg-tow-v4",
+        session_id="maxton-onboarding-bg-clean-v5",
         system_message="You are an automotive photography image generator.",
     ).with_model("gemini", "gemini-3.1-flash-image-preview").with_params(
         modalities=["image", "text"]
