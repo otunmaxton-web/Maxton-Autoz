@@ -21,6 +21,7 @@ export default function Account() {
           { id: "vehicles", label: "🚗 My Vehicles", path: "/(customer)/vehicles" },
           { id: "history", label: "📋 Service History", path: "/(customer)/history" },
           { id: "diagnose", label: "🤖 AI Mechanic", path: "/(customer)/diagnose" },
+          { id: "share", label: "📲 Share App / QR Code", path: "/share" },
           { id: "admin", label: "📊 Admin Dashboard", path: "/admin" },
         ].map(it => (
           <TouchableOpacity key={it.id} testID={`acct-${it.id}`} style={styles.row} onPress={() => router.push(it.path as any)}>
