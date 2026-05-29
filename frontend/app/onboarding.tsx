@@ -11,7 +11,8 @@ export default function Onboarding() {
       style={styles.bg}
       testID="onboarding-screen"
     >
-      <LinearGradient colors={["transparent", "rgba(10,10,12,0.6)", "#0A0A0C"]} style={styles.overlay} />
+      <View style={styles.brighten} />
+      <LinearGradient colors={["transparent", "rgba(10,10,12,0.55)", "#0A0A0C"]} style={styles.overlay} />
       <View style={styles.content}>
         <Text style={styles.brand}>MAXTON</Text>
         <Text style={styles.brandSub}>AUTOZ</Text>
@@ -29,6 +30,7 @@ export default function Onboarding() {
 }
 const styles = StyleSheet.create({
   bg: { flex: 1, backgroundColor: colors.bg },
+  brighten: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(255,255,255,0.32)" },
   overlay: { ...StyleSheet.absoluteFillObject },
   content: { flex: 1, justifyContent: "flex-end", padding: 24, paddingBottom: 56, paddingTop: (RNStatusBar.currentHeight || 50) + 20 },
   brand: { color: colors.text, fontSize: 44, fontWeight: "900", letterSpacing: -2 },
