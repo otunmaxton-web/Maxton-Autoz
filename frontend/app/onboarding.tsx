@@ -7,7 +7,7 @@ export default function Onboarding() {
   const router = useRouter();
   return (
     <ImageBackground
-      source={{ uri: "https://images.unsplash.com/photo-1730514785075-b065c757b653?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODh8MHwxfHNlYXJjaHwyfHx0b3clMjB0cnVjayUyMHJlc2N1ZXxlbnwwfHx8fDE3ODAwMjU3Mjl8MA&ixlib=rb-4.1.0&q=85" }}
+      source={{ uri: "https://images.pexels.com/photos/4488657/pexels-photo-4488657.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=1600&w=940" }}
       style={styles.bg}
       testID="onboarding-screen"
     >
