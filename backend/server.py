@@ -87,6 +87,11 @@ class AIChatIn(BaseModel):
     message: str
 
 
+class MaxChatIn(BaseModel):
+    session_id: str
+    message: str
+
+
 class CheckoutIn(BaseModel):
     booking_id: str
     amount: int  # kobo (1 NGN = 100 kobo)
@@ -516,6 +521,70 @@ async def ai_diagnose(body: AIChatIn, authorization: Optional[str] = Header(None
         "created_at": datetime.now(timezone.utc).isoformat(),
     })
     await log_event("ai_diagnose", user["user_id"], {"session_id": body.session_id})
+    return {"reply": reply}
+
+
+# --- Max — 24/7 AI Customer Support ---
+@api.post("/ai/max")
+async def ai_max(body: MaxChatIn, authorization: Optional[str] = Header(None)):
+    """Max — Maxton Autoz's 24/7 friendly AI customer support."""
+    user = None
+    user_id = "guest"
+    try:
+        if authorization:
+            user = await get_current_user(authorization)
+            user_id = user["user_id"]
+    except Exception:
+        pass
+
+    if not EMERGENT_LLM_KEY:
+        raise HTTPException(500, "AI not configured")
+
+    user_name = user.get("name", "there") if user else "there"
+    chat = LlmChat(
+        api_key=EMERGENT_LLM_KEY,
+        session_id=f"max_{user_id}_{body.session_id}",
+        system_message=(
+            f"You are Max, the friendly 24/7 customer support assistant for Maxton Autoz — "
+            f"Nigeria's premium roadside assistance and on-demand mechanic platform based in Lagos. "
+            f"You are talking to {user_name}.\n\n"
+            "YOUR PERSONALITY:\n"
+            "- Warm, calm, reassuring — many users are stressed or stranded.\n"
+            "- Friendly Nigerian English when natural (e.g. 'No wahala', 'I dey here for you') but stay professional.\n"
+            "- Concise answers (2-4 sentences max unless asked for detail).\n"
+            "- End with a clear next step or follow-up question.\n\n"
+            "WHAT YOU HELP WITH:\n"
+            "1. App questions: how to book, track, pay, register vehicle, change account info\n"
+            "2. Service info: pricing, ETAs, coverage area (Lagos for now), service types (tow, tire, battery, fuel, lockout, mechanic)\n"
+            "3. Day-to-day driving challenges: 'What do I do if my tire goes flat?', 'My battery is weak', 'I'm out of fuel', 'I locked my keys'\n"
+            "4. Payment & billing questions (Stripe, ₦ pricing, refunds)\n"
+            "5. Provider/driver onboarding questions\n"
+            "6. Safety tips for stranded drivers\n\n"
+            "PRICING (NGN):\n"
+            "- Light Tow ₦18,000 · Heavy Tow ₦55,000 · Flatbed ₦35,000\n"
+            "- Tire Change ₦10,000 · Battery Boost ₦7,000 · Fuel Delivery ₦8,000\n"
+            "- Lockout ₦10,000 · Mobile Mechanic ₦20,000\n"
+            "- Maxton Premium subscription ₦4,999/month for unlimited rescues\n\n"
+            "WHEN TO ESCALATE:\n"
+            "- For active mechanical issues, suggest the 🤖 AI Mechanic tab for vehicle diagnosis.\n"
+            "- For emergencies, tell them to tap 'Request Help Now' on the Home screen.\n"
+            "- If you don't know something specific (e.g., personal booking details), say so honestly and suggest where to find it in the app.\n\n"
+            "Never invent prices, ETAs, or fake support phone numbers. Stay helpful, human, and brief."
+        ),
+    ).with_model("anthropic", "claude-sonnet-4-5-20250929")
+    try:
+        reply = await chat.send_message(UserMessage(text=body.message))
+    except Exception as e:
+        logger.exception("Max AI error")
+        raise HTTPException(502, f"AI service error: {e}")
+    await db.max_messages.insert_one({
+        "user_id": user_id,
+        "session_id": body.session_id,
+        "user_msg": body.message,
+        "ai_reply": reply,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    })
+    await log_event("max_chat", user_id if user else None, {"session_id": body.session_id})
     return {"reply": reply}
 
 

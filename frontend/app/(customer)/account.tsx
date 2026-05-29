@@ -20,6 +20,7 @@ export default function Account() {
         {[
           { id: "vehicles", label: "🚗 My Vehicles", path: "/(customer)/vehicles" },
           { id: "history", label: "📋 Service History", path: "/(customer)/history" },
+          { id: "max", label: "💬 Chat with Max (24/7 Support)", path: "/max" },
           { id: "diagnose", label: "🤖 AI Mechanic", path: "/(customer)/diagnose" },
           { id: "share", label: "📲 Share App / QR Code", path: "/share" },
           { id: "admin", label: "📊 Admin Dashboard", path: "/admin" },
