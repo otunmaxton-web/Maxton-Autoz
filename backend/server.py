@@ -164,6 +164,8 @@ def make_token(user_id: str) -> str:
 
 
 async def get_current_user(authorization: Optional[str] = Header(None)):
+    if not authorization or " " not in authorization:
+        raise HTTPException(status_code=401, detail="Missing or malformed auth token")
     token = authorization.split(" ", 1)[1]
     # Try JWT first
     try:

@@ -64,6 +64,21 @@ export default function Admin() {
     );
   }
 
+  // Safety: if API succeeded but no stats payload, show retry instead of crashing
+  if (!stats) {
+    return (
+      <SafeAreaView style={styles.c} testID="admin-empty">
+        <View style={{ padding: 24, alignItems: "center", marginTop: 80 }}>
+          <Text style={{ color: "#fff", fontSize: 18, fontWeight: "700" }}>Couldn't load admin data</Text>
+          <Text style={{ color: colors.textDim, marginTop: 8, textAlign: "center" }}>Pull down to retry, or tap below.</Text>
+          <TouchableOpacity style={styles.cta} onPress={load}>
+            <Text style={styles.ctaText}>RETRY</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.c} testID="admin-dashboard">
       <ScrollView
