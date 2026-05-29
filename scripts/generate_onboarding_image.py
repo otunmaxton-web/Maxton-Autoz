@@ -14,24 +14,25 @@ from emergentintegrations.llm.chat import LlmChat, UserMessage
 load_dotenv("/app/backend/.env")
 
 PROMPT = (
-    "Photorealistic, ultra-high-definition cinematic action shot of a "
-    "professional African mobile auto mechanic in a clean branded blue "
-    "uniform DEEP IN THE ENGINE BAY of a broken-down sedan — hood fully "
-    "open and propped up, mechanic leaning aggressively over the engine, "
-    "one hand gripping a chrome socket wrench mid-turn on a bolt, the "
-    "other hand bracing on the engine block, sweat on his forehead, "
-    "intense focused expression like he's racing against the clock. "
-    "Faint heat-shimmer / wisps of steam rising from the engine to "
-    "emphasize a real breakdown. Beside the car a yellow recovery tow "
-    "truck with flashing amber strobe lights has just arrived, slightly "
-    "out of focus in the background. Setting: warm midday sun on a busy "
-    "Lagos arterial road with palm trees and a few honking cars passing "
-    "by. Motion blur on background traffic. Premium magazine-quality "
-    "automotive photojournalism — National Geographic / Top Gear "
-    "aesthetic. Strong rim-lighting on the mechanic, shallow depth of "
-    "field, vibrant color, dynamic 9:19 vertical composition with the "
-    "action in the upper two-thirds and clean ground/road in the bottom "
-    "third for text overlay. Absolutely no text, no logos, no watermarks."
+    "Ultra-photorealistic, magazine-cover automotive photograph (shot on "
+    "a Canon EOS R5, 85mm f/1.4 lens). A real Nigerian male mobile auto "
+    "mechanic in his early 30s, clean navy-blue mechanic coveralls, "
+    "leaning over the open engine bay of a modern silver Toyota Camry "
+    "sedan parked at the side of a quiet suburban Lagos road. The hood "
+    "is fully open and propped up. The mechanic is mid-action, holding a "
+    "real chrome socket wrench, tightening a bolt on the engine — focused "
+    "expression, slight sweat. A red toolbox sits open at his feet. "
+    "Realistic car details: visible engine block, alternator, hoses, "
+    "Toyota badge, real reflections on the silver paint, real tyres. "
+    "Clean and minimal background — soft-focus tree line and clear blue "
+    "Lagos sky, no traffic, no crowds, no signs, no logos. Bright, "
+    "natural midday sunlight with soft shadows. Shallow depth of field, "
+    "subject tack-sharp, background gently blurred (bokeh). Hyper-realistic "
+    "skin texture, fabric weave, metal reflections — like a National "
+    "Geographic / Top Gear cover photo. Vertical 9:19 portrait. Action "
+    "is in the upper two-thirds; the lower third is calm empty asphalt "
+    "and grass for text overlay. Absolutely NO text, NO logos, NO "
+    "watermarks, NO illustrations — photorealism only."
 )
 
 OUT_PATH = "/app/frontend/assets/images/onboarding-bg.png"
@@ -44,7 +45,7 @@ async def main():
 
     chat = LlmChat(
         api_key=api_key,
-        session_id="maxton-onboarding-bg-action-v2",
+        session_id="maxton-onboarding-bg-clean-v3",
         system_message="You are an automotive photography image generator.",
     ).with_model("gemini", "gemini-3.1-flash-image-preview").with_params(
         modalities=["image", "text"]
