@@ -118,6 +118,18 @@ class TrackEventIn(BaseModel):
     meta: Optional[dict] = None
 
 
+class DocumentUploadIn(BaseModel):
+    doc_type: Literal["nin", "drivers_license", "vehicle_registration", "insurance", "vehicle_photo"]
+    image_base64: str  # data:image/jpeg;base64,...
+    doc_number: Optional[str] = None  # NIN, license number, plate, policy number, etc.
+
+
+class VerifyProviderIn(BaseModel):
+    provider_id: str
+    decision: Literal["approved", "rejected"]
+    reason: Optional[str] = ""
+
+
 # --- Helpers ---
 def hash_password(pw: str) -> str:
     return bcrypt.hashpw(pw.encode(), bcrypt.gensalt()).decode()
@@ -487,6 +499,90 @@ async def earnings(authorization: Optional[str] = Header(None)):
         "jobs_completed": len(jobs),
         "weekly": weekly,
     }
+
+
+# --- Provider Document Verification (Nigeria) ---
+@api.post("/provider/documents/upload")
+async def upload_document(body: DocumentUploadIn, authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    if user["role"] != "provider":
+        raise HTTPException(403, "Provider only")
+    if len(body.image_base64) > 7_000_000:
+        raise HTTPException(413, "Image too large (max ~5MB)")
+    doc_id = f"doc_{uuid.uuid4().hex[:10]}"
+    doc = {
+        "doc_id": doc_id,
+        "provider_id": user["user_id"],
+        "doc_type": body.doc_type,
+        "doc_number": body.doc_number,
+        "image_base64": body.image_base64,
+        "status": "pending",
+        "uploaded_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.provider_documents.update_one(
+        {"provider_id": user["user_id"], "doc_type": body.doc_type},
+        {"$set": doc},
+        upsert=True,
+    )
+    current = await db.users.find_one({"user_id": user["user_id"]}, {"verification_status": 1, "_id": 0})
+    if (current or {}).get("verification_status") != "approved":
+        await db.users.update_one(
+            {"user_id": user["user_id"]},
+            {"$set": {"verification_status": "pending"}},
+        )
+    await log_event("doc_uploaded", user["user_id"], {"doc_type": body.doc_type})
+    return {"ok": True, "doc_id": doc_id, "status": "pending"}
+
+
+@api.get("/provider/documents")
+async def list_documents(authorization: Optional[str] = Header(None)):
+    user = await get_current_user(authorization)
+    if user["role"] != "provider":
+        raise HTTPException(403, "Provider only")
+    docs = await db.provider_documents.find(
+        {"provider_id": user["user_id"]},
+        {"_id": 0, "image_base64": 0},
+    ).to_list(20)
+    me = await db.users.find_one(
+        {"user_id": user["user_id"]},
+        {"_id": 0, "verification_status": 1, "verification_reason": 1},
+    )
+    return {
+        "documents": docs,
+        "verification_status": (me or {}).get("verification_status", "not_started"),
+        "verification_reason": (me or {}).get("verification_reason", ""),
+    }
+
+
+@api.post("/admin/verify-provider")
+async def verify_provider(body: VerifyProviderIn, authorization: Optional[str] = Header(None)):
+    await require_admin(authorization)
+    await db.users.update_one(
+        {"user_id": body.provider_id, "role": "provider"},
+        {"$set": {
+            "verification_status": body.decision,
+            "verification_reason": body.reason,
+            "verified_at": datetime.now(timezone.utc).isoformat(),
+        }},
+    )
+    await db.provider_documents.update_many(
+        {"provider_id": body.provider_id},
+        {"$set": {"status": body.decision}},
+    )
+    await log_event("provider_verified", body.provider_id, {"decision": body.decision})
+    return {"ok": True, "status": body.decision}
+
+
+@api.get("/admin/pending-providers")
+async def pending_providers(authorization: Optional[str] = Header(None)):
+    await require_admin(authorization)
+    pros = await db.users.find(
+        {"role": "provider", "verification_status": {"$in": ["pending", "rejected", "not_started"]}},
+        {"_id": 0, "password": 0},
+    ).to_list(100)
+    for p in pros:
+        p["doc_count"] = await db.provider_documents.count_documents({"provider_id": p["user_id"]})
+    return {"providers": pros}
 
 
 # --- AI Diagnose ---

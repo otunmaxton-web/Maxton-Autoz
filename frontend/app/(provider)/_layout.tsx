@@ -12,6 +12,7 @@ export default function ProviderLayout() {
       <Tabs.Screen name="jobs" options={{ title: "JOBS" }} />
       <Tabs.Screen name="earnings" options={{ title: "EARNINGS" }} />
       <Tabs.Screen name="account" options={{ title: "ACCOUNT" }} />
+      <Tabs.Screen name="verification" options={{ href: null }} />
     </Tabs>
   );
 }
