@@ -7,12 +7,12 @@ import { api, colors } from "@/src/api";
 
 type DocType = "nin" | "drivers_license" | "vehicle_registration" | "insurance" | "vehicle_photo";
 
-const DOCS: { key: DocType; label: string; icon: string; desc: string; needsNumber: boolean; numberLabel?: string }[] = [
-  { key: "nin", label: "NIN (National Identification Number)", icon: "🪪", desc: "11-digit NIN slip / card", needsNumber: true, numberLabel: "NIN (11 digits)" },
-  { key: "drivers_license", label: "Driver's License", icon: "🚘", desc: "FRSC-issued license", needsNumber: true, numberLabel: "License Number" },
-  { key: "vehicle_registration", label: "Vehicle Registration", icon: "📄", desc: "Proof of vehicle ownership", needsNumber: true, numberLabel: "Plate Number" },
-  { key: "insurance", label: "Insurance Certificate", icon: "🛡️", desc: "Third-party or comprehensive", needsNumber: true, numberLabel: "Policy Number" },
-  { key: "vehicle_photo", label: "Vehicle Photo (front)", icon: "📸", desc: "Clear photo of your tow/service vehicle", needsNumber: false },
+const DOCS: { key: DocType; label: string; icon: string; desc: string; needsNumber: boolean; numberLabel?: string; needsExpiry: boolean }[] = [
+  { key: "nin", label: "NIN (National Identification Number)", icon: "🪪", desc: "11-digit NIN slip / card", needsNumber: true, numberLabel: "NIN (11 digits)", needsExpiry: false },
+  { key: "drivers_license", label: "Driver's License", icon: "🚘", desc: "FRSC-issued license", needsNumber: true, numberLabel: "License Number", needsExpiry: true },
+  { key: "vehicle_registration", label: "Vehicle Registration", icon: "📄", desc: "Proof of vehicle ownership", needsNumber: true, numberLabel: "Plate Number", needsExpiry: true },
+  { key: "insurance", label: "Insurance Certificate", icon: "🛡️", desc: "Third-party or comprehensive", needsNumber: true, numberLabel: "Policy Number", needsExpiry: true },
+  { key: "vehicle_photo", label: "Vehicle Photo (front)", icon: "📸", desc: "Clear photo of your tow/service vehicle", needsNumber: false, needsExpiry: false },
 ];
 
 export default function Verification() {
@@ -22,6 +22,7 @@ export default function Verification() {
   const [reason, setReason] = useState<string>("");
   const [busy, setBusy] = useState<DocType | null>(null);
   const [numbers, setNumbers] = useState<Record<DocType, string>>({} as any);
+  const [expiries, setExpiries] = useState<Record<DocType, string>>({} as any);
 
   const load = useCallback(async () => {
     try {
@@ -30,8 +31,13 @@ export default function Verification() {
       setStatus(r.data.verification_status);
       setReason(r.data.verification_reason || "");
       const n: any = {};
-      for (const d of r.data.documents) if (d.doc_number) n[d.doc_type] = d.doc_number;
+      const ex: any = {};
+      for (const d of r.data.documents) {
+        if (d.doc_number) n[d.doc_type] = d.doc_number;
+        if (d.expires_at) ex[d.doc_type] = d.expires_at;
+      }
       setNumbers(n);
+      setExpiries(ex);
     } catch (e: any) {
       console.warn(e?.response?.data);
     }
@@ -144,6 +150,29 @@ export default function Verification() {
                   autoCapitalize="characters"
                   editable={!uploaded || uploaded.status === "rejected"}
                 />
+              )}
+
+              {d.needsExpiry && (
+                <>
+                  <TextInput
+                    testID={`exp-${d.key}`}
+                    style={styles.input}
+                    placeholder="Expiry date (YYYY-MM-DD)"
+                    placeholderTextColor={colors.textDim}
+                    value={expiries[d.key] || ""}
+                    onChangeText={t => setExpiries(p => ({ ...p, [d.key]: t }))}
+                  />
+                  {uploaded?.expires_at && (() => {
+                    const days = Math.ceil((new Date(uploaded.expires_at).getTime() - Date.now()) / (1000*60*60*24));
+                    const warn = days >= 0 && days <= 30;
+                    const expired = days < 0;
+                    return (
+                      <Text style={{ color: expired ? colors.emergency : warn ? colors.warning : colors.success, fontSize: 12, marginTop: 6, fontWeight: "700" }}>
+                        {expired ? `⚠️ EXPIRED ${-days} days ago` : warn ? `⏰ Expires in ${days} days — renew soon` : `✓ Valid for ${days} days`}
+                      </Text>
+                    );
+                  })()}
+                </>
               )}
 
               <TouchableOpacity

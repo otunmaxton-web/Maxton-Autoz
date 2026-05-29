@@ -14,9 +14,50 @@ export default function Signup() {
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<"customer" | "provider">("customer");
   const [busy, setBusy] = useState(false);
+  const [otpStep, setOtpStep] = useState(false);
+  const [otpCode, setOtpCode] = useState("");
+  const [devOtp, setDevOtp] = useState<string>("");
+
+  const sendOtp = async () => {
+    if (!phone || phone.length < 7) return Alert.alert("Phone required", "Enter your phone first");
+    setBusy(true);
+    try {
+      const r = await api.post("/auth/send-otp", { phone });
+      setDevOtp(r.data.dev_code || "");
+      setOtpStep(true);
+      Alert.alert("Code sent", r.data.dev_code ? `DEV mode: code is ${r.data.dev_code}` : "Check your phone for the 6-digit code");
+    } catch (e: any) {
+      Alert.alert("Error", e?.response?.data?.detail || "Failed to send code");
+    }
+    setBusy(false);
+  };
+
+  const verifyAndSignup = async () => {
+    if (!name || !email || !password) return Alert.alert("Missing", "Fill all fields");
+    setBusy(true);
+    try {
+      if (phone && otpCode) {
+        await api.post("/auth/verify-otp", { phone, code: otpCode });
+      }
+      await signUp({ email, password, name, phone, role });
+      router.replace("/");
+    } catch (e: any) {
+      Alert.alert("Signup failed", e?.response?.data?.detail || "Try again");
+    }
+    setBusy(false);
+  };
 
   const onSignup = async () => {
-    if (!email || !password || !name) return Alert.alert("Missing", "Fill all fields");
+    if (!name || !email || !password) return Alert.alert("Missing", "Fill all required fields");
+    if (phone && !otpStep) {
+      await sendOtp();
+      return;
+    }
+    if (otpStep) {
+      await verifyAndSignup();
+      return;
+    }
+    // No phone provided — proceed without OTP
     setBusy(true);
     try {
       await signUp({ email, password, name, phone, role });
@@ -53,8 +94,29 @@ export default function Signup() {
           <TextInput testID="signup-password" style={styles.input} value={password} onChangeText={setPassword} placeholder="At least 6 characters" placeholderTextColor={colors.textDim} secureTextEntry />
 
           <TouchableOpacity testID="signup-submit" style={styles.cta} onPress={onSignup} disabled={busy}>
-            <Text style={styles.ctaText}>{busy ? "..." : "CREATE ACCOUNT"}</Text>
+            <Text style={styles.ctaText}>
+              {busy ? "..." : otpStep ? "VERIFY & CREATE ACCOUNT" : phone ? "SEND CODE" : "CREATE ACCOUNT"}
+            </Text>
           </TouchableOpacity>
+
+          {otpStep && (
+            <View style={{ marginTop: 16 }}>
+              <Text style={styles.label}>OTP CODE {devOtp ? `(dev: ${devOtp})` : ""}</Text>
+              <TextInput
+                testID="signup-otp"
+                style={styles.input}
+                value={otpCode}
+                onChangeText={setOtpCode}
+                placeholder="6-digit code"
+                placeholderTextColor={colors.textDim}
+                keyboardType="number-pad"
+                maxLength={6}
+              />
+              <TouchableOpacity testID="resend-otp" onPress={sendOtp} style={{ marginTop: 8 }}>
+                <Text style={{ color: colors.primary, fontSize: 13, textAlign: "center" }}>Resend code</Text>
+              </TouchableOpacity>
+            </View>
+          )}
 
           <TouchableOpacity testID="goto-login" onPress={() => router.replace("/(auth)/login")} style={{ marginTop: 20 }}>
             <Text style={styles.subText}>Already have an account? <Text style={{ color: colors.primary }}>Sign in</Text></Text>

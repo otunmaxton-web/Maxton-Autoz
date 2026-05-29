@@ -30,6 +30,9 @@ JWT_SECRET = os.environ["JWT_SECRET"]
 EMERGENT_LLM_KEY = os.environ.get("EMERGENT_LLM_KEY", "")
 STRIPE_API_KEY = os.environ.get("STRIPE_API_KEY", "")
 APP_BASE_URL = os.environ.get("APP_BASE_URL", "")
+SENDGRID_API_KEY = os.environ.get("SENDGRID_API_KEY", "")
+SENDGRID_FROM_EMAIL = os.environ.get("SENDGRID_FROM_EMAIL", "noreply@maxton.ng")
+DEV_OTP = os.environ.get("DEV_OTP", "123456")  # dev stub when SMS not configured
 
 ADMIN_EMAILS = [e.strip().lower() for e in os.environ.get("ADMIN_EMAILS", "admin@maxton.ng").split(",") if e.strip()]
 
@@ -121,13 +124,23 @@ class TrackEventIn(BaseModel):
 class DocumentUploadIn(BaseModel):
     doc_type: Literal["nin", "drivers_license", "vehicle_registration", "insurance", "vehicle_photo"]
     image_base64: str  # data:image/jpeg;base64,...
-    doc_number: Optional[str] = None  # NIN, license number, plate, policy number, etc.
+    doc_number: Optional[str] = None
+    expires_at: Optional[str] = None  # ISO date (YYYY-MM-DD) — license/insurance only
 
 
 class VerifyProviderIn(BaseModel):
     provider_id: str
     decision: Literal["approved", "rejected"]
     reason: Optional[str] = ""
+
+
+class SendOtpIn(BaseModel):
+    phone: str
+
+
+class VerifyOtpIn(BaseModel):
+    phone: str
+    code: str
 
 
 # --- Helpers ---
@@ -194,6 +207,70 @@ async def log_event(event_type: str, user_id: Optional[str] = None, meta: Option
         logger.exception("Failed to log event %s", event_type)
 
 
+def send_email(to: str, subject: str, html: str) -> bool:
+    """Send email via SendGrid; logs to console if not configured."""
+    if not SENDGRID_API_KEY or not to:
+        logger.info("[EMAIL STUB] to=%s subject=%s", to, subject)
+        return False
+    try:
+        from sendgrid import SendGridAPIClient
+        from sendgrid.helpers.mail import Mail
+        msg = Mail(
+            from_email=SENDGRID_FROM_EMAIL,
+            to_emails=to,
+            subject=subject,
+            html_content=html,
+        )
+        resp = SendGridAPIClient(SENDGRID_API_KEY).send(msg)
+        return resp.status_code in (200, 202)
+    except Exception as e:
+        logger.exception("SendGrid send failed: %s", e)
+        return False
+
+
+def welcome_email_html(name: str, role: str) -> str:
+    pro_block = (
+        "<p><strong>Next step:</strong> Upload your government documents (NIN, Driver's License, "
+        "Vehicle Registration, Insurance, Vehicle Photo) from the Account → Verification screen "
+        "so we can approve you and start sending jobs your way.</p>"
+        if role == "provider" else
+        "<p><strong>Need help fast?</strong> Tap <em>Request Help Now</em> on the Home screen — one tap and a verified pro is on the way.</p>"
+    )
+    return f"""
+    <div style="font-family: -apple-system, sans-serif; max-width: 580px; margin: 0 auto; padding: 24px; background: #0A0A0C; color: #fff;">
+      <h1 style="color: #007AFF; letter-spacing: 1px;">MAXTON AUTOZ</h1>
+      <h2 style="color: #fff; margin-top: 24px;">Welcome, {name} 👋</h2>
+      <p style="color: #A1A1AA; line-height: 1.6;">
+        Thanks for joining Maxton Autoz — Lagos's premium roadside assistance & on-demand mechanic platform.
+      </p>
+      {pro_block}
+      <p style="color: #A1A1AA;">If you ever need support, chat with <strong>Max</strong> 24/7 from inside the app.</p>
+      <p style="margin-top: 32px; color: #71717A; font-size: 12px;">Maxton Autoz · Lagos, Nigeria</p>
+    </div>
+    """
+
+
+def expiry_email_html(name: str, doc_type: str, expires_at: str, days_left: int) -> str:
+    label = {
+        "drivers_license": "Driver's License",
+        "insurance": "Insurance Certificate",
+        "vehicle_registration": "Vehicle Registration",
+    }.get(doc_type, doc_type)
+    return f"""
+    <div style="font-family: -apple-system, sans-serif; max-width: 580px; margin: 0 auto; padding: 24px; background: #0A0A0C; color: #fff;">
+      <h1 style="color: #FF9500;">⚠️ Document Renewal Reminder</h1>
+      <p style="color: #fff;">Hi {name},</p>
+      <p style="color: #A1A1AA; line-height: 1.6;">
+        Your <strong>{label}</strong> expires on <strong>{expires_at}</strong> ({days_left} days from today).
+      </p>
+      <p style="color: #A1A1AA;">
+        Please renew it and re-upload from the Verification screen in your Maxton Autoz Pro app to keep accepting jobs.
+      </p>
+      <p style="margin-top: 32px; color: #71717A; font-size: 12px;">Maxton Autoz · Compliance Team</p>
+    </div>
+    """
+
+
 # --- Services catalog (Nigeria pricing, stored in kobo) ---
 SERVICES = [
     {"id": "tow_light", "name": "Light-Duty Tow", "category": "tow", "icon": "truck", "base_price": 1800000, "eta_min": 25, "desc": "Standard car towing within Lagos (up to 15 km)"},
@@ -229,6 +306,7 @@ async def register(body: UserRegister):
     await db.users.insert_one(user_doc)
     token = make_token(user_id)
     await log_event("user_signup", user_id, {"role": body.role, "method": "email"})
+    send_email(body.email, "Welcome to Maxton Autoz 🚗", welcome_email_html(body.name, body.role))
     return {"token": token, "user": {k: v for k, v in user_doc.items() if k not in ("_id", "password")}}
 
 
@@ -254,6 +332,42 @@ async def me(user=None):
 async def me_secure(authorization: Optional[str] = Header(None)):
     user = await get_current_user(authorization)
     return {"user": user}
+
+
+@api.post("/auth/send-otp")
+async def send_otp(body: SendOtpIn):
+    """Send SMS OTP for phone verification. DEV STUB: always returns code 123456."""
+    phone = body.phone.strip()
+    if len(phone) < 7:
+        raise HTTPException(400, "Invalid phone")
+    code = DEV_OTP
+    expires = datetime.now(timezone.utc) + timedelta(minutes=5)
+    await db.otps.update_one(
+        {"phone": phone},
+        {"$set": {"phone": phone, "code": code, "expires_at": expires, "attempts": 0}},
+        upsert=True,
+    )
+    logger.info("[OTP STUB] phone=%s code=%s (SMS skipped — configure Twilio/Termii to enable)", phone, code)
+    return {"ok": True, "dev_code": code, "expires_in_min": 5}
+
+
+@api.post("/auth/verify-otp")
+async def verify_otp(body: VerifyOtpIn):
+    phone = body.phone.strip()
+    rec = await db.otps.find_one({"phone": phone}, {"_id": 0})
+    if not rec:
+        raise HTTPException(400, "No OTP requested for this number")
+    exp = rec.get("expires_at")
+    if isinstance(exp, datetime) and exp.tzinfo is None:
+        exp = exp.replace(tzinfo=timezone.utc)
+    if exp and exp < datetime.now(timezone.utc):
+        raise HTTPException(400, "OTP expired")
+    if (rec.get("code") or "") != body.code.strip():
+        await db.otps.update_one({"phone": phone}, {"$inc": {"attempts": 1}})
+        raise HTTPException(400, "Invalid OTP")
+    await db.otps.delete_one({"phone": phone})
+    await db.users.update_one({"phone": phone}, {"$set": {"phone_verified": True}})
+    return {"ok": True, "verified": True}
 
 
 @api.post("/auth/google/session")
@@ -517,6 +631,7 @@ async def upload_document(body: DocumentUploadIn, authorization: Optional[str] =
         "doc_type": body.doc_type,
         "doc_number": body.doc_number,
         "image_base64": body.image_base64,
+        "expires_at": body.expires_at,
         "status": "pending",
         "uploaded_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -571,7 +686,56 @@ async def verify_provider(body: VerifyProviderIn, authorization: Optional[str] =
         {"$set": {"status": body.decision}},
     )
     await log_event("provider_verified", body.provider_id, {"decision": body.decision})
+    # Notify provider via email
+    pro = await db.users.find_one({"user_id": body.provider_id}, {"_id": 0})
+    if pro and pro.get("email"):
+        subj = "✅ You're a Verified Maxton Pro" if body.decision == "approved" else "❌ Verification Action Needed"
+        html = welcome_email_html(pro.get("name", "Pro"), "provider") if body.decision == "approved" else \
+            f"<p>Hi {pro.get('name')}, your verification was rejected. Reason: {body.reason or 'See app for details'}.</p>"
+        send_email(pro["email"], subj, html)
     return {"ok": True, "status": body.decision}
+
+
+@api.get("/admin/check-expiries")
+async def check_expiries(authorization: Optional[str] = Header(None)):
+    """Find docs expiring within 30 days and email the pros (idempotent: marks notified_at)."""
+    await require_admin(authorization)
+    now = datetime.now(timezone.utc)
+    soon = now + timedelta(days=30)
+    notified = 0
+    cursor = db.provider_documents.find({
+        "doc_type": {"$in": ["drivers_license", "insurance", "vehicle_registration"]},
+        "expires_at": {"$ne": None},
+    }, {"_id": 0})
+    async for d in cursor:
+        try:
+            exp = datetime.fromisoformat(d["expires_at"]).replace(tzinfo=timezone.utc)
+        except Exception:
+            continue
+        days_left = (exp - now).days
+        if 0 < days_left <= 30:
+            last = d.get("expiry_notified_at")
+            if last:
+                try:
+                    last_dt = datetime.fromisoformat(last).replace(tzinfo=timezone.utc)
+                    if (now - last_dt).days < 7:
+                        continue  # already notified within last 7 days
+                except Exception:
+                    pass
+            pro = await db.users.find_one({"user_id": d["provider_id"]}, {"_id": 0})
+            if pro and pro.get("email"):
+                sent = send_email(
+                    pro["email"],
+                    f"⚠️ Renew your {d['doc_type'].replace('_',' ').title()} — {days_left} days left",
+                    expiry_email_html(pro.get("name", "Pro"), d["doc_type"], d["expires_at"], days_left),
+                )
+                if sent:
+                    notified += 1
+            await db.provider_documents.update_one(
+                {"doc_id": d["doc_id"]},
+                {"$set": {"expiry_notified_at": now.isoformat()}},
+            )
+    return {"ok": True, "notified": notified}
 
 
 @api.get("/admin/pending-providers")
