@@ -56,7 +56,6 @@ export default function Booking() {
     <SafeAreaView style={styles.c} testID="booking-screen">
       <ScrollView contentContainerStyle={{ padding: 20 }}>
         <NavHeader />
-        <TouchableOpacity onPress={() => router.back()} testID="booking-back"><Text style={{ color: colors.primary, fontSize: 16 }}>← Back</Text></TouchableOpacity>
         <Text style={styles.h1}>{service.name}</Text>
         <Text style={styles.desc}>{service.desc}</Text>
 
