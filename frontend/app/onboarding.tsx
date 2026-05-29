@@ -7,7 +7,7 @@ export default function Onboarding() {
   const router = useRouter();
   return (
     <ImageBackground
-      source={{ uri: "https://static.prod-images.emergentagent.com/jobs/d17c5671-4825-4ad1-b714-c2bb57a54c33/images/1b03a7b63c0e10e2391cdde3854adad5fe386c038634cbd9e9750a319d58dfe3.png" }}
+      source={{ uri: "https://images.unsplash.com/photo-1730514785075-b065c757b653?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODh8MHwxfHNlYXJjaHwyfHx0b3clMjB0cnVjayUyMHJlc2N1ZXxlbnwwfHx8fDE3ODAwMjU3Mjl8MA&ixlib=rb-4.1.0&q=85" }}
       style={styles.bg}
       testID="onboarding-screen"
     >
