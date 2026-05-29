@@ -80,9 +80,8 @@ memory/test_credentials.md
 
 # Mobile development
 android-sdk/
-.env
-.env.*
-*.env
+# NOTE: .env files are intentionally tracked — Emergent deployment auto-rewrites
+# EXPO_PACKAGER_HOSTNAME / EXPO_PUBLIC_BACKEND_URL at build time. Keep them in repo.
 credentials.json
 *.key
 .credentials
