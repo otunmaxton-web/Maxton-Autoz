@@ -14,17 +14,24 @@ from emergentintegrations.llm.chat import LlmChat, UserMessage
 load_dotenv("/app/backend/.env")
 
 PROMPT = (
-    "Photorealistic, ultra-high-definition cinematic shot of a professional "
-    "African mobile auto mechanic in a clean branded blue uniform working on "
-    "a vehicle engine, hood fully open, leaning over the engine bay with hand "
-    "tools (wrench, socket) visible. The car is broken down on the side of a "
-    "warm sunlit Lagos road (urban Nigerian setting with palm trees in the "
-    "distance). The mechanic looks focused and confident. A modern silver "
-    "sedan with hazard lights softly glowing. Bright midday natural lighting, "
-    "shallow depth of field, slight golden-hour warmth, premium magazine-"
-    "quality automotive photography. Vertical 9:19 portrait composition with "
-    "the action centered in the upper two-thirds and clean simple ground at "
-    "the bottom for text overlay. No text, no logos, no watermarks."
+    "Photorealistic, ultra-high-definition cinematic action shot of a "
+    "professional African mobile auto mechanic in a clean branded blue "
+    "uniform DEEP IN THE ENGINE BAY of a broken-down sedan — hood fully "
+    "open and propped up, mechanic leaning aggressively over the engine, "
+    "one hand gripping a chrome socket wrench mid-turn on a bolt, the "
+    "other hand bracing on the engine block, sweat on his forehead, "
+    "intense focused expression like he's racing against the clock. "
+    "Faint heat-shimmer / wisps of steam rising from the engine to "
+    "emphasize a real breakdown. Beside the car a yellow recovery tow "
+    "truck with flashing amber strobe lights has just arrived, slightly "
+    "out of focus in the background. Setting: warm midday sun on a busy "
+    "Lagos arterial road with palm trees and a few honking cars passing "
+    "by. Motion blur on background traffic. Premium magazine-quality "
+    "automotive photojournalism — National Geographic / Top Gear "
+    "aesthetic. Strong rim-lighting on the mechanic, shallow depth of "
+    "field, vibrant color, dynamic 9:19 vertical composition with the "
+    "action in the upper two-thirds and clean ground/road in the bottom "
+    "third for text overlay. Absolutely no text, no logos, no watermarks."
 )
 
 OUT_PATH = "/app/frontend/assets/images/onboarding-bg.png"
@@ -37,7 +44,7 @@ async def main():
 
     chat = LlmChat(
         api_key=api_key,
-        session_id="maxton-onboarding-bg-1",
+        session_id="maxton-onboarding-bg-action-v2",
         system_message="You are an automotive photography image generator.",
     ).with_model("gemini", "gemini-3.1-flash-image-preview").with_params(
         modalities=["image", "text"]
