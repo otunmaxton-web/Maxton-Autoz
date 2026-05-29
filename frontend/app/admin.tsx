@@ -70,7 +70,7 @@ export default function Admin() {
         contentContainerStyle={{ padding: 20, paddingBottom: 40 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor="#fff" />}
       >
-        <NavHeader showBack={false} />
+        <NavHeader showBack={false} showHome={true} />
         <View style={styles.header}>
           <View>
             <Text style={styles.h1}>Admin</Text>

@@ -4,13 +4,26 @@ import { colors } from "@/src/api";
 import { useAuth } from "@/src/context/AuthContext";
 
 /**
- * Reusable "Back" and "Home" header row.
- * Place at the top of any non-tab screen.
+ * Reusable header row.
+ * - `showBack` (default true): renders a Back button on the left.
+ * - `showHome` (default false): renders a Home button on the right.
+ *   The Home button is intentionally OPT-IN — currently used only on the
+ *   admin dashboard. Customer / provider screens rely on tab navigation
+ *   and the Back button, so they don't need a duplicate Home control.
  */
-export function NavHeader({ showBack = true }: { showBack?: boolean }) {
+export function NavHeader({
+  showBack = true,
+  showHome = false,
+}: {
+  showBack?: boolean;
+  showHome?: boolean;
+}) {
   const router = useRouter();
   const { user } = useAuth();
   const homePath = user?.role === "provider" ? "/(provider)/jobs" : "/(customer)/home";
+
+  // If nothing to render, render nothing (keeps layout clean).
+  if (!showBack && !showHome) return null;
 
   return (
     <View style={styles.row}>
@@ -19,13 +32,15 @@ export function NavHeader({ showBack = true }: { showBack?: boolean }) {
           <Text style={styles.btnText}>← Back</Text>
         </TouchableOpacity>
       ) : <View />}
-      <TouchableOpacity
-        testID="nav-home"
-        onPress={() => router.replace(homePath as any)}
-        style={[styles.btn, styles.homeBtn]}
-      >
-        <Text style={styles.homeText}>🏠 Home</Text>
-      </TouchableOpacity>
+      {showHome ? (
+        <TouchableOpacity
+          testID="nav-home"
+          onPress={() => router.replace(homePath as any)}
+          style={[styles.btn, styles.homeBtn]}
+        >
+          <Text style={styles.homeText}>🏠 Home</Text>
+        </TouchableOpacity>
+      ) : <View />}
     </View>
   );
 }
