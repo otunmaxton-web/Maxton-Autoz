@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import { api, colors } from "@/src/api";
+import { NavHeader } from "@/src/components/NavHeader";
 
 type DocType = "nin" | "drivers_license" | "vehicle_registration" | "insurance" | "vehicle_photo";
 
@@ -110,7 +111,7 @@ export default function Verification() {
   return (
     <SafeAreaView style={styles.c} testID="verification-screen">
       <ScrollView contentContainerStyle={{ padding: 20 }}>
-        <TouchableOpacity onPress={() => router.back()} testID="verify-back"><Text style={{ color: colors.primary }}>← Back</Text></TouchableOpacity>
+        <NavHeader />
         <Text style={styles.h1}>Pro Verification</Text>
         <Text style={styles.sub}>Upload required Nigerian government documents to start accepting jobs.</Text>
 

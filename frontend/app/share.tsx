@@ -5,6 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import QRCode from "react-native-qrcode-svg";
 import * as Clipboard from "expo-clipboard";
 import { colors } from "@/src/api";
+import { NavHeader } from "@/src/components/NavHeader";
 
 const PACKAGE_ID = "com.maxton.autoz";
 const PLAY_STORE_URL = `https://play.google.com/store/apps/details?id=${PACKAGE_ID}`;
@@ -42,7 +43,7 @@ export default function Share_() {
   return (
     <SafeAreaView style={styles.c} testID="share-screen">
       <ScrollView contentContainerStyle={{ padding: 20 }}>
-        <TouchableOpacity onPress={() => router.back()} testID="share-back"><Text style={{ color: colors.primary, fontSize: 16 }}>← Back</Text></TouchableOpacity>
+        <NavHeader />
         <Text style={styles.h1}>Share Maxton Autoz</Text>
         <Text style={styles.sub}>Scan the QR or share the link — invite friends to one-tap rescue.</Text>
 

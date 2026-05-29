@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api, colors, formatPrice } from "@/src/api";
 import { useAuth } from "@/src/context/AuthContext";
+import { NavHeader } from "@/src/components/NavHeader";
 
 type Stats = {
   users: { total: number; customers: number; providers: number; online_providers: number; signups_last_7d: number };
@@ -69,6 +70,7 @@ export default function Admin() {
         contentContainerStyle={{ padding: 20, paddingBottom: 40 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor="#fff" />}
       >
+        <NavHeader showBack={false} />
         <View style={styles.header}>
           <View>
             <Text style={styles.h1}>Admin</Text>

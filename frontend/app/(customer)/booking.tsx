@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api, colors, formatPrice, DEFAULT_LOCATION } from "@/src/api";
 import { track, FirebaseEvents } from "@/src/analytics";
+import { NavHeader } from "@/src/components/NavHeader";
 
 export default function Booking() {
   const { serviceId, emergency } = useLocalSearchParams<{ serviceId: string; emergency?: string }>();
@@ -54,7 +55,8 @@ export default function Booking() {
   return (
     <SafeAreaView style={styles.c} testID="booking-screen">
       <ScrollView contentContainerStyle={{ padding: 20 }}>
-        <TouchableOpacity testID="booking-back" onPress={() => router.back()}><Text style={{ color: colors.primary, fontSize: 16 }}>← Back</Text></TouchableOpacity>
+        <NavHeader />
+        <TouchableOpacity onPress={() => router.back()} testID="booking-back"><Text style={{ color: colors.primary, fontSize: 16 }}>← Back</Text></TouchableOpacity>
         <Text style={styles.h1}>{service.name}</Text>
         <Text style={styles.desc}>{service.desc}</Text>
 

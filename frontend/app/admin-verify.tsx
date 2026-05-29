@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Image, FlatList, 
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { api, colors } from "@/src/api";
+import { NavHeader } from "@/src/components/NavHeader";
 
 const DOC_LABELS: any = {
   nin: "🪪 NIN",
@@ -132,9 +133,7 @@ export default function AdminVerify() {
   return (
     <SafeAreaView style={styles.c} testID="admin-verify-list">
       <View style={{ padding: 20 }}>
-        <TouchableOpacity onPress={() => router.back()} testID="verify-back-admin">
-          <Text style={{ color: colors.primary }}>← Back</Text>
-        </TouchableOpacity>
+        <NavHeader />
         <Text style={styles.h1}>Pro Verifications</Text>
         <Text style={styles.sub}>{pending.length} provider{pending.length !== 1 ? "s" : ""} awaiting review</Text>
       </View>

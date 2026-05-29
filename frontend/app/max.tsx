@@ -4,6 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { api, colors } from "@/src/api";
 import { track, FirebaseEvents } from "@/src/analytics";
+import { NavHeader } from "@/src/components/NavHeader";
 
 type Msg = { role: "user" | "ai"; text: string };
 
@@ -47,9 +48,7 @@ export default function Max() {
   return (
     <SafeAreaView style={styles.c} testID="max-screen">
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} testID="max-back" style={{ marginBottom: 8 }}>
-          <Text style={{ color: colors.primary, fontSize: 16 }}>← Back</Text>
-        </TouchableOpacity>
+        <NavHeader />
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <View style={styles.avatar}><Text style={{ fontSize: 24 }}>💬</Text></View>
           <View>

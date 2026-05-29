@@ -3,6 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, StyleSheet, FlatList, Alert, K
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { api, colors } from "@/src/api";
+import { NavHeader } from "@/src/components/NavHeader";
 
 export default function Vehicles() {
   const router = useRouter();
@@ -28,7 +29,7 @@ export default function Vehicles() {
     <SafeAreaView style={styles.c} testID="vehicles-screen">
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <View style={{ padding: 20 }}>
-          <TouchableOpacity onPress={() => router.back()} testID="veh-back"><Text style={{ color: colors.primary }}>← Back</Text></TouchableOpacity>
+          <NavHeader />
           <Text style={styles.h1}>My Vehicles</Text>
         </View>
         <FlatList
