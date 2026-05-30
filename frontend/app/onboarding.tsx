@@ -7,11 +7,17 @@ export default function Onboarding() {
   const router = useRouter();
   return (
     <ImageBackground
-      source={{ uri: "https://static.prod-images.emergentagent.com/jobs/d17c5671-4825-4ad1-b714-c2bb57a54c33/images/1b03a7b63c0e10e2391cdde3854adad5fe386c038634cbd9e9750a319d58dfe3.png" }}
+      source={require("@/assets/images/onboarding-bg.jpg")}
       style={styles.bg}
+      imageStyle={styles.bgImage}
+      resizeMode="cover"
       testID="onboarding-screen"
     >
-      <LinearGradient colors={["transparent", "rgba(10,10,12,0.6)", "#0A0A0C"]} style={styles.overlay} />
+      <LinearGradient
+        colors={["rgba(10,10,12,0.15)", "transparent", "rgba(10,10,12,0.7)", "#0A0A0C"]}
+        locations={[0, 0.35, 0.75, 1]}
+        style={styles.overlay}
+      />
       <View style={styles.content}>
         <Text style={styles.brand}>MAXTON</Text>
         <Text style={styles.brandSub}>AUTOZ</Text>
@@ -29,6 +35,7 @@ export default function Onboarding() {
 }
 const styles = StyleSheet.create({
   bg: { flex: 1, backgroundColor: colors.bg },
+  bgImage: { resizeMode: "cover" as const },
   overlay: { ...StyleSheet.absoluteFillObject },
   content: { flex: 1, justifyContent: "flex-end", padding: 24, paddingBottom: 56, paddingTop: (RNStatusBar.currentHeight || 50) + 20 },
   brand: { color: colors.text, fontSize: 44, fontWeight: "900", letterSpacing: -2 },
