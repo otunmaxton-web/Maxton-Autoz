@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet, ImageBackground, RefreshControl, ActivityIndicator } from "react-native";
+import { View, Text, TouchableOpacity, ScrollView, StyleSheet, ImageBackground, Image, RefreshControl, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
@@ -87,7 +87,7 @@ export default function Home() {
                 style={styles.serviceCard}
                 onPress={() => router.push({ pathname: "/(customer)/booking", params: { serviceId: s.id } })}
               >
-                <Text style={styles.serviceIcon}>{iconFor(s.category)}</Text>
+                <Image source={iconAsset(s.id, s.category)} style={styles.serviceIconImg} resizeMode="cover" />
                 <Text style={styles.serviceName}>{s.name}</Text>
                 <Text style={styles.servicePrice}>{formatPrice(s.base_price)} · {s.eta_min}m</Text>
               </TouchableOpacity>
@@ -99,9 +99,28 @@ export default function Home() {
   );
 }
 
-function iconFor(cat: string) {
-  const map: any = { tow: "🚛", tire: "⚙️", battery: "🔋", rental: "🚙", lockout: "🔑", mechanic: "🔧" };
-  return map[cat] || "🛠";
+function iconAsset(id: string, cat: string) {
+  // Map service id (preferred) or category to a bundled illustration
+  const byId: any = {
+    mechanic: require("@/assets/images/services/mechanic.jpg"),
+    tow_light: require("@/assets/images/services/tow_light.jpg"),
+    tow_heavy: require("@/assets/images/services/tow_heavy.jpg"),
+    tire_change: require("@/assets/images/services/tire_change.jpg"),
+    battery_boost: require("@/assets/images/services/battery_boost.jpg"),
+    car_rental: require("@/assets/images/services/car_rental.jpg"),
+    lockout: require("@/assets/images/services/lockout.jpg"),
+  };
+  if (byId[id]) return byId[id];
+  // Category fallback
+  const byCat: any = {
+    mechanic: byId.mechanic,
+    tow: byId.tow_light,
+    tire: byId.tire_change,
+    battery: byId.battery_boost,
+    rental: byId.car_rental,
+    lockout: byId.lockout,
+  };
+  return byCat[cat] || byId.mechanic;
 }
 
 const styles = StyleSheet.create({
@@ -125,8 +144,8 @@ const styles = StyleSheet.create({
   emergencySub: { color: "rgba(255,255,255,0.85)", fontSize: 12, marginTop: 4, fontWeight: "500" },
   sectionTitle: { color: colors.textDim, fontSize: 11, fontWeight: "700", letterSpacing: 1.5, marginTop: 28, marginBottom: 14 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
-  serviceCard: { width: "47.5%", backgroundColor: colors.surface, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.border, minHeight: 110 },
-  serviceIcon: { fontSize: 28 },
-  serviceName: { color: "#fff", fontSize: 14, fontWeight: "700", marginTop: 10 },
-  servicePrice: { color: colors.primary, fontSize: 12, fontWeight: "700", marginTop: 4 },
+  serviceCard: { width: "47.5%", backgroundColor: colors.surface, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: colors.border, minHeight: 180, alignItems: "center" },
+  serviceIconImg: { width: 96, height: 96, borderRadius: 16, marginBottom: 10 },
+  serviceName: { color: "#fff", fontSize: 15, fontWeight: "700", textAlign: "center" },
+  servicePrice: { color: colors.primary, fontSize: 12, fontWeight: "700", marginTop: 4, textAlign: "center" },
 });
