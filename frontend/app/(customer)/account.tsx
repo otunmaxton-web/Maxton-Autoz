@@ -18,13 +18,13 @@ export default function Account() {
         </View>
 
         {[
-          { id: "vehicles", label: "🚗 My Vehicles", path: "/(customer)/vehicles" },
-          { id: "history", label: "📋 Service History", path: "/(customer)/history" },
-          { id: "max", label: "💬 Chat with Max (24/7 Support)", path: "/max" },
-          { id: "diagnose", label: "🤖 AI Mechanic", path: "/(customer)/diagnose" },
-          { id: "share", label: "📲 Share App / QR Code", path: "/share" },
-          { id: "admin", label: "📊 Admin Dashboard", path: "/admin" },
-        ].map(it => (
+          { id: "vehicles", label: "🚗 My Vehicles", path: "/(customer)/vehicles", show: true },
+          { id: "history", label: "📋 Service History", path: "/(customer)/history", show: true },
+          { id: "max", label: "💬 Chat with Max (24/7 Support)", path: "/max", show: true },
+          { id: "diagnose", label: "🤖 AI Mechanic", path: "/(customer)/diagnose", show: true },
+          { id: "share", label: "📲 Share App / QR Code", path: "/share", show: true },
+          { id: "admin", label: "👑 Admin Dashboard", path: "/admin", show: user?.role === "admin" },
+        ].filter(it => it.show).map(it => (
           <TouchableOpacity key={it.id} testID={`acct-${it.id}`} style={styles.row} onPress={() => router.push(it.path as any)}>
             <Text style={styles.rowText}>{it.label}</Text>
             <Text style={{ color: colors.textDim }}>›</Text>
