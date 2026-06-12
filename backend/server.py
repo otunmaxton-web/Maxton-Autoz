@@ -280,7 +280,7 @@ SERVICES = [
     {"id": "tow_heavy", "name": "Heavy-Duty Tow", "category": "tow", "icon": "truck", "base_price": 5500000, "eta_min": 40, "desc": "Trucks, SUVs, and heavy vehicles"},
     {"id": "tire_change", "name": "Tire Change", "category": "tire", "icon": "circle", "base_price": 1000000, "eta_min": 20, "desc": "Flat tire replacement with spare"},
     {"id": "battery_boost", "name": "Battery Boost", "category": "battery", "icon": "battery-charging", "base_price": 700000, "eta_min": 15, "desc": "Jump start your dead battery"},
-    {"id": "fuel_delivery", "name": "Fuel Delivery", "category": "fuel", "icon": "fuel", "base_price": 800000, "eta_min": 25, "desc": "Emergency petrol or diesel delivered to you"},
+    {"id": "car_rental", "name": "Car Rental", "category": "rental", "icon": "car", "base_price": 1500000, "eta_min": 45, "desc": "On-demand car rental — daily / hourly"},
     {"id": "lockout", "name": "Lockout Assistance", "category": "lockout", "icon": "key", "base_price": 1000000, "eta_min": 20, "desc": "Locked keys in your car?"},
 ]
 
@@ -779,7 +779,7 @@ async def ai_diagnose(body: AIChatIn, authorization: Optional[str] = Header(None
             "You are an expert automotive technician for Maxton Autoz, a roadside assistance service. "
             "Help the user diagnose their car issue in 2-3 short sentences. "
             "Then recommend ONE service from this list: Mobile Mechanic, Light-Duty Tow, Heavy-Duty Tow, "
-            "Tire Change, Battery Boost, Fuel Delivery, Lockout Assistance. "
+            "Tire Change, Battery Boost, Car Rental, Lockout Assistance. "
             "Format your response as: \n[Diagnosis: <text>]\n[Recommended: <service name>]\n[Urgency: low/medium/high]\n"
             "Be empathetic — users may be stranded."
         ),
@@ -832,14 +832,14 @@ async def ai_max(body: MaxChatIn, authorization: Optional[str] = Header(None)):
             "- End with a clear next step or follow-up question.\n\n"
             "WHAT YOU HELP WITH:\n"
             "1. App questions: how to book, track, pay, register vehicle, change account info\n"
-            "2. Service info: pricing, ETAs, coverage area (Lagos for now), service types (tow, tire, battery, fuel, lockout, mechanic)\n"
-            "3. Day-to-day driving challenges: 'What do I do if my tire goes flat?', 'My battery is weak', 'I'm out of fuel', 'I locked my keys'\n"
+            "2. Service info: pricing, ETAs, coverage area (Lagos for now), service types (tow, tire, battery, car rental, lockout, mechanic)\n"
+            "3. Day-to-day driving challenges: 'What do I do if my tire goes flat?', 'My battery is weak', 'I need a rental while my car is repaired', 'I locked my keys'\n"
             "4. Payment & billing questions (Stripe, ₦ pricing, refunds)\n"
             "5. Provider/driver onboarding questions\n"
             "6. Safety tips for stranded drivers\n\n"
             "PRICING (NGN):\n"
             "- Mobile Mechanic ₦20,000 · Light Tow ₦18,000 · Heavy Tow ₦55,000\n"
-            "- Tire Change ₦10,000 · Battery Boost ₦7,000 · Fuel Delivery ₦8,000\n"
+            "- Tire Change ₦10,000 · Battery Boost ₦7,000 · Car Rental ₦15,000/day\n"
             "- Lockout ₦10,000\n"
             "- Maxton Premium subscription ₦4,999/month for unlimited rescues\n\n"
             "WHEN TO ESCALATE:\n"
