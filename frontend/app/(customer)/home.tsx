@@ -73,7 +73,7 @@ export default function Home() {
         {/* Emergency CTA */}
         <TouchableOpacity testID="emergency-cta" style={styles.emergencyBtn} onPress={emergencyBook} activeOpacity={0.85}>
           <View style={styles.pulseRing} />
-          <Text style={styles.emergencyText}>🆘 REQUEST HELP NOW</Text>
+          <Text style={styles.emergencyText}>🆘 REQUEST TOWING HELP NOW</Text>
           <Text style={styles.emergencySub}>One-tap rescue · ETA ~15 min</Text>
         </TouchableOpacity>
 
@@ -100,7 +100,7 @@ export default function Home() {
 }
 
 function iconFor(cat: string) {
-  const map: any = { tow: "🚛", tire: "⚙️", battery: "🔋", fuel: "⛽", lockout: "🔑", mechanic: "🔧" };
+  const map: any = { tow: "🚛", tire: "⚙️", battery: "🔋", rental: "🚙", lockout: "🔑", mechanic: "🔧" };
   return map[cat] || "🛠";
 }
 
