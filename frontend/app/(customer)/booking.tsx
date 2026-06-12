@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -6,12 +6,15 @@ import { api, colors, formatPrice, DEFAULT_LOCATION } from "@/src/api";
 import { track, FirebaseEvents } from "@/src/analytics";
 import { NavHeader } from "@/src/components/NavHeader";
 
+type SubService = { id: string; name: string; desc: string; price: number; market_low: number; market_high: number; eta_min: number };
+
 export default function Booking() {
   const { serviceId, emergency } = useLocalSearchParams<{ serviceId: string; emergency?: string }>();
   const router = useRouter();
   const [service, setService] = useState<any>(null);
   const [vehicles, setVehicles] = useState<any[]>([]);
   const [selectedVehicle, setSelectedVehicle] = useState<string | null>(null);
+  const [selectedSub, setSelectedSub] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -25,11 +28,21 @@ export default function Booking() {
     })();
   }, [serviceId]);
 
+  const subservices: SubService[] = useMemo(() => service?.subservices || [], [service]);
+  const chosenSub = useMemo(() => subservices.find(s => s.id === selectedSub) || null, [subservices, selectedSub]);
+  const displayPrice = chosenSub ? chosenSub.price : service?.base_price;
+  const displayEta = chosenSub ? chosenSub.eta_min : service?.eta_min;
+
   const confirm = async () => {
+    if (subservices.length > 0 && !selectedSub) {
+      Alert.alert("Select a job", "Please choose the type of mechanic job you need.");
+      return;
+    }
     setBusy(true);
     try {
       const res = await api.post("/bookings", {
         service_id: serviceId,
+        sub_service_id: selectedSub || null,
         vehicle_id: selectedVehicle,
         location_lat: DEFAULT_LOCATION.lat,
         location_lng: DEFAULT_LOCATION.lng,
@@ -41,6 +54,7 @@ export default function Booking() {
       track(FirebaseEvents.BOOKING_CREATED, {
         booking_id: res.data.booking_id,
         service_id: serviceId,
+        sub_service_id: selectedSub,
         price_kobo: res.data.price,
         emergency: emergency === "1",
       });
@@ -59,14 +73,40 @@ export default function Booking() {
         <Text style={styles.h1}>{service.name}</Text>
         <Text style={styles.desc}>{service.desc}</Text>
 
+        {subservices.length > 0 && (
+          <>
+            <Text style={styles.section}>SELECT JOB TYPE</Text>
+            {subservices.map(sub => (
+              <TouchableOpacity
+                key={sub.id}
+                testID={`sub-${sub.id}`}
+                onPress={() => setSelectedSub(sub.id)}
+                style={[styles.subCard, selectedSub === sub.id && { borderColor: colors.primary, backgroundColor: colors.surface }]}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.subTitle}>{sub.name}</Text>
+                  <Text style={styles.subDesc}>{sub.desc}</Text>
+                  <Text style={styles.subMarket}>
+                    Market range: {formatPrice(sub.market_low)} – {formatPrice(sub.market_high)}
+                  </Text>
+                </View>
+                <View style={{ alignItems: "flex-end" }}>
+                  <Text style={styles.subPrice}>{formatPrice(sub.price)}</Text>
+                  <Text style={styles.subEta}>~{sub.eta_min} min</Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </>
+        )}
+
         <View style={styles.priceBox}>
           <View>
             <Text style={styles.priceLabel}>ESTIMATED COST</Text>
-            <Text style={styles.priceVal}>{formatPrice(service.base_price)}</Text>
+            <Text style={styles.priceVal}>{formatPrice(displayPrice)}</Text>
           </View>
           <View>
             <Text style={styles.priceLabel}>ETA</Text>
-            <Text style={styles.etaVal}>~{service.eta_min} min</Text>
+            <Text style={styles.etaVal}>~{displayEta} min</Text>
           </View>
         </View>
 
@@ -90,7 +130,7 @@ export default function Booking() {
         </View>
 
         <TouchableOpacity testID="confirm-booking" style={styles.cta} onPress={confirm} disabled={busy}>
-          <Text style={styles.ctaText}>{busy ? "BOOKING..." : `CONFIRM · ${formatPrice(service.base_price)}`}</Text>
+          <Text style={styles.ctaText}>{busy ? "BOOKING..." : `CONFIRM · ${formatPrice(displayPrice)}`}</Text>
         </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
@@ -105,6 +145,12 @@ const styles = StyleSheet.create({
   priceVal: { color: colors.primary, fontSize: 28, fontWeight: "900", marginTop: 4 },
   etaVal: { color: colors.warning, fontSize: 28, fontWeight: "900", marginTop: 4 },
   section: { color: colors.textDim, fontSize: 11, fontWeight: "700", letterSpacing: 1.5, marginTop: 24, marginBottom: 10 },
+  subCard: { flexDirection: "row", backgroundColor: colors.bg, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, marginBottom: 8, alignItems: "center" },
+  subTitle: { color: "#fff", fontSize: 16, fontWeight: "800" },
+  subDesc: { color: colors.textDim, fontSize: 12, marginTop: 2 },
+  subMarket: { color: colors.gold, fontSize: 11, marginTop: 6, fontWeight: "600" },
+  subPrice: { color: colors.primary, fontSize: 18, fontWeight: "900" },
+  subEta: { color: colors.warning, fontSize: 11, fontWeight: "700", marginTop: 2 },
   vehicleCard: { backgroundColor: colors.surface, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, marginBottom: 8 },
   vehTitle: { color: "#fff", fontSize: 15, fontWeight: "700" },
   vehSub: { color: colors.textDim, fontSize: 13, marginTop: 2 },

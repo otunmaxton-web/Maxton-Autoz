@@ -275,7 +275,12 @@ def expiry_email_html(name: str, doc_type: str, expires_at: str, days_left: int)
 
 # --- Services catalog (Nigeria pricing, stored in kobo) ---
 SERVICES = [
-    {"id": "mechanic", "name": "Mobile Mechanic", "category": "mechanic", "icon": "wrench", "base_price": 2000000, "eta_min": 35, "desc": "Certified mechanic at your location"},
+    {"id": "mechanic", "name": "Mobile Mechanic", "category": "mechanic", "icon": "wrench", "base_price": 2000000, "eta_min": 35, "desc": "Certified mechanic at your location", "subservices": [
+        {"id": "mech_inspection", "name": "Inspection", "desc": "Full vehicle inspection & report", "price": 800000, "market_low": 500000, "market_high": 1000000, "eta_min": 30},
+        {"id": "mech_diagnostic", "name": "Diagnostic", "desc": "OBD-II computer scan + fault analysis", "price": 1500000, "market_low": 1000000, "market_high": 2000000, "eta_min": 35},
+        {"id": "mech_oil_change", "name": "Oil Change", "desc": "Engine oil + filter change (5W-30 standard)", "price": 2000000, "market_low": 1500000, "market_high": 2500000, "eta_min": 40},
+        {"id": "mech_suspension", "name": "Suspension Repair", "desc": "Shock absorbers, struts, ball joints (per side)", "price": 4500000, "market_low": 3000000, "market_high": 8000000, "eta_min": 90},
+    ]},
     {"id": "tow_light", "name": "Light-Duty Tow", "category": "tow", "icon": "truck", "base_price": 1800000, "eta_min": 25, "desc": "Standard car towing within Lagos (up to 15 km)"},
     {"id": "tow_heavy", "name": "Heavy-Duty Tow", "category": "tow", "icon": "truck", "base_price": 5500000, "eta_min": 40, "desc": "Trucks, SUVs, and heavy vehicles"},
     {"id": "tire_change", "name": "Tire Change", "category": "tire", "icon": "circle", "base_price": 1000000, "eta_min": 20, "desc": "Flat tire replacement with spare"},
