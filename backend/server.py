@@ -285,7 +285,11 @@ SERVICES = [
     {"id": "tow_heavy", "name": "Heavy-Duty Tow", "category": "tow", "icon": "truck", "base_price": 5500000, "eta_min": 40, "desc": "Trucks, SUVs, and heavy vehicles"},
     {"id": "tire_change", "name": "Tire Change", "category": "tire", "icon": "circle", "base_price": 1000000, "eta_min": 20, "desc": "Flat tire replacement with spare"},
     {"id": "battery_boost", "name": "Battery Boost", "category": "battery", "icon": "battery-charging", "base_price": 700000, "eta_min": 15, "desc": "Jump start your dead battery"},
-    {"id": "car_rental", "name": "Car Rental", "category": "rental", "icon": "car", "base_price": 1500000, "eta_min": 45, "desc": "On-demand car rental — daily / hourly"},
+    {"id": "car_rental", "name": "Car Rental", "category": "rental", "icon": "car", "base_price": 1500000, "eta_min": 45, "desc": "On-demand car rental — daily / hourly", "subservices": [
+        {"id": "rental_sedan", "name": "Sedan / Car", "desc": "Compact sedan (Toyota Corolla / Honda Civic class)", "price": 1500000, "market_low": 1200000, "market_high": 2500000, "eta_min": 45},
+        {"id": "rental_suv", "name": "SUV", "desc": "Mid-size SUV (Toyota RAV4 / Honda CR-V class)", "price": 3500000, "market_low": 2500000, "market_high": 5000000, "eta_min": 60},
+        {"id": "rental_truck", "name": "Truck / Pickup", "desc": "Pickup truck (Toyota Hilux / Ford Ranger class)", "price": 5000000, "market_low": 3500000, "market_high": 6000000, "eta_min": 75},
+    ]},
     {"id": "lockout", "name": "Lockout Assistance", "category": "lockout", "icon": "key", "base_price": 1000000, "eta_min": 20, "desc": "Locked keys in your car?"},
 ]
 

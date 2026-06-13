@@ -5,7 +5,8 @@ import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "@/src/context/AuthContext";
-import { colors } from "@/src/api";
+import { colors, gradients } from "@/src/api";
+import { LinearGradient } from "expo-linear-gradient";
 
 export default function Login() {
   const router = useRouter();
@@ -91,8 +92,10 @@ export default function Login() {
           <TextInput testID="login-password" style={styles.input} value={password} onChangeText={setPassword}
             placeholder="••••••••" placeholderTextColor={colors.textDim} secureTextEntry />
 
-          <TouchableOpacity testID="login-submit" style={styles.cta} onPress={onLogin} disabled={busy}>
-            <Text style={styles.ctaText}>{busy ? "..." : "SIGN IN"}</Text>
+          <TouchableOpacity testID="login-submit" onPress={onLogin} disabled={busy} style={styles.ctaShadow}>
+            <LinearGradient colors={gradients.primary} start={{x:0,y:0}} end={{x:1,y:1}} style={styles.cta}>
+              <Text style={styles.ctaText}>{busy ? "..." : "SIGN IN"}</Text>
+            </LinearGradient>
           </TouchableOpacity>
 
           <View style={styles.divider}><Text style={styles.dividerText}>OR</Text></View>
@@ -120,7 +123,8 @@ const styles = StyleSheet.create({
   roleText: { color: colors.textDim, fontWeight: "700", fontSize: 13 },
   label: { color: colors.textDim, fontSize: 11, fontWeight: "700", letterSpacing: 1.2, marginTop: 16, marginBottom: 8 },
   input: { backgroundColor: colors.surface, borderRadius: 12, padding: 16, color: "#fff", borderWidth: 1, borderColor: colors.border, fontSize: 16 },
-  cta: { backgroundColor: colors.primary, height: 56, borderRadius: 100, alignItems: "center", justifyContent: "center", marginTop: 24 },
+  cta: { height: 56, borderRadius: 100, alignItems: "center", justifyContent: "center" },
+  ctaShadow: { borderRadius: 100, marginTop: 24, shadowColor: colors.primary, shadowOpacity: 0.5, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 10 },
   ctaText: { color: "#fff", fontWeight: "800", fontSize: 15, letterSpacing: 1.2 },
   divider: { alignItems: "center", marginVertical: 24 },
   dividerText: { color: colors.textDim, fontSize: 12, letterSpacing: 2 },

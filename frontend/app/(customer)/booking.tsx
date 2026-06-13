@@ -2,9 +2,10 @@ import { useEffect, useState, useMemo } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { api, colors, formatPrice, DEFAULT_LOCATION } from "@/src/api";
+import { api, colors, gradients, formatPrice, DEFAULT_LOCATION } from "@/src/api";
 import { track, FirebaseEvents } from "@/src/analytics";
 import { NavHeader } from "@/src/components/NavHeader";
+import { LinearGradient } from "expo-linear-gradient";
 
 type SubService = { id: string; name: string; desc: string; price: number; market_low: number; market_high: number; eta_min: number };
 
@@ -129,8 +130,10 @@ export default function Booking() {
           <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 4 }}>GPS auto-detected · {DEFAULT_LOCATION.lat}, {DEFAULT_LOCATION.lng}</Text>
         </View>
 
-        <TouchableOpacity testID="confirm-booking" style={styles.cta} onPress={confirm} disabled={busy}>
-          <Text style={styles.ctaText}>{busy ? "BOOKING..." : `CONFIRM · ${formatPrice(displayPrice)}`}</Text>
+        <TouchableOpacity testID="confirm-booking" onPress={confirm} disabled={busy} style={styles.ctaShadow}>
+          <LinearGradient colors={gradients.emergency} start={{x:0,y:0}} end={{x:1,y:1}} style={styles.cta}>
+            <Text style={styles.ctaText}>{busy ? "BOOKING..." : `CONFIRM · ${formatPrice(displayPrice)}`}</Text>
+          </LinearGradient>
         </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
@@ -156,6 +159,7 @@ const styles = StyleSheet.create({
   vehSub: { color: colors.textDim, fontSize: 13, marginTop: 2 },
   addVehicle: { padding: 16, borderRadius: 12, borderWidth: 1, borderColor: colors.border, borderStyle: "dashed", alignItems: "center" },
   locBox: { backgroundColor: colors.surface, padding: 16, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
-  cta: { backgroundColor: colors.emergency, height: 60, borderRadius: 100, alignItems: "center", justifyContent: "center", marginTop: 32 },
+  cta: { height: 60, borderRadius: 100, alignItems: "center", justifyContent: "center" },
+  ctaShadow: { borderRadius: 100, marginTop: 32, shadowColor: colors.emergency, shadowOpacity: 0.5, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 12 },
   ctaText: { color: "#fff", fontWeight: "900", fontSize: 16, letterSpacing: 1.2 },
 });
