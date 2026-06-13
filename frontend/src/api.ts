@@ -12,16 +12,29 @@ export function setToken(token: string) {
 }
 
 export const colors = {
-  bg: "#0A0A0C",
-  surface: "#1C1C1E",
+  bg: "#08080A",
+  bgElevated: "#101013",
+  surface: "#17171A",
+  surfaceAlt: "#1F1F23",
   border: "#27272A",
+  borderSoft: "#2A2A2E",
   text: "#FFFFFF",
   textDim: "#A1A1AA",
-  primary: "#007AFF",
+  textMuted: "#6B6B72",
+  primary: "#0A84FF",
+  primaryDeep: "#0066CC",
   emergency: "#FF3B30",
+  emergencyDeep: "#C8261D",
   success: "#34C759",
-  warning: "#FF9500",
+  warning: "#FF9F0A",
   gold: "#FFD60A",
+};
+
+export const gradients = {
+  primary: ["#0A84FF", "#0050C8"] as const,
+  emergency: ["#FF453A", "#C8261D"] as const,
+  premium: ["#FFD60A", "#FF9F0A"] as const,
+  surface: ["#1F1F23", "#141417"] as const,
 };
 
 // Nigeria launch — display prices stored in kobo as ₦

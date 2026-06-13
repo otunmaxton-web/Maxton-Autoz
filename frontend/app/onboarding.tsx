@@ -1,7 +1,7 @@
 import { View, Text, TouchableOpacity, ImageBackground, StyleSheet, StatusBar as RNStatusBar } from "react-native";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
-import { colors } from "@/src/api";
+import { colors, gradients } from "@/src/api";
 
 export default function Onboarding() {
   const router = useRouter();
@@ -18,8 +18,10 @@ export default function Onboarding() {
         <Text style={styles.brandSub}>AUTOZ</Text>
         <Text style={styles.tagline}>Stranded? We&apos;re on our way.</Text>
         <Text style={styles.desc}>Premium roadside rescue & on-demand mechanics, available 24/7. Track your help in real-time.</Text>
-        <TouchableOpacity testID="onboarding-cta" style={styles.cta} onPress={() => router.push("/(auth)/login")}>
-          <Text style={styles.ctaText}>GET STARTED</Text>
+        <TouchableOpacity testID="onboarding-cta" onPress={() => router.push("/(auth)/login")} style={styles.ctaShadow}>
+          <LinearGradient colors={gradients.primary} start={{x:0,y:0}} end={{x:1,y:1}} style={styles.cta}>
+            <Text style={styles.ctaText}>GET STARTED</Text>
+          </LinearGradient>
         </TouchableOpacity>
         <TouchableOpacity testID="onboarding-signup" onPress={() => router.push("/(auth)/signup")} style={{ marginTop: 16 }}>
           <Text style={styles.subText}>New here? <Text style={{ color: colors.primary }}>Create account</Text></Text>
@@ -36,7 +38,8 @@ const styles = StyleSheet.create({
   brandSub: { color: colors.primary, fontSize: 28, fontWeight: "700", letterSpacing: 8, marginTop: -4 },
   tagline: { color: colors.text, fontSize: 28, fontWeight: "800", marginTop: 24, lineHeight: 34 },
   desc: { color: colors.textDim, fontSize: 16, lineHeight: 24, marginTop: 12 },
-  cta: { backgroundColor: colors.primary, height: 60, borderRadius: 100, alignItems: "center", justifyContent: "center", marginTop: 32 },
+  cta: { height: 60, borderRadius: 100, alignItems: "center", justifyContent: "center" },
+  ctaShadow: { marginTop: 32, borderRadius: 100, shadowColor: colors.primary, shadowOpacity: 0.5, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 12 },
   ctaText: { color: "#fff", fontWeight: "800", fontSize: 16, letterSpacing: 1.2 },
   subText: { color: colors.textDim, fontSize: 14, textAlign: "center" },
 });

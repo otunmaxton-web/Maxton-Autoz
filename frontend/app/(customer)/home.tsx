@@ -3,7 +3,7 @@ import { View, Text, TouchableOpacity, ScrollView, StyleSheet, ImageBackground, 
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import { api, colors, formatPrice, DEFAULT_LOCATION } from "@/src/api";
+import { api, colors, gradients, formatPrice, DEFAULT_LOCATION } from "@/src/api";
 import { useAuth } from "@/src/context/AuthContext";
 
 type Service = { id: string; name: string; category: string; icon: string; base_price: number; eta_min: number; desc: string };
@@ -70,11 +70,18 @@ export default function Home() {
         contentContainerStyle={{ padding: 20, paddingBottom: 40 }}
         refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor="#fff" />}
       >
-        {/* Emergency CTA */}
-        <TouchableOpacity testID="emergency-cta" style={styles.emergencyBtn} onPress={emergencyBook} activeOpacity={0.85}>
-          <View style={styles.pulseRing} />
-          <Text style={styles.emergencyText}>🆘 REQUEST TOWING HELP NOW</Text>
-          <Text style={styles.emergencySub}>One-tap rescue · ETA ~15 min</Text>
+        {/* Emergency CTA — gradient + glow */}
+        <TouchableOpacity testID="emergency-cta" onPress={emergencyBook} activeOpacity={0.85} style={styles.emergencyShadow}>
+          <LinearGradient
+            colors={gradients.emergency}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.emergencyBtn}
+          >
+            <View style={styles.pulseRing} />
+            <Text style={styles.emergencyText}>🆘 REQUEST TOWING HELP NOW</Text>
+            <Text style={styles.emergencySub}>One-tap rescue · ETA ~15 min</Text>
+          </LinearGradient>
         </TouchableOpacity>
 
         <Text style={styles.sectionTitle}>QUICK SERVICES</Text>
@@ -138,7 +145,8 @@ const styles = StyleSheet.create({
   providerName: { color: "#fff", fontSize: 12, fontWeight: "700" },
   providerEta: { color: colors.primary, fontSize: 12, fontWeight: "800" },
   bottomPanel: { flex: 1, backgroundColor: colors.bg, marginTop: -24, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
-  emergencyBtn: { backgroundColor: colors.emergency, paddingVertical: 24, borderRadius: 20, alignItems: "center", shadowColor: colors.emergency, shadowOpacity: 0.5, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 12 },
+  emergencyShadow: { borderRadius: 20, shadowColor: colors.emergency, shadowOpacity: 0.55, shadowRadius: 24, shadowOffset: { width: 0, height: 12 }, elevation: 14 },
+  emergencyBtn: { paddingVertical: 26, borderRadius: 20, alignItems: "center", overflow: "hidden" },
   pulseRing: { position: "absolute", width: "100%", height: "100%", borderRadius: 20, borderWidth: 2, borderColor: "rgba(255,255,255,0.3)" },
   emergencyText: { color: "#fff", fontSize: 18, fontWeight: "900", letterSpacing: 1 },
   emergencySub: { color: "rgba(255,255,255,0.85)", fontSize: 12, marginTop: 4, fontWeight: "500" },
