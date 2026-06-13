@@ -5,6 +5,8 @@ import os
 import uuid
 import logging
 import random
+import secrets
+import hashlib
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional, Literal
@@ -143,6 +145,15 @@ class VerifyOtpIn(BaseModel):
     code: str
 
 
+class ForgotPasswordIn(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordIn(BaseModel):
+    token: str
+    new_password: str = Field(..., min_length=8)
+
+
 # --- Helpers ---
 def hash_password(pw: str) -> str:
     return bcrypt.hashpw(pw.encode(), bcrypt.gensalt()).decode()
@@ -273,6 +284,26 @@ def expiry_email_html(name: str, doc_type: str, expires_at: str, days_left: int)
     """
 
 
+def password_reset_email_html(name: str, reset_link: str) -> str:
+    return f"""
+    <div style="font-family: -apple-system, sans-serif; max-width: 580px; margin: 0 auto; padding: 24px; background: #0A0A0C; color: #fff;">
+      <h1 style="color: #0A84FF; letter-spacing: 1px;">MAXTON AUTOZ</h1>
+      <h2 style="color: #fff; margin-top: 24px;">Reset your password</h2>
+      <p style="color: #A1A1AA; line-height: 1.6;">
+        Hi {name or 'there'}, we received a request to reset the password on your Maxton Autoz account.
+      </p>
+      <p style="color: #A1A1AA; line-height: 1.6;">
+        Tap the button below within <strong>15 minutes</strong> to choose a new password. If you didn't request this, you can safely ignore this email.
+      </p>
+      <p style="margin: 32px 0;">
+        <a href="{reset_link}" style="background: #0A84FF; color: #fff; padding: 14px 28px; border-radius: 100px; text-decoration: none; font-weight: 700; letter-spacing: 1px;">RESET PASSWORD</a>
+      </p>
+      <p style="color: #71717A; font-size: 12px; word-break: break-all;">Or paste this link in your browser:<br/>{reset_link}</p>
+      <p style="margin-top: 32px; color: #71717A; font-size: 12px;">Maxton Autoz · Account Security</p>
+    </div>
+    """
+
+
 # --- Services catalog (Nigeria pricing, stored in kobo) ---
 SERVICES = [
     {"id": "mechanic", "name": "Mobile Mechanic", "category": "mechanic", "icon": "wrench", "base_price": 2000000, "eta_min": 35, "desc": "Certified mechanic at your location", "subservices": [
@@ -377,6 +408,69 @@ async def verify_otp(body: VerifyOtpIn):
     await db.otps.delete_one({"phone": phone})
     await db.users.update_one({"phone": phone}, {"$set": {"phone_verified": True}})
     return {"ok": True, "verified": True}
+
+
+@api.post("/auth/forgot-password")
+async def forgot_password(body: ForgotPasswordIn):
+    """Generate a single-use, time-limited reset token and email it.
+    Always returns success to prevent user enumeration. In mock mode (no SENDGRID_API_KEY),
+    the reset link is logged to the backend console."""
+    email = body.email.lower().strip()
+    user = await db.users.find_one({"email": email})
+
+    if user:
+        raw_token = secrets.token_urlsafe(32)
+        hashed_token = hashlib.sha256(raw_token.encode()).hexdigest()
+        expiry = datetime.now(timezone.utc) + timedelta(minutes=15)
+
+        await db.users.update_one(
+            {"user_id": user["user_id"]},
+            {"$set": {"reset_token": hashed_token, "reset_token_expiry": expiry}},
+        )
+
+        # Build links: web (preview/prod) + mobile deep link
+        base = (APP_BASE_URL or "").rstrip("/")
+        web_link = f"{base}/reset-password?token={raw_token}" if base else f"/reset-password?token={raw_token}"
+        deep_link = f"maxtonautoz://reset-password?token={raw_token}"
+
+        # Console-friendly log (mock mode shows the link)
+        logger.info("[PASSWORD RESET] email=%s web=%s deep=%s expires_at=%s",
+                    email, web_link, deep_link, expiry.isoformat())
+
+        send_email(
+            email,
+            "Reset your Maxton Autoz password",
+            password_reset_email_html(user.get("name", ""), web_link),
+        )
+        await log_event("password_reset_requested", user["user_id"], {"email": email})
+
+    # Generic response — prevent user enumeration
+    return {"ok": True, "message": "If that email exists, a reset link has been sent."}
+
+
+@api.post("/auth/reset-password")
+async def reset_password(body: ResetPasswordIn):
+    """Validate the single-use reset token and update password."""
+    if len(body.new_password) < 8:
+        raise HTTPException(400, "Password must be at least 8 characters")
+
+    hashed_token = hashlib.sha256(body.token.encode()).hexdigest()
+    user = await db.users.find_one({
+        "reset_token": hashed_token,
+        "reset_token_expiry": {"$gt": datetime.now(timezone.utc)},
+    })
+    if not user:
+        raise HTTPException(400, "Invalid or expired reset token")
+
+    await db.users.update_one(
+        {"user_id": user["user_id"]},
+        {
+            "$set": {"password": hash_password(body.new_password)},
+            "$unset": {"reset_token": "", "reset_token_expiry": ""},
+        },
+    )
+    await log_event("password_reset_completed", user["user_id"])
+    return {"ok": True, "message": "Password updated successfully. Please sign in."}
 
 
 @api.post("/auth/google/session")

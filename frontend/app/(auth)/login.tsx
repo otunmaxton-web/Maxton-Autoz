@@ -98,6 +98,10 @@ export default function Login() {
             </LinearGradient>
           </TouchableOpacity>
 
+          <TouchableOpacity testID="goto-forgot" onPress={() => router.push("/(auth)/forgot-password")} style={{ marginTop: 16, alignSelf: "center" }}>
+            <Text style={{ color: colors.primary, fontSize: 14, fontWeight: "600" }}>Forgot password?</Text>
+          </TouchableOpacity>
+
           <View style={styles.divider}><Text style={styles.dividerText}>OR</Text></View>
 
           <TouchableOpacity testID="login-google" style={styles.google} onPress={onGoogle}>

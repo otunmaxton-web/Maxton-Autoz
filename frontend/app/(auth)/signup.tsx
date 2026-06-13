@@ -2,8 +2,10 @@ import { useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, KeyboardAvoidingView, Platform, ScrollView } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/src/context/AuthContext";
-import { colors, api } from "@/src/api";
+import { colors, gradients, api } from "@/src/api";
 
 export default function Signup() {
   const router = useRouter();
@@ -12,11 +14,28 @@ export default function Signup() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPwd, setShowPwd] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [role, setRole] = useState<"customer" | "provider">("customer");
   const [busy, setBusy] = useState(false);
   const [otpStep, setOtpStep] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [devOtp, setDevOtp] = useState<string>("");
+
+  // ---- Live password validation ----
+  const pwdHasMinLen = password.length >= 8;
+  const pwdHasNum = /\d/.test(password);
+  const pwdHasLetter = /[a-zA-Z]/.test(password);
+  const pwdsMatch = password.length > 0 && password === confirmPassword;
+
+  const validatePasswords = (): string | null => {
+    if (!password || !confirmPassword) return "Please enter and confirm your password";
+    if (!pwdHasMinLen) return "Password must be at least 8 characters";
+    if (!pwdHasNum || !pwdHasLetter) return "Password must include letters and numbers";
+    if (password !== confirmPassword) return "Passwords do not match";
+    return null;
+  };
 
   const sendOtp = async () => {
     if (!phone || phone.length < 7) return Alert.alert("Phone required", "Enter your phone first");
@@ -33,7 +52,9 @@ export default function Signup() {
   };
 
   const verifyAndSignup = async () => {
-    if (!name || !email || !password) return Alert.alert("Missing", "Fill all fields");
+    if (!name || !email) return Alert.alert("Missing", "Fill all fields");
+    const err = validatePasswords();
+    if (err) return Alert.alert("Password", err);
     setBusy(true);
     try {
       if (phone && otpCode) {
@@ -48,7 +69,9 @@ export default function Signup() {
   };
 
   const onSignup = async () => {
-    if (!name || !email || !password) return Alert.alert("Missing", "Fill all required fields");
+    if (!name || !email) return Alert.alert("Missing", "Fill all required fields");
+    const err = validatePasswords();
+    if (err) return Alert.alert("Password", err);
     if (phone && !otpStep) {
       await sendOtp();
       return;
@@ -71,7 +94,7 @@ export default function Signup() {
   return (
     <SafeAreaView style={styles.c} testID="signup-screen">
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: 24, paddingTop: 40 }} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={{ padding: 24, paddingTop: 40, paddingBottom: 80 }} keyboardShouldPersistTaps="handled">
           <Text style={styles.h1}>Create your account</Text>
           <Text style={styles.sub}>Join Maxton Autoz in 30 seconds.</Text>
 
@@ -88,15 +111,49 @@ export default function Signup() {
           <TextInput testID="signup-name" style={styles.input} value={name} onChangeText={setName} placeholder="Alex Driver" placeholderTextColor={colors.textDim} />
           <Text style={styles.label}>EMAIL</Text>
           <TextInput testID="signup-email" style={styles.input} value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={colors.textDim} autoCapitalize="none" keyboardType="email-address" />
-          <Text style={styles.label}>PHONE</Text>
+          <Text style={styles.label}>PHONE (optional)</Text>
           <TextInput testID="signup-phone" style={styles.input} value={phone} onChangeText={setPhone} placeholder="+234 803 000 0000" placeholderTextColor={colors.textDim} keyboardType="phone-pad" />
-          <Text style={styles.label}>PASSWORD</Text>
-          <TextInput testID="signup-password" style={styles.input} value={password} onChangeText={setPassword} placeholder="At least 6 characters" placeholderTextColor={colors.textDim} secureTextEntry />
 
-          <TouchableOpacity testID="signup-submit" style={styles.cta} onPress={onSignup} disabled={busy}>
-            <Text style={styles.ctaText}>
-              {busy ? "..." : otpStep ? "VERIFY & CREATE ACCOUNT" : phone ? "SEND CODE" : "CREATE ACCOUNT"}
-            </Text>
+          <Text style={styles.label}>PASSWORD</Text>
+          <View style={styles.pwdRow}>
+            <TextInput testID="signup-password" style={[styles.input, styles.pwdInput]} value={password} onChangeText={setPassword} placeholder="At least 8 characters" placeholderTextColor={colors.textDim} secureTextEntry={!showPwd} autoCapitalize="none" />
+            <TouchableOpacity onPress={() => setShowPwd(s => !s)} style={styles.eye} hitSlop={10}>
+              <Ionicons name={showPwd ? "eye-off" : "eye"} size={20} color={colors.textDim} />
+            </TouchableOpacity>
+          </View>
+
+          <Text style={styles.label}>CONFIRM PASSWORD</Text>
+          <View style={styles.pwdRow}>
+            <TextInput
+              testID="signup-confirm-password"
+              style={[styles.input, styles.pwdInput, confirmPassword.length > 0 && !pwdsMatch && { borderColor: colors.emergency }]}
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              placeholder="Re-enter password"
+              placeholderTextColor={colors.textDim}
+              secureTextEntry={!showConfirm}
+              autoCapitalize="none"
+            />
+            <TouchableOpacity onPress={() => setShowConfirm(s => !s)} style={styles.eye} hitSlop={10}>
+              <Ionicons name={showConfirm ? "eye-off" : "eye"} size={20} color={colors.textDim} />
+            </TouchableOpacity>
+          </View>
+
+          {/* Password rules checklist */}
+          {(password.length > 0 || confirmPassword.length > 0) && (
+            <View style={styles.rules}>
+              <RuleRow ok={pwdHasMinLen} text="At least 8 characters" />
+              <RuleRow ok={pwdHasLetter && pwdHasNum} text="Contains letters and numbers" />
+              <RuleRow ok={pwdsMatch} text="Passwords match" />
+            </View>
+          )}
+
+          <TouchableOpacity testID="signup-submit" onPress={onSignup} disabled={busy} style={styles.ctaShadow}>
+            <LinearGradient colors={gradients.primary} start={{x:0,y:0}} end={{x:1,y:1}} style={styles.cta}>
+              <Text style={styles.ctaText}>
+                {busy ? "..." : otpStep ? "VERIFY & CREATE ACCOUNT" : phone ? "SEND CODE" : "CREATE ACCOUNT"}
+              </Text>
+            </LinearGradient>
           </TouchableOpacity>
 
           {otpStep && (
@@ -126,6 +183,16 @@ export default function Signup() {
     </SafeAreaView>
   );
 }
+
+function RuleRow({ ok, text }: { ok: boolean; text: string }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", marginTop: 6 }}>
+      <Ionicons name={ok ? "checkmark-circle" : "ellipse-outline"} size={14} color={ok ? colors.success : colors.textDim} />
+      <Text style={{ color: ok ? colors.success : colors.textDim, marginLeft: 8, fontSize: 12 }}>{text}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   c: { flex: 1, backgroundColor: colors.bg },
   h1: { color: "#fff", fontSize: 30, fontWeight: "800", letterSpacing: -1 },
@@ -136,7 +203,12 @@ const styles = StyleSheet.create({
   roleText: { color: colors.textDim, fontWeight: "700", fontSize: 13 },
   label: { color: colors.textDim, fontSize: 11, fontWeight: "700", letterSpacing: 1.2, marginTop: 14, marginBottom: 6 },
   input: { backgroundColor: colors.surface, borderRadius: 12, padding: 14, color: "#fff", borderWidth: 1, borderColor: colors.border, fontSize: 15 },
-  cta: { backgroundColor: colors.primary, height: 56, borderRadius: 100, alignItems: "center", justifyContent: "center", marginTop: 28 },
+  pwdRow: { position: "relative" },
+  pwdInput: { paddingRight: 46 },
+  eye: { position: "absolute", right: 14, top: 14 },
+  rules: { marginTop: 10, padding: 12, borderRadius: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderSoft },
+  cta: { height: 56, borderRadius: 100, alignItems: "center", justifyContent: "center" },
+  ctaShadow: { borderRadius: 100, marginTop: 28, shadowColor: colors.primary, shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 10 },
   ctaText: { color: "#fff", fontWeight: "800", fontSize: 15, letterSpacing: 1.2 },
   subText: { color: colors.textDim, textAlign: "center", fontSize: 14 },
 });

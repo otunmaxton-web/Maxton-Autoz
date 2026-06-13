@@ -23,7 +23,8 @@ export default function Account() {
           { id: "max", label: "💬 Chat with Max (24/7 Support)", path: "/max", show: true },
           { id: "diagnose", label: "🤖 AI Mechanic", path: "/(customer)/diagnose", show: true },
           { id: "share", label: "📲 Share App / QR Code", path: "/share", show: true },
-          { id: "admin", label: "👑 Admin Dashboard", path: "/admin", show: user?.role === "admin" },
+          { id: "dashboard", label: "📊 Activity Dashboard", path: "/(customer)/history", show: true },
+          { id: "admin", label: "👑 Admin Console", path: "/admin", show: user?.role === "admin" },
         ].filter(it => it.show).map(it => (
           <TouchableOpacity key={it.id} testID={`acct-${it.id}`} style={styles.row} onPress={() => router.push(it.path as any)}>
             <Text style={styles.rowText}>{it.label}</Text>
