@@ -29,6 +29,13 @@ export default function ProviderAccount() {
           <Text style={{ color: colors.textDim }}>›</Text>
         </TouchableOpacity>
 
+        {user?.is_admin && (
+          <TouchableOpacity testID="goto-admin-dashboard" style={styles.row} onPress={() => router.push("/admin")}>
+            <Text style={styles.rowText}>📊 Activity Dashboard</Text>
+            <Text style={{ color: colors.textDim }}>›</Text>
+          </TouchableOpacity>
+        )}
+
         <View style={styles.statBox}>
           <Text style={styles.statLabel}>SERVICE PRO STATUS</Text>
           <Text style={{ color: statusColor, fontSize: 16, fontWeight: "700", marginTop: 4 }}>

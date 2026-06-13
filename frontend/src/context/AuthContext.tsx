@@ -12,6 +12,7 @@ type User = {
   picture?: string;
   online?: boolean;
   rating?: number;
+  is_admin?: boolean;
 };
 
 type AuthCtx = {

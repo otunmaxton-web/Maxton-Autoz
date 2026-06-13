@@ -207,6 +207,18 @@ async def require_admin(authorization: Optional[str] = Header(None)):
     return user
 
 
+def is_admin_email(email: Optional[str]) -> bool:
+    return (email or "").lower() in ADMIN_EMAILS
+
+
+def with_admin_flag(user_doc: dict) -> dict:
+    """Attach is_admin flag (computed from ADMIN_EMAILS) to a user dict for client use."""
+    if user_doc is None:
+        return user_doc
+    user_doc["is_admin"] = is_admin_email(user_doc.get("email"))
+    return user_doc
+
+
 async def log_event(event_type: str, user_id: Optional[str] = None, meta: Optional[dict] = None):
     """Fire-and-forget event logger for product analytics."""
     try:
@@ -347,7 +359,8 @@ async def register(body: UserRegister):
     token = make_token(user_id)
     await log_event("user_signup", user_id, {"role": body.role, "method": "email"})
     send_email(body.email, "Welcome to Maxton Autoz 🚗", welcome_email_html(body.name, body.role))
-    return {"token": token, "user": {k: v for k, v in user_doc.items() if k not in ("_id", "password")}}
+    user_payload = {k: v for k, v in user_doc.items() if k not in ("_id", "password")}
+    return {"token": token, "user": with_admin_flag(user_payload)}
 
 
 @api.post("/auth/login")
@@ -359,7 +372,7 @@ async def login(body: UserLogin):
     user.pop("_id", None)
     user.pop("password", None)
     await log_event("user_login", user["user_id"], {"method": "email"})
-    return {"token": token, "user": user}
+    return {"token": token, "user": with_admin_flag(user)}
 
 
 @api.get("/auth/me")
@@ -371,7 +384,7 @@ async def me(user=None):
 @api.get("/auth/me-secure")
 async def me_secure(authorization: Optional[str] = Header(None)):
     user = await get_current_user(authorization)
-    return {"user": user}
+    return {"user": with_admin_flag(user)}
 
 
 @api.post("/auth/send-otp")
@@ -517,7 +530,7 @@ async def google_session(body: GoogleSessionIn):
         }},
         upsert=True,
     )
-    return {"token": session_token, "user": user}
+    return {"token": session_token, "user": with_admin_flag(user)}
 
 
 # --- Vehicles ---
