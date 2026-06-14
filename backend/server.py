@@ -340,13 +340,16 @@ SERVICES = [
 # --- Auth Routes ---
 @api.post("/auth/register")
 async def register(body: UserRegister):
-    existing = await db.users.find_one({"email": body.email})
+    email = (body.email or "").strip().lower()
+    if not email:
+        raise HTTPException(400, "Email is required")
+    existing = await db.users.find_one({"email": email})
     if existing:
         raise HTTPException(400, "Email already registered")
     user_id = f"user_{uuid.uuid4().hex[:12]}"
     user_doc = {
         "user_id": user_id,
-        "email": body.email,
+        "email": email,
         "name": body.name,
         "phone": body.phone,
         "role": body.role,
@@ -358,16 +361,21 @@ async def register(body: UserRegister):
     await db.users.insert_one(user_doc)
     token = make_token(user_id)
     await log_event("user_signup", user_id, {"role": body.role, "method": "email"})
-    send_email(body.email, "Welcome to Maxton Autoz 🚗", welcome_email_html(body.name, body.role))
+    send_email(email, "Welcome to Maxton Autoz 🚗", welcome_email_html(body.name, body.role))
     user_payload = {k: v for k, v in user_doc.items() if k not in ("_id", "password")}
     return {"token": token, "user": with_admin_flag(user_payload)}
 
 
 @api.post("/auth/login")
 async def login(body: UserLogin):
-    user = await db.users.find_one({"email": body.email})
+    email = (body.email or "").strip().lower()
+    if not email or not body.password:
+        raise HTTPException(400, "Email and password are required")
+    user = await db.users.find_one({"email": email})
     if not user or not verify_password(body.password, user.get("password", "")):
-        raise HTTPException(401, "Invalid credentials")
+        # Generic message for security, but log the reason
+        logger.info("[LOGIN FAIL] email=%s reason=%s", email, "no-user" if not user else "wrong-pw")
+        raise HTTPException(401, "Email or password is incorrect")
     token = make_token(user["user_id"])
     user.pop("_id", None)
     user.pop("password", None)

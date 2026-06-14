@@ -53,6 +53,8 @@ export default function Signup() {
 
   const verifyAndSignup = async () => {
     if (!name || !email) return Alert.alert("Missing", "Fill all fields");
+    const cleanEmail = email.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) return Alert.alert("Invalid email", "Please enter a valid email address");
     const err = validatePasswords();
     if (err) return Alert.alert("Password", err);
     setBusy(true);
@@ -60,7 +62,7 @@ export default function Signup() {
       if (phone && otpCode) {
         await api.post("/auth/verify-otp", { phone, code: otpCode });
       }
-      await signUp({ email, password, name, phone, role });
+      await signUp({ email: cleanEmail, password, name: name.trim(), phone, role });
       router.replace("/");
     } catch (e: any) {
       Alert.alert("Signup failed", e?.response?.data?.detail || "Try again");
@@ -70,6 +72,8 @@ export default function Signup() {
 
   const onSignup = async () => {
     if (!name || !email) return Alert.alert("Missing", "Fill all required fields");
+    const cleanEmail = email.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) return Alert.alert("Invalid email", "Please enter a valid email address");
     const err = validatePasswords();
     if (err) return Alert.alert("Password", err);
     if (phone && !otpStep) {
@@ -83,7 +87,7 @@ export default function Signup() {
     // No phone provided — proceed without OTP
     setBusy(true);
     try {
-      await signUp({ email, password, name, phone, role });
+      await signUp({ email: cleanEmail, password, name: name.trim(), phone, role });
       router.replace("/");
     } catch (e: any) {
       Alert.alert("Signup failed", e?.response?.data?.detail || "Try again");

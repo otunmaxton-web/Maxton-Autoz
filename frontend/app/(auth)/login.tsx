@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, KeyboardAvoidingView, Platform, ScrollView } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, gradients } from "@/src/api";
 import { LinearGradient } from "expo-linear-gradient";
@@ -13,8 +14,10 @@ export default function Login() {
   const { signIn, signInGoogle } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPwd, setShowPwd] = useState(false);
   const [role, setRole] = useState<"customer" | "provider">("customer");
   const [busy, setBusy] = useState(false);
+  const [emailError, setEmailError] = useState("");
 
   // Handle OAuth redirect (web)
   useEffect(() => {
@@ -27,6 +30,7 @@ export default function Login() {
         handleGoogleSession(sid);
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleGoogleSession = async (sid: string) => {
@@ -57,13 +61,42 @@ export default function Login() {
   };
 
   const onLogin = async () => {
-    if (!email || !password) return Alert.alert("Missing", "Enter email & password");
+    const cleanEmail = email.trim().toLowerCase();
+    setEmailError("");
+    if (!cleanEmail) {
+      setEmailError("Email is required");
+      return;
+    }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) {
+      setEmailError("Enter a valid email address");
+      return;
+    }
+    if (!password) {
+      return Alert.alert("Missing password", "Please enter your password");
+    }
     setBusy(true);
     try {
-      await signIn(email, password);
+      await signIn(cleanEmail, password);
       router.replace("/");
     } catch (e: any) {
-      Alert.alert("Login failed", e?.response?.data?.detail || "Invalid credentials");
+      const status = e?.response?.status;
+      const detail = e?.response?.data?.detail;
+      if (status === 401) {
+        Alert.alert(
+          "Sign-in failed",
+          "The email or password is incorrect.\n\nForgot your password? Tap 'Forgot password?' below.",
+          [
+            { text: "Try again", style: "cancel" },
+            { text: "Reset password", onPress: () => router.push("/(auth)/forgot-password") },
+          ],
+        );
+      } else if (status === 400) {
+        Alert.alert("Sign-in failed", detail || "Please check your email and password.");
+      } else if (!e?.response) {
+        Alert.alert("Network error", "Cannot reach the server. Check your connection and try again.");
+      } else {
+        Alert.alert("Sign-in failed", detail || "Something went wrong. Try again.");
+      }
     }
     setBusy(false);
   };
@@ -86,15 +119,47 @@ export default function Login() {
           </View>
 
           <Text style={styles.label}>EMAIL</Text>
-          <TextInput testID="login-email" style={styles.input} value={email} onChangeText={setEmail}
-            placeholder="you@example.com" placeholderTextColor={colors.textDim} autoCapitalize="none" keyboardType="email-address" />
+          <TextInput
+            testID="login-email"
+            style={[styles.input, !!emailError && { borderColor: colors.emergency }]}
+            value={email}
+            onChangeText={(t) => { setEmail(t); if (emailError) setEmailError(""); }}
+            placeholder="you@example.com"
+            placeholderTextColor={colors.textDim}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            autoComplete="email"
+            textContentType="emailAddress"
+            returnKeyType="next"
+          />
+          {!!emailError && <Text style={styles.errText}>{emailError}</Text>}
+
           <Text style={styles.label}>PASSWORD</Text>
-          <TextInput testID="login-password" style={styles.input} value={password} onChangeText={setPassword}
-            placeholder="••••••••" placeholderTextColor={colors.textDim} secureTextEntry />
+          <View style={styles.pwdRow}>
+            <TextInput
+              testID="login-password"
+              style={[styles.input, styles.pwdInput]}
+              value={password}
+              onChangeText={setPassword}
+              placeholder="••••••••"
+              placeholderTextColor={colors.textDim}
+              secureTextEntry={!showPwd}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="password"
+              textContentType="password"
+              returnKeyType="done"
+              onSubmitEditing={onLogin}
+            />
+            <TouchableOpacity onPress={() => setShowPwd(s => !s)} style={styles.eye} hitSlop={10} testID="toggle-pwd">
+              <Ionicons name={showPwd ? "eye-off" : "eye"} size={20} color={colors.textDim} />
+            </TouchableOpacity>
+          </View>
 
           <TouchableOpacity testID="login-submit" onPress={onLogin} disabled={busy} style={styles.ctaShadow}>
             <LinearGradient colors={gradients.primary} start={{x:0,y:0}} end={{x:1,y:1}} style={styles.cta}>
-              <Text style={styles.ctaText}>{busy ? "..." : "SIGN IN"}</Text>
+              {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.ctaText}>SIGN IN</Text>}
             </LinearGradient>
           </TouchableOpacity>
 
@@ -105,6 +170,7 @@ export default function Login() {
           <View style={styles.divider}><Text style={styles.dividerText}>OR</Text></View>
 
           <TouchableOpacity testID="login-google" style={styles.google} onPress={onGoogle}>
+            <Ionicons name="logo-google" size={18} color="#fff" style={{ marginRight: 10 }} />
             <Text style={styles.googleText}>Continue with Google</Text>
           </TouchableOpacity>
 
@@ -127,12 +193,16 @@ const styles = StyleSheet.create({
   roleText: { color: colors.textDim, fontWeight: "700", fontSize: 13 },
   label: { color: colors.textDim, fontSize: 11, fontWeight: "700", letterSpacing: 1.2, marginTop: 16, marginBottom: 8 },
   input: { backgroundColor: colors.surface, borderRadius: 12, padding: 16, color: "#fff", borderWidth: 1, borderColor: colors.border, fontSize: 16 },
+  pwdRow: { position: "relative" },
+  pwdInput: { paddingRight: 48 },
+  eye: { position: "absolute", right: 14, top: 16 },
+  errText: { color: colors.emergency, fontSize: 12, marginTop: 6 },
   cta: { height: 56, borderRadius: 100, alignItems: "center", justifyContent: "center" },
   ctaShadow: { borderRadius: 100, marginTop: 24, shadowColor: colors.primary, shadowOpacity: 0.5, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 10 },
   ctaText: { color: "#fff", fontWeight: "800", fontSize: 15, letterSpacing: 1.2 },
   divider: { alignItems: "center", marginVertical: 24 },
   dividerText: { color: colors.textDim, fontSize: 12, letterSpacing: 2 },
-  google: { height: 56, borderRadius: 100, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface },
+  google: { flexDirection: "row", height: 56, borderRadius: 100, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface },
   googleText: { color: "#fff", fontWeight: "700", fontSize: 15 },
   subText: { color: colors.textDim, textAlign: "center", fontSize: 14 },
 });
