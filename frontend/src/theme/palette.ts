@@ -55,28 +55,28 @@ export const LIGHT_PALETTE: Palette = {
 };
 
 export const DARK_PALETTE: Palette = {
-  // Uniformly dark base — pure black tones, no blue tint
-  bg: "#000000",          // pure black app background
-  bgElevated: "#0A0A0C",  // slightly elevated
-  surface: "#111114",     // cards, sheets, inputs (darker than before)
-  surfaceAlt: "#16161A",  // muted surface
-  border: "#26262B",      // hairline divider
-  borderSoft: "#1C1C20",  // very soft separator
-  // Light text on dark
-  text: "#FFFFFF",        // primary text — pure white
-  textDim: "#A8B0BD",     // secondary text — soft slate
-  textMuted: "#71778A",   // placeholder / meta
-  // Accent — bright sky blue stands out on black
+  // Material/iOS dark mode best practices — NEVER pure black for eye comfort
+  bg: "#121212",          // recommended dark base (#000000 causes eye strain & OLED smearing on scroll)
+  bgElevated: "#1A1A1A",  // one elevation up
+  surface: "#1E1E1E",     // cards, sheets, inputs (Material elevation 1)
+  surfaceAlt: "#242424",  // hover / disabled surfaces (elevation 2)
+  border: "#2E2E2E",      // hairline divider
+  borderSoft: "#262626",  // very soft separator
+  // Slightly off-white text — 87% & 60% opacity per Material spec
+  text: "#ECECEC",        // primary text (87% white-equivalent, easier on eyes than pure white)
+  textDim: "#A0A0A8",     // secondary text (60% white)
+  textMuted: "#6B6B72",   // disabled / meta (38% white)
+  // Accent — bright sky blue stands out on charcoal
   primary: "#5AA8FF",
   primaryDeep: "#3D8AE8",
-  primarySoft: "#0F1E33", // dark navy tint backdrop
+  primarySoft: "#1A2A40", // soft navy tint backdrop for selection states
   // Status
-  emergency: "#FF5246",
+  emergency: "#FF6259",   // slightly desaturated for dark mode (less retina-burn)
   emergencyDeep: "#C8261D",
-  success: "#34C759",
+  success: "#3DD679",
   warning: "#5AA8FF",
   gold: "#5AA8FF",
-  onPrimary: "#000000",   // dark text on bright primary buttons
+  onPrimary: "#0D1A2E",   // very dark navy on bright primary buttons
   onEmergency: "#FFFFFF",
 };
 

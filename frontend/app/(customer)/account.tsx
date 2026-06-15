@@ -72,8 +72,8 @@ export default function Account() {
           </TouchableOpacity>
         ))}
 
-        {/* ── Appearance ───────────────────────────────── */}
-        <Text style={styles.sectionLabel}>APPEARANCE</Text>
+        {/* ── Theme Preference ──────────────────────── */}
+        <Text style={styles.sectionLabel}>THEME PREFERENCE</Text>
         <View style={styles.themeRow}>
           {(["light", "dark", "system"] as const).map(m => {
             const active = mode === m;
@@ -92,6 +92,13 @@ export default function Account() {
             );
           })}
         </View>
+        <Text style={styles.themeHelp}>
+          {mode === "system"
+            ? "Follows your phone's Light/Dark setting automatically."
+            : mode === "light"
+            ? "Always uses light theme, regardless of system."
+            : "Always uses dark theme, regardless of system."}
+        </Text>
 
         {/* ── Security / Biometric ─────────────────────── */}
         <Text style={styles.sectionLabel}>SECURITY</Text>
@@ -148,6 +155,7 @@ const styles = StyleSheet.create({
   themeBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 10, borderRadius: 9, gap: 6 },
   themeBtnActive: { backgroundColor: colors.primary },
   themeText: { color: colors.text, fontWeight: "700", fontSize: 13 },
+  themeHelp: { color: colors.textDim, fontSize: 12, marginTop: 6, marginLeft: 4, marginBottom: 10, lineHeight: 16 },
   upsellBox: { marginTop: 24, padding: 20, borderRadius: 20, backgroundColor: colors.primary, alignItems: "flex-start" },
   upsellTitle: { color: colors.onPrimary, fontSize: 18, fontWeight: "900" },
   upsellSub: { color: "rgba(255,255,255,0.85)", marginTop: 6, fontSize: 13 },
