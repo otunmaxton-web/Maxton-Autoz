@@ -12,29 +12,35 @@ export function setToken(token: string) {
 }
 
 export const colors = {
-  bg: "#08080A",
-  bgElevated: "#101013",
-  surface: "#17171A",
-  surfaceAlt: "#1F1F23",
-  border: "#27272A",
-  borderSoft: "#2A2A2E",
-  text: "#FFFFFF",
-  textDim: "#A1A1AA",
-  textMuted: "#6B6B72",
-  primary: "#0A84FF",
-  primaryDeep: "#0066CC",
-  emergency: "#FF3B30",
-  emergencyDeep: "#C8261D",
-  success: "#34C759",
-  warning: "#FF9F0A",
-  gold: "#FFD60A",
+  // ── Base (mono, calm) ───────────────────────────────
+  bg: "#0B0B0D",
+  bgElevated: "#121215",
+  surface: "#17171B",
+  surfaceAlt: "#1D1D22",
+  border: "#26262B",
+  borderSoft: "#2A2A2F",
+  text: "#F5F5F7",
+  textDim: "#9A9AA3",
+  textMuted: "#65656C",
+
+  // ── Single chromatic accent: warm amber/gold ─────────
+  primary: "#D69E2E",        // muted amber — sole brand accent
+  primaryDeep: "#B7791F",    // deeper amber
+  primarySoft: "#3A2D14",    // amber-tinted dark surface
+
+  // ── Status (used sparingly) ─────────────────────────
+  emergency: "#E03B30",      // toned-down red (only for true SOS)
+  emergencyDeep: "#A8261D",
+  success: "#3FA66B",        // muted forest green
+  warning: "#D69E2E",        // alias of primary — no extra hue
+  gold: "#D69E2E",           // alias of primary (back-compat)
 };
 
 export const gradients = {
-  primary: ["#0A84FF", "#0050C8"] as const,
-  emergency: ["#FF453A", "#C8261D"] as const,
-  premium: ["#FFD60A", "#FF9F0A"] as const,
-  surface: ["#1F1F23", "#141417"] as const,
+  primary: ["#D69E2E", "#B7791F"] as const,       // amber→deeper amber
+  emergency: ["#E03B30", "#A8261D"] as const,     // muted red
+  premium: ["#E8B53E", "#B7791F"] as const,       // soft gold (back-compat)
+  surface: ["#1D1D22", "#141417"] as const,
 };
 
 // Nigeria launch — display prices stored in kobo as ₦

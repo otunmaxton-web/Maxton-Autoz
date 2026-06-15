@@ -103,10 +103,10 @@ export default function Admin() {
 
         {/* KPI grid */}
         <View style={styles.grid}>
-          <KPI label="USERS" value={stats!.users.total} sub={`+${stats!.users.signups_last_7d} this week`} color={colors.primary} />
-          <KPI label="PROVIDERS" value={stats!.users.providers} sub={`${stats!.users.online_providers} online`} color={colors.success} />
-          <KPI label="BOOKINGS" value={stats!.bookings.total} sub={`${stats!.bookings.last_7d} this week`} color={colors.warning} />
-          <KPI label="IN PROGRESS" value={stats!.bookings.in_progress} sub={`${stats!.bookings.cancelled} cancelled`} color={colors.emergency} />
+          <KPI label="USERS" value={stats!.users.total} sub={`+${stats!.users.signups_last_7d} this week`} />
+          <KPI label="PROVIDERS" value={stats!.users.providers} sub={`${stats!.users.online_providers} online`} />
+          <KPI label="BOOKINGS" value={stats!.bookings.total} sub={`${stats!.bookings.last_7d} this week`} />
+          <KPI label="IN PROGRESS" value={stats!.bookings.in_progress} sub={`${stats!.bookings.cancelled} cancelled`} />
         </View>
 
         {/* Top services */}
@@ -165,11 +165,11 @@ export default function Admin() {
   );
 }
 
-function KPI({ label, value, sub, color }: { label: string; value: number; sub: string; color: string }) {
+function KPI({ label, value, sub }: { label: string; value: number; sub: string }) {
   return (
     <View style={styles.kpi}>
       <Text style={styles.kpiLabel}>{label}</Text>
-      <Text style={[styles.kpiNum, { color }]}>{value.toLocaleString()}</Text>
+      <Text style={styles.kpiNum}>{value.toLocaleString()}</Text>
       <Text style={styles.kpiSub}>{sub}</Text>
     </View>
   );
@@ -185,8 +185,9 @@ function prettyEvent(t: string) {
   return m[t] || t;
 }
 function eventColor(t: string) {
-  const m: any = { user_signup: "#34C759", user_login: "#007AFF", booking_created: "#FF9500", ai_diagnose: "#FFD60A" };
-  return m[t] || "#A1A1AA";
+  // Muted: only emergency events get the brand accent, everything else is dim
+  const m: any = { booking_created: colors.emergency, ai_diagnose: colors.primary };
+  return m[t] || colors.textMuted;
 }
 
 const styles = StyleSheet.create({
@@ -194,14 +195,14 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   h1: { color: "#fff", fontSize: 32, fontWeight: "900", letterSpacing: -1 },
   sub: { color: colors.textDim, fontSize: 13, marginTop: 4 },
-  heroBox: { backgroundColor: colors.primary, padding: 24, borderRadius: 24, marginTop: 20 },
-  heroLabel: { color: "rgba(255,255,255,0.7)", fontSize: 11, fontWeight: "800", letterSpacing: 1.5 },
-  heroNum: { color: "#fff", fontSize: 44, fontWeight: "900", letterSpacing: -2, marginTop: 6 },
-  heroSub: { color: "rgba(255,255,255,0.85)", fontSize: 13, fontWeight: "600", marginTop: 4 },
+  heroBox: { backgroundColor: colors.surface, padding: 24, borderRadius: 24, marginTop: 20, borderWidth: 1, borderColor: colors.borderSoft },
+  heroLabel: { color: colors.textDim, fontSize: 11, fontWeight: "800", letterSpacing: 1.5 },
+  heroNum: { color: colors.primary, fontSize: 44, fontWeight: "900", letterSpacing: -2, marginTop: 6 },
+  heroSub: { color: colors.textDim, fontSize: 13, fontWeight: "600", marginTop: 4 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 16 },
   kpi: { width: "47.5%", backgroundColor: colors.surface, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: colors.border },
   kpiLabel: { color: colors.textDim, fontSize: 10, fontWeight: "800", letterSpacing: 1.2 },
-  kpiNum: { fontSize: 28, fontWeight: "900", marginTop: 4 },
+  kpiNum: { color: "#fff", fontSize: 28, fontWeight: "900", marginTop: 4 },
   kpiSub: { color: colors.textDim, fontSize: 11, marginTop: 2 },
   section: { color: colors.textDim, fontSize: 11, fontWeight: "800", letterSpacing: 1.5, marginTop: 24, marginBottom: 10 },
   servicesBox: { backgroundColor: colors.surface, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: colors.border },
@@ -210,8 +211,8 @@ const styles = StyleSheet.create({
   serviceMeta: { color: colors.textDim, fontSize: 11, marginTop: 2 },
   barTrack: { height: 5, backgroundColor: colors.bg, borderRadius: 3, marginTop: 6, overflow: "hidden" },
   barFill: { height: "100%", backgroundColor: colors.primary, borderRadius: 3 },
-  aiBox: { backgroundColor: colors.gold, padding: 20, borderRadius: 16, marginTop: 16 },
-  verifyBtn: { flexDirection: "row", alignItems: "center", backgroundColor: colors.emergency, padding: 18, borderRadius: 16, marginTop: 16 },
+  aiBox: { backgroundColor: colors.surface, padding: 20, borderRadius: 16, marginTop: 16, borderWidth: 1, borderColor: colors.borderSoft, borderLeftWidth: 3, borderLeftColor: colors.primary },
+  verifyBtn: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, padding: 18, borderRadius: 16, marginTop: 16, borderWidth: 1, borderColor: colors.border },
   eventsBox: { backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.border },
   eventRow: { flexDirection: "row", alignItems: "center", padding: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
   eventDot: { width: 8, height: 8, borderRadius: 4, marginRight: 12 },
