@@ -21,6 +21,7 @@ type AuthCtx = {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (data: { email: string; password: string; name: string; phone?: string; role: "customer" | "provider" }) => Promise<void>;
   signInGoogle: (sessionId: string, role: "customer" | "provider") => Promise<User>;
+  signInBiometric: () => Promise<User>;
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
 };
@@ -75,6 +76,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     track(FirebaseEvents.LOGIN, { method: "google", role });
     return res.data.user as User;
   };
+  const signInBiometric = async () => {
+    // Lazy import so web doesn't try to bundle the native module
+    const { biometricLogin } = await import("@/src/utils/biometric");
+    const data = await biometricLogin();
+    await storage.secureSet("auth_token", data.token);
+    setToken(data.token);
+    setUser(data.user);
+    track(FirebaseEvents.LOGIN, { method: "biometric", role: data.user?.role });
+    return data.user as User;
+  };
   const signOut = async () => {
     await storage.secureRemove("auth_token");
     setToken("");
@@ -88,7 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <Ctx.Provider value={{ user, loading, signIn, signUp, signInGoogle, signOut, refresh }}>
+    <Ctx.Provider value={{ user, loading, signIn, signUp, signInGoogle, signInBiometric, signOut, refresh }}>
       {children}
     </Ctx.Provider>
   );

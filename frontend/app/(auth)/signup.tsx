@@ -29,11 +29,31 @@ export default function Signup() {
   const pwdHasLetter = /[a-zA-Z]/.test(password);
   const pwdsMatch = password.length > 0 && password === confirmPassword;
 
+  // ---- Live email + Nigerian phone validation ----
+  const emailValid = email.length === 0 || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim());
+  // Strip spaces/dashes/parens — accept +234XXXXXXXXXX (10 digits after +234) or 0XXXXXXXXXX (11 digits total)
+  const phoneDigits = phone.replace(/[\s\-()]/g, "");
+  const phoneValid =
+    phone.length === 0 ||
+    /^\+234[789]\d{9}$/.test(phoneDigits) ||
+    /^0[789]\d{9}$/.test(phoneDigits);
+  const normalizedPhone = phoneDigits.startsWith("+234")
+    ? phoneDigits
+    : phoneDigits.startsWith("0")
+    ? "+234" + phoneDigits.slice(1)
+    : phoneDigits;
+
   const validatePasswords = (): string | null => {
     if (!password || !confirmPassword) return "Please enter and confirm your password";
     if (!pwdHasMinLen) return "Password must be at least 8 characters";
     if (!pwdHasNum || !pwdHasLetter) return "Password must include letters and numbers";
     if (password !== confirmPassword) return "Passwords do not match";
+    return null;
+  };
+
+  const validateEmailPhone = (): string | null => {
+    if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return "Please enter a valid email address";
+    if (phone && !phoneValid) return "Phone must be a valid Nigerian number (e.g. +234 803 000 0000 or 0803 000 0000)";
     return null;
   };
 
@@ -52,17 +72,18 @@ export default function Signup() {
   };
 
   const verifyAndSignup = async () => {
-    if (!name || !email) return Alert.alert("Missing", "Fill all fields");
+    if (!name) return Alert.alert("Missing", "Please enter your name");
     const cleanEmail = email.trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) return Alert.alert("Invalid email", "Please enter a valid email address");
+    const epErr = validateEmailPhone();
+    if (epErr) return Alert.alert("Check your details", epErr);
     const err = validatePasswords();
     if (err) return Alert.alert("Password", err);
     setBusy(true);
     try {
-      if (phone && otpCode) {
-        await api.post("/auth/verify-otp", { phone, code: otpCode });
+      if (normalizedPhone && otpCode) {
+        await api.post("/auth/verify-otp", { phone: normalizedPhone, code: otpCode });
       }
-      await signUp({ email: cleanEmail, password, name: name.trim(), phone, role });
+      await signUp({ email: cleanEmail, password, name: name.trim(), phone: normalizedPhone, role });
       router.replace("/");
     } catch (e: any) {
       Alert.alert("Signup failed", e?.response?.data?.detail || "Try again");
@@ -71,9 +92,10 @@ export default function Signup() {
   };
 
   const onSignup = async () => {
-    if (!name || !email) return Alert.alert("Missing", "Fill all required fields");
+    if (!name) return Alert.alert("Missing", "Please enter your name");
     const cleanEmail = email.trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) return Alert.alert("Invalid email", "Please enter a valid email address");
+    const epErr = validateEmailPhone();
+    if (epErr) return Alert.alert("Check your details", epErr);
     const err = validatePasswords();
     if (err) return Alert.alert("Password", err);
     if (phone && !otpStep) {
@@ -87,7 +109,7 @@ export default function Signup() {
     // No phone provided — proceed without OTP
     setBusy(true);
     try {
-      await signUp({ email: cleanEmail, password, name: name.trim(), phone, role });
+      await signUp({ email: cleanEmail, password, name: name.trim(), phone: normalizedPhone, role });
       router.replace("/");
     } catch (e: any) {
       Alert.alert("Signup failed", e?.response?.data?.detail || "Try again");
@@ -114,10 +136,41 @@ export default function Signup() {
           <Text style={styles.label}>FULL NAME</Text>
           <TextInput testID="signup-name" style={styles.input} value={name} onChangeText={setName} placeholder="Alex Driver" placeholderTextColor={colors.textDim} />
           <Text style={styles.label}>EMAIL</Text>
-          <TextInput testID="signup-email" style={styles.input} value={email} onChangeText={setEmail} placeholder="you@example.com" placeholderTextColor={colors.textDim} autoCapitalize="none" keyboardType="email-address" />
-          <Text style={styles.label}>PHONE (optional)</Text>
-          <TextInput testID="signup-phone" style={styles.input} value={phone} onChangeText={setPhone} placeholder="+234 803 000 0000" placeholderTextColor={colors.textDim} keyboardType="phone-pad" />
+          <TextInput
+            testID="signup-email"
+            style={[styles.input, email.length > 0 && !emailValid && { borderColor: colors.emergency }]}
+            value={email}
+            onChangeText={setEmail}
+            placeholder="you@example.com"
+            placeholderTextColor={colors.textDim}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            autoComplete="email"
+            textContentType="emailAddress"
+          />
+          {email.length > 0 && !emailValid && (
+            <Text style={styles.errText}>Invalid email format — must look like name@domain.com</Text>
+          )}
 
+          <Text style={styles.label}>PHONE (Nigerian, optional)</Text>
+          <TextInput
+            testID="signup-phone"
+            style={[styles.input, phone.length > 0 && !phoneValid && { borderColor: colors.emergency }]}
+            value={phone}
+            onChangeText={setPhone}
+            placeholder="+234 803 000 0000  or  0803 000 0000"
+            placeholderTextColor={colors.textDim}
+            keyboardType="phone-pad"
+            autoComplete="tel"
+            textContentType="telephoneNumber"
+          />
+          {phone.length > 0 && !phoneValid && (
+            <Text style={styles.errText}>Must be a valid Nigerian number — starts with +234 7/8/9 or 07/08/09</Text>
+          )}
+          {phone.length > 0 && phoneValid && phone !== normalizedPhone && (
+            <Text style={styles.hintText}>Will be saved as {normalizedPhone}</Text>
+          )}
           <Text style={styles.label}>PASSWORD</Text>
           <View style={styles.pwdRow}>
             <TextInput testID="signup-password" style={[styles.input, styles.pwdInput]} value={password} onChangeText={setPassword} placeholder="At least 8 characters" placeholderTextColor={colors.textDim} secureTextEntry={!showPwd} autoCapitalize="none" />
@@ -207,6 +260,8 @@ const styles = StyleSheet.create({
   roleText: { color: colors.textDim, fontWeight: "700", fontSize: 13 },
   label: { color: colors.textDim, fontSize: 11, fontWeight: "700", letterSpacing: 1.2, marginTop: 14, marginBottom: 6 },
   input: { backgroundColor: colors.surface, borderRadius: 12, padding: 14, color: colors.text, borderWidth: 1, borderColor: colors.border, fontSize: 15 },
+  errText: { color: colors.emergency, fontSize: 12, marginTop: 6, fontWeight: "600" },
+  hintText: { color: colors.success, fontSize: 12, marginTop: 6, fontWeight: "600" },
   pwdRow: { position: "relative" },
   pwdInput: { paddingRight: 46 },
   eye: { position: "absolute", right: 14, top: 14 },

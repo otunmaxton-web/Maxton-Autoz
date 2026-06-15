@@ -1,12 +1,53 @@
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from "react-native";
+import { useEffect, useState } from "react";
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/src/context/AuthContext";
+import { useTheme } from "@/src/context/ThemeContext";
+import type { ThemeMode } from "@/src/theme/palette";
 import { colors } from "@/src/api";
+import { getBiometricSupport, isBiometricEnabled, disableBiometric, type BiometricSupport } from "@/src/utils/biometric";
 
 export default function Account() {
   const { user, signOut } = useAuth();
   const router = useRouter();
+  const { mode, setMode } = useTheme();
+  const [bioSupport, setBioSupport] = useState<BiometricSupport>({ available: false, enrolled: false, type: "none", label: "Biometric" });
+  const [bioOn, setBioOn] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      setBioSupport(await getBiometricSupport());
+      setBioOn(await isBiometricEnabled());
+    })();
+  }, []);
+
+  const onSwitchTheme = async (next: ThemeMode) => {
+    if (next === mode) return;
+    await setMode(next);
+    if (Platform.OS !== "web") {
+      Alert.alert("Theme saved", "The new theme will apply on next app launch.");
+    }
+  };
+
+  const onToggleBio = async () => {
+    if (Platform.OS === "web") {
+      Alert.alert("Not available on web", `${bioSupport.label || "Biometric"} login works only inside the installed app (EAS build), not on the web preview.`);
+      return;
+    }
+    if (bioOn) {
+      await disableBiometric();
+      setBioOn(false);
+      Alert.alert("Disabled", `${bioSupport.label} sign-in is now off.`);
+      return;
+    }
+    Alert.alert(
+      `Enable ${bioSupport.label}`,
+      `Next time you open Maxton Autoz, you can sign in with ${bioSupport.label} instead of typing your password. To turn this on, sign out and sign back in once with your email & password — we'll offer to enable it after that.`,
+    );
+  };
+
   return (
     <SafeAreaView style={styles.c} testID="account-screen">
       <ScrollView contentContainerStyle={{ padding: 20 }}>
@@ -31,12 +72,56 @@ export default function Account() {
           </TouchableOpacity>
         ))}
 
+        {/* ── Appearance ───────────────────────────────── */}
+        <Text style={styles.sectionLabel}>APPEARANCE</Text>
+        <View style={styles.themeRow}>
+          {(["light", "dark", "system"] as const).map(m => {
+            const active = mode === m;
+            const icon: any = m === "light" ? "sunny" : m === "dark" ? "moon" : "phone-portrait-outline";
+            return (
+              <TouchableOpacity
+                key={m}
+                testID={`theme-${m}`}
+                onPress={() => onSwitchTheme(m)}
+                style={[styles.themeBtn, active && styles.themeBtnActive]}
+                activeOpacity={0.7}
+              >
+                <Ionicons name={icon} size={18} color={active ? colors.onPrimary : colors.text} />
+                <Text style={[styles.themeText, active && { color: colors.onPrimary }]}>{m === "system" ? "System" : m === "light" ? "Light" : "Dark"}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {/* ── Security / Biometric ─────────────────────── */}
+        <Text style={styles.sectionLabel}>SECURITY</Text>
+        <TouchableOpacity testID="bio-toggle" style={styles.row} onPress={onToggleBio} activeOpacity={0.7}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <Ionicons name={bioSupport.type === "face" ? "scan-outline" : "finger-print"} size={20} color={colors.primary} />
+            <View>
+              <Text style={styles.rowText}>{bioSupport.label} sign-in</Text>
+              <Text style={styles.rowSub}>
+                {Platform.OS === "web"
+                  ? "Available on the installed mobile app"
+                  : !bioSupport.available
+                  ? "Not supported on this device"
+                  : !bioSupport.enrolled
+                  ? "Enroll a face/fingerprint in device settings first"
+                  : bioOn
+                  ? "Enabled · tap to disable"
+                  : "Tap to enable after next sign-in"}
+              </Text>
+            </View>
+          </View>
+          <Text style={{ color: bioOn ? colors.success : colors.textDim, fontWeight: "800", fontSize: 12 }}>{bioOn ? "ON" : "OFF"}</Text>
+        </TouchableOpacity>
+
         <View style={styles.upsellBox}>
           <Text style={styles.upsellTitle}>⭐ Maxton Premium</Text>
           <Text style={styles.upsellSub}>Unlimited rescues, priority dispatch, 20% off all services.</Text>
           <Text style={styles.upsellPrice}>₦4,999/mo</Text>
           <TouchableOpacity testID="subscribe-cta" style={styles.upsellBtn}>
-            <Text style={{ color: "#000", fontWeight: "900", letterSpacing: 1 }}>UPGRADE</Text>
+            <Text style={{ color: colors.primary, fontWeight: "900", letterSpacing: 1 }}>UPGRADE</Text>
           </TouchableOpacity>
         </View>
 
@@ -57,6 +142,12 @@ const styles = StyleSheet.create({
   roleText: { color: colors.primary, fontSize: 10, fontWeight: "800", letterSpacing: 1.5 },
   row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: colors.surface, padding: 16, borderRadius: 12, marginBottom: 8, borderWidth: 1, borderColor: colors.border },
   rowText: { color: colors.text, fontSize: 15, fontWeight: "600" },
+  rowSub: { color: colors.textDim, fontSize: 11, marginTop: 2 },
+  sectionLabel: { color: colors.textDim, fontSize: 11, fontWeight: "800", letterSpacing: 1.5, marginTop: 18, marginBottom: 8, marginLeft: 4 },
+  themeRow: { flexDirection: "row", backgroundColor: colors.surface, borderRadius: 12, padding: 4, borderWidth: 1, borderColor: colors.border, gap: 4, marginBottom: 8 },
+  themeBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 10, borderRadius: 9, gap: 6 },
+  themeBtnActive: { backgroundColor: colors.primary },
+  themeText: { color: colors.text, fontWeight: "700", fontSize: 13 },
   upsellBox: { marginTop: 24, padding: 20, borderRadius: 20, backgroundColor: colors.primary, alignItems: "flex-start" },
   upsellTitle: { color: colors.onPrimary, fontSize: 18, fontWeight: "900" },
   upsellSub: { color: "rgba(255,255,255,0.85)", marginTop: 6, fontSize: 13 },
