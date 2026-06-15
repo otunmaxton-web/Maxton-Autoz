@@ -10,7 +10,8 @@ import { colors, gradients, api } from "@/src/api";
 export default function Signup() {
   const router = useRouter();
   const { signUp } = useAuth();
-  const [name, setName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
@@ -22,6 +23,9 @@ export default function Signup() {
   const [otpStep, setOtpStep] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [devOtp, setDevOtp] = useState<string>("");
+
+  // Derived full name (saved to backend)
+  const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
 
   // ---- Live password validation ----
   const pwdHasMinLen = password.length >= 8;
@@ -72,7 +76,7 @@ export default function Signup() {
   };
 
   const verifyAndSignup = async () => {
-    if (!name) return Alert.alert("Missing", "Please enter your name");
+    if (!firstName.trim() || !lastName.trim()) return Alert.alert("Missing", "Please enter your first and last name");
     const cleanEmail = email.trim().toLowerCase();
     const epErr = validateEmailPhone();
     if (epErr) return Alert.alert("Check your details", epErr);
@@ -83,7 +87,7 @@ export default function Signup() {
       if (normalizedPhone && otpCode) {
         await api.post("/auth/verify-otp", { phone: normalizedPhone, code: otpCode });
       }
-      await signUp({ email: cleanEmail, password, name: name.trim(), phone: normalizedPhone, role });
+      await signUp({ email: cleanEmail, password, name: fullName, phone: normalizedPhone, role });
       router.replace("/");
     } catch (e: any) {
       Alert.alert("Signup failed", e?.response?.data?.detail || "Try again");
@@ -92,7 +96,7 @@ export default function Signup() {
   };
 
   const onSignup = async () => {
-    if (!name) return Alert.alert("Missing", "Please enter your name");
+    if (!firstName.trim() || !lastName.trim()) return Alert.alert("Missing", "Please enter your first and last name");
     const cleanEmail = email.trim().toLowerCase();
     const epErr = validateEmailPhone();
     if (epErr) return Alert.alert("Check your details", epErr);
@@ -109,7 +113,7 @@ export default function Signup() {
     // No phone provided — proceed without OTP
     setBusy(true);
     try {
-      await signUp({ email: cleanEmail, password, name: name.trim(), phone: normalizedPhone, role });
+      await signUp({ email: cleanEmail, password, name: fullName, phone: normalizedPhone, role });
       router.replace("/");
     } catch (e: any) {
       Alert.alert("Signup failed", e?.response?.data?.detail || "Try again");
@@ -133,8 +137,38 @@ export default function Signup() {
             ))}
           </View>
 
-          <Text style={styles.label}>FULL NAME</Text>
-          <TextInput testID="signup-name" style={styles.input} value={name} onChangeText={setName} placeholder="Alex Driver" placeholderTextColor={colors.textDim} />
+          <View style={styles.nameRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.label}>FIRST NAME</Text>
+              <TextInput
+                testID="signup-first-name"
+                style={styles.input}
+                value={firstName}
+                onChangeText={setFirstName}
+                placeholder="Alex"
+                placeholderTextColor={colors.textDim}
+                autoCapitalize="words"
+                autoComplete="given-name"
+                textContentType="givenName"
+                returnKeyType="next"
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.label}>LAST NAME</Text>
+              <TextInput
+                testID="signup-last-name"
+                style={styles.input}
+                value={lastName}
+                onChangeText={setLastName}
+                placeholder="Driver"
+                placeholderTextColor={colors.textDim}
+                autoCapitalize="words"
+                autoComplete="family-name"
+                textContentType="familyName"
+                returnKeyType="next"
+              />
+            </View>
+          </View>
           <Text style={styles.label}>EMAIL</Text>
           <TextInput
             testID="signup-email"
@@ -258,6 +292,7 @@ const styles = StyleSheet.create({
   roleBtn: { flex: 1, paddingVertical: 12, borderRadius: 8, alignItems: "center" },
   roleBtnActive: { backgroundColor: colors.primary },
   roleText: { color: colors.textDim, fontWeight: "700", fontSize: 13 },
+  nameRow: { flexDirection: "row", gap: 12 },
   label: { color: colors.textDim, fontSize: 11, fontWeight: "700", letterSpacing: 1.2, marginTop: 14, marginBottom: 6 },
   input: { backgroundColor: colors.surface, borderRadius: 12, padding: 14, color: colors.text, borderWidth: 1, borderColor: colors.border, fontSize: 15 },
   errText: { color: colors.emergency, fontSize: 12, marginTop: 6, fontWeight: "600" },
