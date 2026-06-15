@@ -118,15 +118,11 @@ export default function Home() {
                   onPress={() => router.push({ pathname: "/(customer)/booking", params: { serviceId: s.id } })}
                 >
                   <View style={styles.serviceIconWrap}>
-                    <Ionicons name={serviceIcon(s.id, s.category)} size={22} color={colors.primary} />
+                    <Ionicons name={serviceIcon(s.id, s.category)} size={26} color={colors.primary} />
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.serviceName} numberOfLines={1}>{s.name}</Text>
-                    <Text style={styles.serviceMeta} numberOfLines={1}>
-                      From {formatPrice(s.base_price)} · {s.eta_min}m
-                    </Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+                  <Text style={styles.serviceName} numberOfLines={2}>{s.name}</Text>
+                  <Text style={styles.serviceMeta} numberOfLines={1}>From {formatPrice(s.base_price)}</Text>
+                  <Text style={styles.serviceEta}>{s.eta_min}m ETA</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -162,11 +158,12 @@ const styles = StyleSheet.create({
   emergencySub: { color: "rgba(255,255,255,0.85)", fontSize: 12, marginTop: 3, fontWeight: "500" },
 
   sectionTitle: { color: colors.textDim, fontSize: 11, fontWeight: "800", letterSpacing: 1.6, marginTop: 28, marginBottom: 12 },
-  grid: { gap: 8 },
-  serviceCard: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: colors.border, gap: 14 },
-  serviceIconWrap: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
-  serviceName: { color: colors.text, fontSize: 15, fontWeight: "700" },
-  serviceMeta: { color: colors.textDim, fontSize: 12, marginTop: 2 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
+  serviceCard: { width: "47.5%", backgroundColor: colors.surface, borderRadius: 16, paddingVertical: 18, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.border, alignItems: "flex-start" },
+  serviceIconWrap: { width: 48, height: 48, borderRadius: 12, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center", marginBottom: 12 },
+  serviceName: { color: colors.text, fontSize: 15, fontWeight: "700", lineHeight: 19 },
+  serviceMeta: { color: colors.textDim, fontSize: 12, marginTop: 6 },
+  serviceEta: { color: colors.primary, fontSize: 11, fontWeight: "700", marginTop: 4, letterSpacing: 0.3 },
 
   footer: { marginTop: 32, alignItems: "center" },
   footerText: { color: colors.textMuted, fontSize: 11, letterSpacing: 0.4 },
