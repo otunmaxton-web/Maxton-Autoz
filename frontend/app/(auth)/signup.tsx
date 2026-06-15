@@ -119,8 +119,8 @@ export default function Signup() {
 
   return (
     <SafeAreaView style={styles.c} testID="signup-screen">
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: 24, paddingTop: 40, paddingBottom: 80 }} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 24} style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={{ padding: 24, paddingTop: 40, paddingBottom: 160 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
           <Text style={styles.h1}>Create your account</Text>
           <Text style={styles.sub}>Join Maxton Autoz in 30 seconds.</Text>
 

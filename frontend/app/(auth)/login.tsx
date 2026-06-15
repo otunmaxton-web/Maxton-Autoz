@@ -150,8 +150,8 @@ export default function Login() {
 
   return (
     <SafeAreaView style={styles.c} testID="login-screen">
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={{ padding: 24, paddingTop: 40 }} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 24} style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={{ padding: 24, paddingTop: 40, paddingBottom: 160 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
           <Text style={styles.brand}>MAXTON <Text style={{ color: colors.primary }}>AUTOZ</Text></Text>
           <Text style={styles.h1}>Welcome back</Text>
           <Text style={styles.sub}>Sign in to request rescue or accept jobs.</Text>

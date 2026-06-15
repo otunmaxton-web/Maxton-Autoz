@@ -55,24 +55,28 @@ export const LIGHT_PALETTE: Palette = {
 };
 
 export const DARK_PALETTE: Palette = {
-  bg: "#0A1220",
-  bgElevated: "#101A2C",
-  surface: "#14213A",
-  surfaceAlt: "#1A2A45",
-  border: "#243355",
-  borderSoft: "#1E2B49",
-  text: "#F5F8FF",
-  textDim: "#9AA8C4",
-  textMuted: "#65728F",
+  // Uniformly dark base — pure black tones, no blue tint
+  bg: "#000000",          // pure black app background
+  bgElevated: "#0A0A0C",  // slightly elevated
+  surface: "#111114",     // cards, sheets, inputs (darker than before)
+  surfaceAlt: "#16161A",  // muted surface
+  border: "#26262B",      // hairline divider
+  borderSoft: "#1C1C20",  // very soft separator
+  // Light text on dark
+  text: "#FFFFFF",        // primary text — pure white
+  textDim: "#A8B0BD",     // secondary text — soft slate
+  textMuted: "#71778A",   // placeholder / meta
+  // Accent — bright sky blue stands out on black
   primary: "#5AA8FF",
   primaryDeep: "#3D8AE8",
-  primarySoft: "#1B2A4A",
+  primarySoft: "#0F1E33", // dark navy tint backdrop
+  // Status
   emergency: "#FF5246",
   emergencyDeep: "#C8261D",
   success: "#34C759",
   warning: "#5AA8FF",
   gold: "#5AA8FF",
-  onPrimary: "#0A1220",
+  onPrimary: "#000000",   // dark text on bright primary buttons
   onEmergency: "#FFFFFF",
 };
 

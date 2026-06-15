@@ -77,7 +77,7 @@ export default function Booking() {
         {subservices.length > 0 && (
           <>
             <Text style={styles.section}>SELECT JOB TYPE</Text>
-            <View style={styles.subGrid}>
+            <View style={{ gap: 8 }}>
               {subservices.map(sub => {
                 const active = selectedSub === sub.id;
                 return (
@@ -85,17 +85,19 @@ export default function Booking() {
                     key={sub.id}
                     testID={`sub-${sub.id}`}
                     onPress={() => setSelectedSub(sub.id)}
-                    activeOpacity={0.8}
-                    style={[styles.subTile, active && styles.subTileActive]}
+                    activeOpacity={0.85}
+                    style={[styles.subRow, active && styles.subRowActive]}
                   >
-                    <Text style={[styles.subTitle, active && { color: colors.primary }]} numberOfLines={2}>{sub.name}</Text>
-                    <Text style={styles.subDesc} numberOfLines={2}>{sub.desc}</Text>
-                    <View style={styles.subTileFooter}>
-                      <View>
-                        <Text style={styles.subPrice}>{formatPrice(sub.price)}</Text>
-                        <Text style={styles.subMarket} numberOfLines={1}>{formatPrice(sub.market_low)}–{formatPrice(sub.market_high)}</Text>
-                      </View>
-                      <Text style={styles.subEta}>~{sub.eta_min}m</Text>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.subTitle, active && { color: colors.primary }]} numberOfLines={1}>{sub.name}</Text>
+                      <Text style={styles.subDesc} numberOfLines={2}>{sub.desc}</Text>
+                      <Text style={styles.subMarket} numberOfLines={1}>
+                        Market range: {formatPrice(sub.market_low)} – {formatPrice(sub.market_high)}
+                      </Text>
+                    </View>
+                    <View style={{ alignItems: "flex-end" }}>
+                      <Text style={styles.subPrice}>{formatPrice(sub.price)}</Text>
+                      <Text style={styles.subEta}>~{sub.eta_min} min</Text>
                     </View>
                   </TouchableOpacity>
                 );
@@ -152,16 +154,18 @@ const styles = StyleSheet.create({
   priceVal: { color: colors.primary, fontSize: 28, fontWeight: "900", marginTop: 4 },
   etaVal: { color: colors.warning, fontSize: 28, fontWeight: "900", marginTop: 4 },
   section: { color: colors.textDim, fontSize: 11, fontWeight: "700", letterSpacing: 1.5, marginTop: 24, marginBottom: 10 },
+  subRow: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, gap: 12 },
+  subRowActive: { borderColor: colors.primary, borderWidth: 2, backgroundColor: colors.primarySoft },
   subGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   subTile: { width: "47.5%", backgroundColor: colors.surface, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.border, minHeight: 138 },
   subTileActive: { borderColor: colors.primary, backgroundColor: colors.primarySoft, borderWidth: 2 },
   subTileFooter: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginTop: 10 },
   subCard: { flexDirection: "row", backgroundColor: colors.bg, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, marginBottom: 8, alignItems: "center" },
-  subTitle: { color: colors.text, fontSize: 14, fontWeight: "800" },
+  subTitle: { color: colors.text, fontSize: 15, fontWeight: "800" },
   subDesc: { color: colors.textDim, fontSize: 12, marginTop: 4, lineHeight: 16 },
-  subMarket: { color: colors.textMuted, fontSize: 10, marginTop: 2, fontWeight: "500" },
-  subPrice: { color: colors.primary, fontSize: 16, fontWeight: "900" },
-  subEta: { color: colors.textDim, fontSize: 11, fontWeight: "700" },
+  subMarket: { color: colors.textMuted, fontSize: 11, marginTop: 6, fontWeight: "500" },
+  subPrice: { color: colors.primary, fontSize: 17, fontWeight: "900" },
+  subEta: { color: colors.textDim, fontSize: 11, fontWeight: "700", marginTop: 2 },
   vehicleCard: { backgroundColor: colors.surface, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, marginBottom: 8 },
   vehTitle: { color: colors.text, fontSize: 15, fontWeight: "700" },
   vehSub: { color: colors.textDim, fontSize: 13, marginTop: 2 },
