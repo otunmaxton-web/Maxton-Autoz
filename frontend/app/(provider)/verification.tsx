@@ -194,7 +194,7 @@ export default function Verification() {
 
         <View style={styles.tipBox}>
           <Text style={{ color: colors.warning, fontWeight: "800", fontSize: 12, letterSpacing: 1 }}>🔒 DATA SECURITY</Text>
-          <Text style={{ color: "#fff", fontSize: 13, marginTop: 6, lineHeight: 19 }}>
+          <Text style={{ color: colors.text, fontSize: 13, marginTop: 6, lineHeight: 19 }}>
             Your documents are encrypted, stored securely, and only viewed by Maxton's verification team. We comply with Nigeria's NDPA regulations.
           </Text>
         </View>
@@ -204,18 +204,18 @@ export default function Verification() {
 }
 const styles = StyleSheet.create({
   c: { flex: 1, backgroundColor: colors.bg },
-  h1: { color: "#fff", fontSize: 28, fontWeight: "900", marginTop: 16 },
+  h1: { color: colors.text, fontSize: 28, fontWeight: "900", marginTop: 16 },
   sub: { color: colors.textDim, fontSize: 14, marginTop: 6, marginBottom: 16 },
   statusBox: { padding: 16, borderRadius: 16, borderWidth: 2, marginBottom: 16, backgroundColor: colors.surface },
   statusLabel: { fontSize: 16, fontWeight: "900", letterSpacing: 1 },
   statusDesc: { color: colors.textDim, fontSize: 13, marginTop: 6 },
   docCard: { backgroundColor: colors.surface, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 12 },
-  docTitle: { color: "#fff", fontSize: 15, fontWeight: "700" },
+  docTitle: { color: colors.text, fontSize: 15, fontWeight: "700" },
   docDesc: { color: colors.textDim, fontSize: 12, marginTop: 2 },
   pill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 100 },
-  pillText: { color: "#fff", fontSize: 10, fontWeight: "800", textTransform: "uppercase" },
-  input: { backgroundColor: colors.bg, color: "#fff", padding: 12, borderRadius: 10, marginTop: 12, borderWidth: 1, borderColor: colors.border, fontSize: 14 },
+  pillText: { color: colors.text, fontSize: 10, fontWeight: "800", textTransform: "uppercase" },
+  input: { backgroundColor: colors.bg, color: colors.text, padding: 12, borderRadius: 10, marginTop: 12, borderWidth: 1, borderColor: colors.border, fontSize: 14 },
   uploadBtn: { backgroundColor: colors.primary, height: 44, borderRadius: 100, alignItems: "center", justifyContent: "center", marginTop: 12 },
-  uploadText: { color: "#fff", fontWeight: "800", letterSpacing: 0.8, fontSize: 13 },
+  uploadText: { color: colors.text, fontWeight: "800", letterSpacing: 0.8, fontSize: 13 },
   tipBox: { marginTop: 16, padding: 16, borderRadius: 16, borderLeftWidth: 4, borderLeftColor: colors.warning, backgroundColor: colors.surface, marginBottom: 30 },
 });

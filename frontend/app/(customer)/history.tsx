@@ -22,7 +22,7 @@ export default function History() {
         data={items}
         keyExtractor={i => i.booking_id}
         contentContainerStyle={{ padding: 16, paddingTop: 8 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor="#fff" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={colors.textDim} />}
         ListEmptyComponent={<Text style={styles.empty}>No bookings yet. Request your first rescue!</Text>}
         renderItem={({ item }) => (
           <TouchableOpacity testID={`history-${item.booking_id}`} style={styles.card}
@@ -46,13 +46,13 @@ export default function History() {
 }
 const styles = StyleSheet.create({
   c: { flex: 1, backgroundColor: colors.bg },
-  h1: { color: "#fff", fontSize: 28, fontWeight: "800", paddingHorizontal: 20, paddingTop: 20 },
+  h1: { color: colors.text, fontSize: 28, fontWeight: "800", paddingHorizontal: 20, paddingTop: 20 },
   empty: { color: colors.textDim, textAlign: "center", marginTop: 60 },
   card: { flexDirection: "row", backgroundColor: colors.surface, borderRadius: 16, padding: 16, marginBottom: 10, borderWidth: 1, borderColor: colors.border },
-  svcName: { color: "#fff", fontSize: 16, fontWeight: "700" },
+  svcName: { color: colors.text, fontSize: 16, fontWeight: "700" },
   svcDate: { color: colors.textDim, fontSize: 12, marginTop: 4 },
   svcMeta: { color: colors.textDim, fontSize: 12, marginTop: 2 },
   price: { color: colors.primary, fontSize: 20, fontWeight: "900" },
   statusPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 100, marginTop: 6 },
-  statusText: { color: "#fff", fontSize: 10, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.8 },
+  statusText: { color: colors.text, fontSize: 10, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.8 },
 });

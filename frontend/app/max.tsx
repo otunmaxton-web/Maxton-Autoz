@@ -65,7 +65,7 @@ export default function Max() {
         <ScrollView ref={scrollRef} contentContainerStyle={{ padding: 16, paddingBottom: 24 }}>
           {msgs.map((m, i) => (
             <View key={i} style={[styles.bubble, m.role === "user" ? styles.userBub : styles.aiBub]} testID={`max-msg-${i}`}>
-              <Text style={[styles.bubText, m.role === "user" && { color: "#fff" }]}>{m.text}</Text>
+              <Text style={[styles.bubText, m.role === "user" && { color: colors.text }]}>{m.text}</Text>
             </View>
           ))}
           {busy && (
@@ -98,7 +98,7 @@ export default function Max() {
             multiline
           />
           <TouchableOpacity testID="max-send" style={styles.sendBtn} onPress={() => send()} disabled={busy}>
-            <Text style={{ color: "#fff", fontWeight: "800", fontSize: 18 }}>{busy ? "..." : "→"}</Text>
+            <Text style={{ color: colors.text, fontWeight: "800", fontSize: 18 }}>{busy ? "..." : "→"}</Text>
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
@@ -109,18 +109,18 @@ const styles = StyleSheet.create({
   c: { flex: 1, backgroundColor: colors.bg },
   header: { padding: 16, paddingBottom: 16, borderBottomWidth: 1, borderBottomColor: colors.border },
   avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: colors.success },
-  title: { color: "#fff", fontSize: 22, fontWeight: "900" },
+  title: { color: colors.text, fontSize: 22, fontWeight: "900" },
   subtitle: { color: colors.textDim, fontSize: 12 },
   onlineDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.success },
   bubble: { padding: 14, borderRadius: 18, marginBottom: 10, maxWidth: "85%" },
   userBub: { backgroundColor: colors.primary, alignSelf: "flex-end", borderBottomRightRadius: 4 },
   aiBub: { backgroundColor: colors.surface, alignSelf: "flex-start", borderBottomLeftRadius: 4, borderWidth: 1, borderColor: colors.border },
-  bubText: { color: "#fff", fontSize: 14, lineHeight: 20 },
+  bubText: { color: colors.text, fontSize: 14, lineHeight: 20 },
   quickRow: { marginTop: 12, gap: 8 },
   quickLabel: { color: colors.textDim, fontSize: 10, fontWeight: "800", letterSpacing: 1.5, marginBottom: 6 },
   quickChip: { backgroundColor: colors.surface, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
-  quickText: { color: "#fff", fontSize: 13 },
+  quickText: { color: colors.text, fontSize: 13 },
   inputRow: { flexDirection: "row", padding: 12, borderTopWidth: 1, borderTopColor: colors.border, gap: 8, alignItems: "flex-end" },
-  input: { flex: 1, backgroundColor: colors.surface, color: "#fff", padding: 12, borderRadius: 24, maxHeight: 100, borderWidth: 1, borderColor: colors.border, fontSize: 14 },
+  input: { flex: 1, backgroundColor: colors.surface, color: colors.text, padding: 12, borderRadius: 24, maxHeight: 100, borderWidth: 1, borderColor: colors.border, fontSize: 14 },
   sendBtn: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
 });

@@ -68,7 +68,7 @@ export default function Home() {
       <ScrollView
         style={styles.bottomPanel}
         contentContainerStyle={{ padding: 20, paddingBottom: 40 }}
-        refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor="#fff" />}
+        refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={colors.textDim} />}
       >
         {/* Emergency CTA — gradient + glow */}
         <TouchableOpacity testID="emergency-cta" onPress={emergencyBook} activeOpacity={0.85} style={styles.emergencyShadow}>
@@ -134,26 +134,26 @@ const styles = StyleSheet.create({
   c: { flex: 1, backgroundColor: colors.bg },
   mapBg: { height: 280 },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  greeting: { color: "#fff", fontSize: 22, fontWeight: "800" },
-  location: { color: colors.textDim, fontSize: 13, marginTop: 4 },
-  vehicleBtn: { backgroundColor: "rgba(255,255,255,0.1)", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 100, borderWidth: 1, borderColor: colors.border },
-  vehicleBtnText: { color: "#fff", fontSize: 12, fontWeight: "700" },
+  greeting: { color: colors.onPrimary, fontSize: 22, fontWeight: "800" },
+  location: { color: "rgba(255,255,255,0.8)", fontSize: 13, marginTop: 4 },
+  vehicleBtn: { backgroundColor: colors.surfaceAlt, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 100, borderWidth: 1, borderColor: colors.border },
+  vehicleBtnText: { color: colors.text, fontSize: 12, fontWeight: "700" },
   providersStrip: { marginTop: 16 },
-  providersTitle: { color: colors.textDim, fontSize: 10, fontWeight: "700", letterSpacing: 1.5, marginBottom: 8 },
+  providersTitle: { color: "rgba(255,255,255,0.6)", fontSize: 10, fontWeight: "700", letterSpacing: 1.5, marginBottom: 8 },
   providerPill: { flexDirection: "row", alignItems: "center", backgroundColor: "rgba(28,28,30,0.85)", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 100, borderWidth: 1, borderColor: colors.border, gap: 6 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.success },
-  providerName: { color: "#fff", fontSize: 12, fontWeight: "700" },
-  providerEta: { color: colors.primary, fontSize: 12, fontWeight: "800" },
+  providerName: { color: colors.onPrimary, fontSize: 12, fontWeight: "700" },
+  providerEta: { color: "#7AB8FF", fontSize: 12, fontWeight: "800" },
   bottomPanel: { flex: 1, backgroundColor: colors.bg, marginTop: -24, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   emergencyShadow: { borderRadius: 20, shadowColor: colors.emergency, shadowOpacity: 0.55, shadowRadius: 24, shadowOffset: { width: 0, height: 12 }, elevation: 14 },
   emergencyBtn: { paddingVertical: 26, borderRadius: 20, alignItems: "center", overflow: "hidden" },
   pulseRing: { position: "absolute", width: "100%", height: "100%", borderRadius: 20, borderWidth: 2, borderColor: "rgba(255,255,255,0.3)" },
-  emergencyText: { color: "#fff", fontSize: 18, fontWeight: "900", letterSpacing: 1 },
-  emergencySub: { color: "rgba(255,255,255,0.85)", fontSize: 12, marginTop: 4, fontWeight: "500" },
+  emergencyText: { color: colors.onEmergency, fontSize: 18, fontWeight: "900", letterSpacing: 1 },
+  emergencySub: { color: "rgba(255,255,255,0.9)", fontSize: 12, marginTop: 4, fontWeight: "500" },
   sectionTitle: { color: colors.textDim, fontSize: 11, fontWeight: "700", letterSpacing: 1.5, marginTop: 28, marginBottom: 14 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   serviceCard: { width: "47.5%", backgroundColor: colors.surface, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: colors.border, minHeight: 180, alignItems: "center" },
   serviceIconImg: { width: 96, height: 96, borderRadius: 16, marginBottom: 10 },
-  serviceName: { color: "#fff", fontSize: 15, fontWeight: "700", textAlign: "center" },
+  serviceName: { color: colors.text, fontSize: 15, fontWeight: "700", textAlign: "center" },
   servicePrice: { color: colors.primary, fontSize: 12, fontWeight: "700", marginTop: 4, textAlign: "center" },
 });

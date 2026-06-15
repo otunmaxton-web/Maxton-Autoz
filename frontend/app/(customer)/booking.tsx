@@ -126,7 +126,7 @@ export default function Booking() {
 
         <Text style={styles.section}>PICKUP LOCATION</Text>
         <View style={styles.locBox}>
-          <Text style={{ color: "#fff", fontWeight: "700" }}>📍 {DEFAULT_LOCATION.address}</Text>
+          <Text style={{ color: colors.text, fontWeight: "700" }}>📍 {DEFAULT_LOCATION.address}</Text>
           <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 4 }}>GPS auto-detected · {DEFAULT_LOCATION.lat}, {DEFAULT_LOCATION.lng}</Text>
         </View>
 
@@ -141,7 +141,7 @@ export default function Booking() {
 }
 const styles = StyleSheet.create({
   c: { flex: 1, backgroundColor: colors.bg },
-  h1: { color: "#fff", fontSize: 28, fontWeight: "800", marginTop: 16 },
+  h1: { color: colors.text, fontSize: 28, fontWeight: "800", marginTop: 16 },
   desc: { color: colors.textDim, fontSize: 15, marginTop: 8 },
   priceBox: { flexDirection: "row", justifyContent: "space-between", backgroundColor: colors.surface, padding: 20, borderRadius: 16, marginTop: 20, borderWidth: 1, borderColor: colors.border },
   priceLabel: { color: colors.textDim, fontSize: 10, fontWeight: "700", letterSpacing: 1.2 },
@@ -149,17 +149,17 @@ const styles = StyleSheet.create({
   etaVal: { color: colors.warning, fontSize: 28, fontWeight: "900", marginTop: 4 },
   section: { color: colors.textDim, fontSize: 11, fontWeight: "700", letterSpacing: 1.5, marginTop: 24, marginBottom: 10 },
   subCard: { flexDirection: "row", backgroundColor: colors.bg, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, marginBottom: 8, alignItems: "center" },
-  subTitle: { color: "#fff", fontSize: 16, fontWeight: "800" },
+  subTitle: { color: colors.text, fontSize: 16, fontWeight: "800" },
   subDesc: { color: colors.textDim, fontSize: 12, marginTop: 2 },
   subMarket: { color: colors.gold, fontSize: 11, marginTop: 6, fontWeight: "600" },
   subPrice: { color: colors.primary, fontSize: 18, fontWeight: "900" },
   subEta: { color: colors.warning, fontSize: 11, fontWeight: "700", marginTop: 2 },
   vehicleCard: { backgroundColor: colors.surface, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, marginBottom: 8 },
-  vehTitle: { color: "#fff", fontSize: 15, fontWeight: "700" },
+  vehTitle: { color: colors.text, fontSize: 15, fontWeight: "700" },
   vehSub: { color: colors.textDim, fontSize: 13, marginTop: 2 },
   addVehicle: { padding: 16, borderRadius: 12, borderWidth: 1, borderColor: colors.border, borderStyle: "dashed", alignItems: "center" },
   locBox: { backgroundColor: colors.surface, padding: 16, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
   cta: { height: 60, borderRadius: 100, alignItems: "center", justifyContent: "center" },
   ctaShadow: { borderRadius: 100, marginTop: 32, shadowColor: colors.emergency, shadowOpacity: 0.5, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 12 },
-  ctaText: { color: "#fff", fontWeight: "900", fontSize: 16, letterSpacing: 1.2 },
+  ctaText: { color: colors.onPrimary, fontWeight: "900", fontSize: 16, letterSpacing: 1.2 },
 });

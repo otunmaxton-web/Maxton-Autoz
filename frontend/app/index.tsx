@@ -25,5 +25,5 @@ export default function Index() {
   );
 }
 const styles = StyleSheet.create({
-  c: { flex: 1, backgroundColor: "#0A0A0C", justifyContent: "center", alignItems: "center" },
+  c: { flex: 1, backgroundColor: "#FFFFFF", justifyContent: "center", alignItems: "center" },
 });

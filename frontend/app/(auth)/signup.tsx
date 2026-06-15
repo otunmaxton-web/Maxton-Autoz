@@ -106,7 +106,7 @@ export default function Signup() {
             {(["customer", "provider"] as const).map(r => (
               <TouchableOpacity key={r} testID={`signup-role-${r}`} onPress={() => setRole(r)}
                 style={[styles.roleBtn, role === r && styles.roleBtnActive]}>
-                <Text style={[styles.roleText, role === r && { color: "#fff" }]}>{r === "customer" ? "Customer" : "Service Pro"}</Text>
+                <Text style={[styles.roleText, role === r && { color: colors.onPrimary }]}>{r === "customer" ? "Customer" : "Service Pro"}</Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -199,20 +199,20 @@ function RuleRow({ ok, text }: { ok: boolean; text: string }) {
 
 const styles = StyleSheet.create({
   c: { flex: 1, backgroundColor: colors.bg },
-  h1: { color: "#fff", fontSize: 30, fontWeight: "800", letterSpacing: -1 },
+  h1: { color: colors.text, fontSize: 30, fontWeight: "800", letterSpacing: -1 },
   sub: { color: colors.textDim, fontSize: 15, marginTop: 8, marginBottom: 24 },
   roleRow: { flexDirection: "row", backgroundColor: colors.surface, borderRadius: 12, padding: 4, marginBottom: 16, borderWidth: 1, borderColor: colors.border },
   roleBtn: { flex: 1, paddingVertical: 12, borderRadius: 8, alignItems: "center" },
   roleBtnActive: { backgroundColor: colors.primary },
   roleText: { color: colors.textDim, fontWeight: "700", fontSize: 13 },
   label: { color: colors.textDim, fontSize: 11, fontWeight: "700", letterSpacing: 1.2, marginTop: 14, marginBottom: 6 },
-  input: { backgroundColor: colors.surface, borderRadius: 12, padding: 14, color: "#fff", borderWidth: 1, borderColor: colors.border, fontSize: 15 },
+  input: { backgroundColor: colors.surface, borderRadius: 12, padding: 14, color: colors.text, borderWidth: 1, borderColor: colors.border, fontSize: 15 },
   pwdRow: { position: "relative" },
   pwdInput: { paddingRight: 46 },
   eye: { position: "absolute", right: 14, top: 14 },
   rules: { marginTop: 10, padding: 12, borderRadius: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderSoft },
   cta: { height: 56, borderRadius: 100, alignItems: "center", justifyContent: "center" },
   ctaShadow: { borderRadius: 100, marginTop: 28, shadowColor: colors.primary, shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 10 },
-  ctaText: { color: "#fff", fontWeight: "800", fontSize: 15, letterSpacing: 1.2 },
+  ctaText: { color: colors.onPrimary, fontWeight: "800", fontSize: 15, letterSpacing: 1.2 },
   subText: { color: colors.textDim, textAlign: "center", fontSize: 14 },
 });

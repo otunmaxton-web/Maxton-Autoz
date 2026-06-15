@@ -49,5 +49,5 @@ const styles = StyleSheet.create({
   btn: { paddingVertical: 6, paddingHorizontal: 12 },
   btnText: { color: colors.primary, fontSize: 15, fontWeight: "600" },
   homeBtn: { backgroundColor: colors.surface, borderRadius: 100, borderWidth: 1, borderColor: colors.border },
-  homeText: { color: "#fff", fontSize: 13, fontWeight: "700" },
+  homeText: { color: colors.text, fontSize: 13, fontWeight: "700" },
 });

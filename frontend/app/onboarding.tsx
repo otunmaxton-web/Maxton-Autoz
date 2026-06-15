@@ -40,6 +40,6 @@ const styles = StyleSheet.create({
   desc: { color: colors.textDim, fontSize: 16, lineHeight: 24, marginTop: 12 },
   cta: { height: 60, borderRadius: 100, alignItems: "center", justifyContent: "center" },
   ctaShadow: { marginTop: 32, borderRadius: 100, shadowColor: colors.primary, shadowOpacity: 0.5, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 12 },
-  ctaText: { color: "#fff", fontWeight: "800", fontSize: 16, letterSpacing: 1.2 },
+  ctaText: { color: colors.onPrimary, fontWeight: "800", fontSize: 16, letterSpacing: 1.2 },
   subText: { color: colors.textDim, fontSize: 14, textAlign: "center" },
 });

@@ -73,13 +73,13 @@ export default function Vehicles() {
 }
 const styles = StyleSheet.create({
   c: { flex: 1, backgroundColor: colors.bg },
-  h1: { color: "#fff", fontSize: 28, fontWeight: "800", marginTop: 16 },
+  h1: { color: colors.text, fontSize: 28, fontWeight: "800", marginTop: 16 },
   card: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, padding: 16, borderRadius: 12, marginBottom: 8, borderWidth: 1, borderColor: colors.border },
-  title: { color: "#fff", fontWeight: "700" },
+  title: { color: colors.text, fontWeight: "700" },
   sub: { color: colors.textDim, fontSize: 13, marginTop: 2 },
   formBox: { marginTop: 24, padding: 16, backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 30 },
-  formTitle: { color: "#fff", fontSize: 16, fontWeight: "800", marginBottom: 12 },
-  input: { backgroundColor: colors.bg, color: "#fff", padding: 12, borderRadius: 10, marginBottom: 8, borderWidth: 1, borderColor: colors.border },
+  formTitle: { color: colors.text, fontSize: 16, fontWeight: "800", marginBottom: 12 },
+  input: { backgroundColor: colors.bg, color: colors.text, padding: 12, borderRadius: 10, marginBottom: 8, borderWidth: 1, borderColor: colors.border },
   btn: { backgroundColor: colors.primary, height: 48, borderRadius: 100, alignItems: "center", justifyContent: "center", marginTop: 8 },
-  btnText: { color: "#fff", fontWeight: "800", letterSpacing: 1.2 },
+  btnText: { color: colors.text, fontWeight: "800", letterSpacing: 1.2 },
 });

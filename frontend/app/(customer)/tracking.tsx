@@ -59,7 +59,7 @@ export default function Tracking() {
         <LinearGradient colors={["rgba(10,10,12,0.5)", "transparent"]} style={StyleSheet.absoluteFillObject} />
         <SafeAreaView edges={["top"]} style={{ padding: 16 }}>
           <TouchableOpacity onPress={() => router.replace("/(customer)/home")} style={styles.backBtn} testID="tracking-back">
-            <Text style={{ color: "#fff", fontWeight: "700" }}>← Home</Text>
+            <Text style={{ color: colors.text, fontWeight: "700" }}>← Home</Text>
           </TouchableOpacity>
           <View style={styles.routeMark}>
             <View style={[styles.pin, { backgroundColor: colors.emergency }]} />
@@ -76,9 +76,9 @@ export default function Tracking() {
         <Text style={styles.etaSub}>{bkg.provider_name || "Finding nearest pro..."} · {bkg.service_name}</Text>
 
         <View style={styles.providerRow}>
-          <View style={styles.avatar}><Text style={{ color: "#fff", fontWeight: "800" }}>{(bkg.provider_name || "M").charAt(0)}</Text></View>
+          <View style={styles.avatar}><Text style={{ color: colors.text, fontWeight: "800" }}>{(bkg.provider_name || "M").charAt(0)}</Text></View>
           <View style={{ flex: 1, marginLeft: 12 }}>
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 16 }}>{bkg.provider_name || "Assigning..."}</Text>
+            <Text style={{ color: colors.text, fontWeight: "700", fontSize: 16 }}>{bkg.provider_name || "Assigning..."}</Text>
             <Text style={{ color: colors.textDim, fontSize: 13 }}>⭐ 4.9 · Verified Pro</Text>
           </View>
           <TouchableOpacity testID="call-pro" style={styles.iconBtn} onPress={() => Linking.openURL("tel:5550101")}>
@@ -91,13 +91,13 @@ export default function Tracking() {
             <Text style={{ color: colors.emergency, fontWeight: "800" }}>CANCEL</Text>
           </TouchableOpacity>
           <TouchableOpacity testID="pay-now" style={[styles.actionBtn, { backgroundColor: colors.primary }]} onPress={pay}>
-            <Text style={{ color: "#fff", fontWeight: "800" }}>PAY {formatPrice(bkg.price)}</Text>
+            <Text style={{ color: colors.text, fontWeight: "800" }}>PAY {formatPrice(bkg.price)}</Text>
           </TouchableOpacity>
         </View>
 
         <View style={styles.invoiceBox}>
           <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "700", letterSpacing: 1.2 }}>BOOKING #{bkg.booking_id?.slice(-6).toUpperCase()}</Text>
-          <Text style={{ color: "#fff", marginTop: 6 }}>{bkg.location?.address}</Text>
+          <Text style={{ color: colors.text, marginTop: 6 }}>{bkg.location?.address}</Text>
           {bkg.payment_status === "paid" && <Text style={{ color: colors.success, marginTop: 6, fontWeight: "700" }}>✓ Paid</Text>}
         </View>
       </View>
@@ -114,7 +114,7 @@ const styles = StyleSheet.create({
   sheet: { flex: 1, backgroundColor: colors.bg, marginTop: -24, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 24 },
   handle: { width: 48, height: 4, backgroundColor: colors.border, alignSelf: "center", borderRadius: 2, marginBottom: 20 },
   status: { color: colors.primary, fontSize: 12, fontWeight: "800", letterSpacing: 1.5, textAlign: "center" },
-  eta: { color: "#fff", fontSize: 64, fontWeight: "900", textAlign: "center", letterSpacing: -3 },
+  eta: { color: colors.text, fontSize: 64, fontWeight: "900", textAlign: "center", letterSpacing: -3 },
   etaSub: { color: colors.textDim, fontSize: 14, textAlign: "center", marginBottom: 16 },
   providerRow: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border },
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },

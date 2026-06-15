@@ -69,7 +69,7 @@ export default function Admin() {
     return (
       <SafeAreaView style={styles.c} testID="admin-empty">
         <View style={{ padding: 24, alignItems: "center", marginTop: 80 }}>
-          <Text style={{ color: "#fff", fontSize: 18, fontWeight: "700" }}>Couldn't load admin data</Text>
+          <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700" }}>Couldn't load admin data</Text>
           <Text style={{ color: colors.textDim, marginTop: 8, textAlign: "center" }}>Pull down to retry, or tap below.</Text>
           <TouchableOpacity style={styles.cta} onPress={load}>
             <Text style={styles.ctaText}>RETRY</Text>
@@ -83,7 +83,7 @@ export default function Admin() {
     <SafeAreaView style={styles.c} testID="admin-dashboard">
       <ScrollView
         contentContainerStyle={{ padding: 20, paddingBottom: 40 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor="#fff" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={colors.textDim} />}
       >
         <NavHeader showBack={false} showHome={true} />
         <View style={styles.header}>
@@ -139,10 +139,10 @@ export default function Admin() {
         {/* Verifications CTA */}
         <TouchableOpacity testID="goto-verifications" style={styles.verifyBtn} onPress={() => router.push("/admin-verify")}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: "#fff", fontSize: 16, fontWeight: "800" }}>🪪 Pro Verifications</Text>
-            <Text style={{ color: "rgba(255,255,255,0.7)", fontSize: 12, marginTop: 4 }}>Review uploaded govt documents</Text>
+            <Text style={{ color: colors.text, fontSize: 16, fontWeight: "800" }}>🪪 Pro Verifications</Text>
+            <Text style={{ color: colors.textDim, fontSize: 12, marginTop: 4 }}>Review uploaded govt documents</Text>
           </View>
-          <Text style={{ color: "#fff", fontSize: 20 }}>›</Text>
+          <Text style={{ color: colors.text, fontSize: 20 }}>›</Text>
         </TouchableOpacity>
 
         {/* Event stream */}
@@ -193,7 +193,7 @@ function eventColor(t: string) {
 const styles = StyleSheet.create({
   c: { flex: 1, backgroundColor: colors.bg },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  h1: { color: "#fff", fontSize: 32, fontWeight: "900", letterSpacing: -1 },
+  h1: { color: colors.text, fontSize: 32, fontWeight: "900", letterSpacing: -1 },
   sub: { color: colors.textDim, fontSize: 13, marginTop: 4 },
   heroBox: { backgroundColor: colors.surface, padding: 24, borderRadius: 24, marginTop: 20, borderWidth: 1, borderColor: colors.borderSoft },
   heroLabel: { color: colors.textDim, fontSize: 11, fontWeight: "800", letterSpacing: 1.5 },
@@ -202,12 +202,12 @@ const styles = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 16 },
   kpi: { width: "47.5%", backgroundColor: colors.surface, padding: 16, borderRadius: 14, borderWidth: 1, borderColor: colors.border },
   kpiLabel: { color: colors.textDim, fontSize: 10, fontWeight: "800", letterSpacing: 1.2 },
-  kpiNum: { color: "#fff", fontSize: 28, fontWeight: "900", marginTop: 4 },
+  kpiNum: { color: colors.text, fontSize: 28, fontWeight: "900", marginTop: 4 },
   kpiSub: { color: colors.textDim, fontSize: 11, marginTop: 2 },
   section: { color: colors.textDim, fontSize: 11, fontWeight: "800", letterSpacing: 1.5, marginTop: 24, marginBottom: 10 },
   servicesBox: { backgroundColor: colors.surface, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: colors.border },
   serviceRow: { marginVertical: 6 },
-  serviceName: { color: "#fff", fontSize: 14, fontWeight: "700" },
+  serviceName: { color: colors.text, fontSize: 14, fontWeight: "700" },
   serviceMeta: { color: colors.textDim, fontSize: 11, marginTop: 2 },
   barTrack: { height: 5, backgroundColor: colors.bg, borderRadius: 3, marginTop: 6, overflow: "hidden" },
   barFill: { height: "100%", backgroundColor: colors.primary, borderRadius: 3 },
@@ -216,8 +216,8 @@ const styles = StyleSheet.create({
   eventsBox: { backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.border },
   eventRow: { flexDirection: "row", alignItems: "center", padding: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
   eventDot: { width: 8, height: 8, borderRadius: 4, marginRight: 12 },
-  eventType: { color: "#fff", fontSize: 14, fontWeight: "700" },
+  eventType: { color: colors.text, fontSize: 14, fontWeight: "700" },
   eventMeta: { color: colors.textDim, fontSize: 11, marginTop: 2 },
   cta: { backgroundColor: colors.primary, paddingHorizontal: 32, paddingVertical: 14, borderRadius: 100, marginTop: 20 },
-  ctaText: { color: "#fff", fontWeight: "800", letterSpacing: 1 },
+  ctaText: { color: colors.onPrimary, fontWeight: "800", letterSpacing: 1 },
 });

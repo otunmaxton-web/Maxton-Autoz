@@ -45,7 +45,7 @@ export default function ProviderJobs() {
         data={jobs}
         keyExtractor={i => i.booking_id}
         contentContainerStyle={{ padding: 16, paddingTop: 0 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor="#fff" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={colors.textDim} />}
         ListEmptyComponent={<Text style={{ color: colors.textDim, textAlign: "center", marginTop: 40 }}>No jobs nearby. Stay tuned!</Text>}
         renderItem={({ item }) => (
           <View style={styles.jobCard} testID={`job-${item.booking_id}`}>
@@ -62,13 +62,13 @@ export default function ProviderJobs() {
                     <Text style={{ color: colors.emergency, fontWeight: "800" }}>DECLINE</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={[styles.btn, { backgroundColor: colors.success }]} onPress={() => act(item.booking_id, "accept")} testID={`accept-${item.booking_id}`}>
-                    <Text style={{ color: "#fff", fontWeight: "800" }}>ACCEPT</Text>
+                    <Text style={{ color: colors.text, fontWeight: "800" }}>ACCEPT</Text>
                   </TouchableOpacity>
                 </>
               )}
               {item.status === "assigned" && (
                 <TouchableOpacity style={[styles.btn, { backgroundColor: colors.primary }]} onPress={() => act(item.booking_id, "arrived")} testID={`arrive-${item.booking_id}`}>
-                  <Text style={{ color: "#fff", fontWeight: "800" }}>I&apos;VE ARRIVED</Text>
+                  <Text style={{ color: colors.text, fontWeight: "800" }}>I&apos;VE ARRIVED</Text>
                 </TouchableOpacity>
               )}
               {item.status === "arrived" && (
@@ -87,11 +87,11 @@ export default function ProviderJobs() {
 const styles = StyleSheet.create({
   c: { flex: 1, backgroundColor: colors.bg },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 20 },
-  greeting: { color: "#fff", fontSize: 24, fontWeight: "800" },
+  greeting: { color: colors.text, fontSize: 24, fontWeight: "800" },
   statusText: { color: colors.textDim, fontSize: 13, marginTop: 4 },
   section: { color: colors.textDim, fontSize: 11, fontWeight: "700", letterSpacing: 1.5, paddingHorizontal: 20, marginBottom: 8 },
   jobCard: { backgroundColor: colors.surface, padding: 16, borderRadius: 16, marginBottom: 10, borderWidth: 1, borderColor: colors.border },
-  jobSvc: { color: "#fff", fontSize: 17, fontWeight: "800" },
+  jobSvc: { color: colors.text, fontSize: 17, fontWeight: "800" },
   jobPrice: { color: colors.warning, fontSize: 22, fontWeight: "900" },
   jobLoc: { color: colors.textDim, fontSize: 13, marginTop: 6 },
   jobMeta: { color: colors.textDim, fontSize: 12, marginTop: 4 },

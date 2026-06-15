@@ -114,7 +114,7 @@ export default function AdminVerify() {
               <Text style={{ color: colors.emergency, fontWeight: "800" }}>✗ REJECT</Text>
             </TouchableOpacity>
             <TouchableOpacity testID="approve-btn" style={[styles.btn, { backgroundColor: colors.success }]} onPress={() => decide("approved")}>
-              <Text style={{ color: "#fff", fontWeight: "800" }}>✓ APPROVE</Text>
+              <Text style={{ color: colors.text, fontWeight: "800" }}>✓ APPROVE</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -161,26 +161,26 @@ export default function AdminVerify() {
 }
 const styles = StyleSheet.create({
   c: { flex: 1, backgroundColor: colors.bg },
-  h1: { color: "#fff", fontSize: 28, fontWeight: "900", marginTop: 16 },
+  h1: { color: colors.text, fontSize: 28, fontWeight: "900", marginTop: 16 },
   sub: { color: colors.textDim, fontSize: 13, marginTop: 4 },
   empty: { color: colors.textDim, textAlign: "center", marginTop: 60, paddingHorizontal: 20 },
   card: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, padding: 14, borderRadius: 14, marginBottom: 10, borderWidth: 1, borderColor: colors.border },
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.warning, alignItems: "center", justifyContent: "center" },
-  name: { color: "#fff", fontSize: 15, fontWeight: "700" },
+  name: { color: colors.text, fontSize: 15, fontWeight: "700" },
   meta: { color: colors.textDim, fontSize: 12, marginTop: 2 },
   statusPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 100 },
-  statusText: { color: "#fff", fontSize: 10, fontWeight: "800", textTransform: "uppercase" },
+  statusText: { color: colors.text, fontSize: 10, fontWeight: "800", textTransform: "uppercase" },
   docRow: { backgroundColor: colors.surface, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.border, marginTop: 14 },
-  docLabel: { color: "#fff", fontSize: 15, fontWeight: "700" },
+  docLabel: { color: colors.text, fontSize: 15, fontWeight: "700" },
   docNum: { color: colors.textDim, fontSize: 13, marginTop: 4 },
   thumb: { width: "100%", height: 180, borderRadius: 10, marginTop: 10, backgroundColor: "#000" },
   tapHint: { color: colors.primary, fontSize: 11, marginTop: 4, textAlign: "center" },
   pill: { alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 100, marginTop: 8 },
-  pillText: { color: "#fff", fontSize: 10, fontWeight: "800", textTransform: "uppercase" },
+  pillText: { color: colors.text, fontSize: 10, fontWeight: "800", textTransform: "uppercase" },
   section: { color: colors.textDim, fontSize: 11, fontWeight: "800", letterSpacing: 1.5, marginTop: 24, marginBottom: 8 },
-  input: { backgroundColor: colors.surface, color: "#fff", padding: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.border, minHeight: 60 },
+  input: { backgroundColor: colors.surface, color: colors.text, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.border, minHeight: 60 },
   btn: { flex: 1, height: 52, borderRadius: 100, alignItems: "center", justifyContent: "center" },
   modalBg: { flex: 1, backgroundColor: "rgba(0,0,0,0.95)", justifyContent: "center", alignItems: "center" },
   modalImg: { width: "95%", height: "85%" },
-  modalClose: { color: "#fff", fontSize: 14, marginTop: 16 },
+  modalClose: { color: colors.text, fontSize: 14, marginTop: 16 },
 });

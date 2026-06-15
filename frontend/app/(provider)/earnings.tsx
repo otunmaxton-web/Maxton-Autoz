@@ -41,7 +41,7 @@ export default function Earnings() {
         </View>
 
         <View style={styles.payoutBox}>
-          <Text style={{ color: "#fff", fontSize: 16, fontWeight: "800" }}>💰 Instant Payout</Text>
+          <Text style={{ color: colors.text, fontSize: 16, fontWeight: "800" }}>💰 Instant Payout</Text>
           <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 4 }}>Cash out anytime to your Nigerian bank or wallet. Funds settle in &lt; 30 min.</Text>
         </View>
       </ScrollView>
@@ -50,7 +50,7 @@ export default function Earnings() {
 }
 const styles = StyleSheet.create({
   c: { flex: 1, backgroundColor: colors.bg },
-  h1: { color: "#fff", fontSize: 28, fontWeight: "800", marginBottom: 20 },
+  h1: { color: colors.text, fontSize: 28, fontWeight: "800", marginBottom: 20 },
   bigBox: { backgroundColor: colors.warning, padding: 24, borderRadius: 20 },
   label: { color: "rgba(0,0,0,0.6)", fontSize: 11, fontWeight: "800", letterSpacing: 1.5 },
   bigNum: { color: "#000", fontSize: 48, fontWeight: "900", letterSpacing: -2, marginTop: 4 },
@@ -63,6 +63,6 @@ const styles = StyleSheet.create({
   barCol: { alignItems: "center", flex: 1 },
   bar: { width: 16, backgroundColor: colors.primary, borderRadius: 4 },
   barLbl: { color: colors.textDim, fontSize: 11, marginTop: 6, fontWeight: "700" },
-  barAmt: { color: "#fff", fontSize: 10, fontWeight: "700" },
+  barAmt: { color: colors.text, fontSize: 10, fontWeight: "700" },
   payoutBox: { marginTop: 20, backgroundColor: colors.surface, padding: 18, borderRadius: 16, borderWidth: 1, borderColor: colors.border },
 });

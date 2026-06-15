@@ -113,7 +113,7 @@ export default function Login() {
             {(["customer", "provider"] as const).map(r => (
               <TouchableOpacity key={r} testID={`role-${r}`} onPress={() => setRole(r)}
                 style={[styles.roleBtn, role === r && styles.roleBtnActive]}>
-                <Text style={[styles.roleText, role === r && { color: "#fff" }]}>{r === "customer" ? "I need help" : "I'm a Pro"}</Text>
+                <Text style={[styles.roleText, role === r && { color: colors.onPrimary }]}>{r === "customer" ? "I need help" : "I'm a Pro"}</Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -184,25 +184,25 @@ export default function Login() {
 }
 const styles = StyleSheet.create({
   c: { flex: 1, backgroundColor: colors.bg },
-  brand: { color: "#fff", fontSize: 22, fontWeight: "900", letterSpacing: 1 },
-  h1: { color: "#fff", fontSize: 32, fontWeight: "800", marginTop: 24, letterSpacing: -1 },
+  brand: { color: colors.text, fontSize: 22, fontWeight: "900", letterSpacing: 1 },
+  h1: { color: colors.text, fontSize: 32, fontWeight: "800", marginTop: 24, letterSpacing: -1 },
   sub: { color: colors.textDim, fontSize: 15, marginTop: 8, marginBottom: 28 },
   roleRow: { flexDirection: "row", backgroundColor: colors.surface, borderRadius: 12, padding: 4, marginBottom: 24, borderWidth: 1, borderColor: colors.border },
   roleBtn: { flex: 1, paddingVertical: 12, borderRadius: 8, alignItems: "center" },
   roleBtnActive: { backgroundColor: colors.primary },
   roleText: { color: colors.textDim, fontWeight: "700", fontSize: 13 },
   label: { color: colors.textDim, fontSize: 11, fontWeight: "700", letterSpacing: 1.2, marginTop: 16, marginBottom: 8 },
-  input: { backgroundColor: colors.surface, borderRadius: 12, padding: 16, color: "#fff", borderWidth: 1, borderColor: colors.border, fontSize: 16 },
+  input: { backgroundColor: colors.surface, borderRadius: 12, padding: 16, color: colors.text, borderWidth: 1, borderColor: colors.border, fontSize: 16 },
   pwdRow: { position: "relative" },
   pwdInput: { paddingRight: 48 },
   eye: { position: "absolute", right: 14, top: 16 },
   errText: { color: colors.emergency, fontSize: 12, marginTop: 6 },
   cta: { height: 56, borderRadius: 100, alignItems: "center", justifyContent: "center" },
   ctaShadow: { borderRadius: 100, marginTop: 24, shadowColor: colors.primary, shadowOpacity: 0.5, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 10 },
-  ctaText: { color: "#fff", fontWeight: "800", fontSize: 15, letterSpacing: 1.2 },
+  ctaText: { color: colors.onPrimary, fontWeight: "800", fontSize: 15, letterSpacing: 1.2 },
   divider: { alignItems: "center", marginVertical: 24 },
   dividerText: { color: colors.textDim, fontSize: 12, letterSpacing: 2 },
   google: { flexDirection: "row", height: 56, borderRadius: 100, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface },
-  googleText: { color: "#fff", fontWeight: "700", fontSize: 15 },
+  googleText: { color: colors.text, fontWeight: "700", fontSize: 15 },
   subText: { color: colors.textDim, textAlign: "center", fontSize: 14 },
 });

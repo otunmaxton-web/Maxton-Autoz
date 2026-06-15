@@ -11,10 +11,10 @@ export default function RootLayout() {
     initAnalytics().then(() => track(FirebaseEvents.APP_OPEN));
   }, []);
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: "#0A0A0C" }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: "#FFFFFF" }}>
       <SafeAreaProvider>
         <AuthProvider>
-          <StatusBar style="light" />
+          <StatusBar style="dark" />
           <Slot />
         </AuthProvider>
       </SafeAreaProvider>
