@@ -182,15 +182,23 @@ export default function Home() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.textDim} />}
         showsVerticalScrollIndicator={false}
       >
-        {/* Attention banner */}
+        {/* Quick request CTA */}
         <View style={styles.alertWrap}>
-          <View style={styles.alertCard}>
-            <View style={styles.alertBadge}><Text style={styles.alertBadgeText}>{attention}</Text></View>
-            <Text style={styles.alertText}>
-              {attention === 0 ? "All clear — no active jobs" : `${attention} ${attention === 1 ? "job" : "jobs"} in progress.`}
-            </Text>
-            <Ionicons name={attention > 0 ? "chevron-down" : "checkmark-circle"} size={20} color={attention > 0 ? colors.primary : colors.success} />
-          </View>
+          <TouchableOpacity
+            testID="request-tow-cta"
+            onPress={() => router.push({ pathname: "/(customer)/booking", params: { serviceId: "tow_light", emergency: "1" } })}
+            activeOpacity={0.85}
+            style={styles.ctaCard}
+          >
+            <View style={styles.ctaIcon}>
+              <Ionicons name="car-sport" size={22} color={colors.onPrimary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.ctaTitle}>Request towing now</Text>
+              <Text style={styles.ctaSub}>One-tap rescue · ETA ~15 min</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={22} color={colors.onPrimary} />
+          </TouchableOpacity>
         </View>
 
         {/* Tab segment */}
@@ -207,26 +215,6 @@ export default function Home() {
 
         {tab === "services" ? (
           <>
-            {/* Active bookings section */}
-            {active.length > 0 && (
-              <Section title="Active jobs" count={active.length} expanded={open.active} onToggle={() => toggle("active")}>
-                {active.map((b, i) => {
-                  const svc = services.find(s => s.id === b.service_id);
-                  return (
-                    <View key={b.booking_id} style={[styles.row, i === active.length - 1 && { borderBottomWidth: 0 }]}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.rowTitle}>{svc?.name || b.service_id} <Text style={styles.rowMeta}>({b.booking_id.slice(-6)})</Text></Text>
-                        <Text style={styles.rowSub}>Status: <Text style={{ color: colors.primary, fontWeight: "700", textTransform: "uppercase" }}>{b.status.replace("_", " ")}</Text></Text>
-                      </View>
-                      <TouchableOpacity testID={`track-${b.booking_id}`} onPress={() => router.push({ pathname: "/(customer)/tracking", params: { id: b.booking_id } })}>
-                        <Ionicons name="navigate" size={20} color={colors.primary} />
-                      </TouchableOpacity>
-                    </View>
-                  );
-                })}
-              </Section>
-            )}
-
             {/* Roadside services section */}
             <Section
               title="Roadside services"
@@ -366,8 +354,12 @@ const styles = StyleSheet.create({
   searchText: { color: "#fff", fontSize: 13, fontWeight: "600" },
   greeting: { color: "#fff", fontSize: 30, fontWeight: "900", letterSpacing: -0.8, marginTop: 28 },
 
-  // Alert
+  // CTA card (replaces old attention banner)
   alertWrap: { paddingHorizontal: 20 },
+  ctaCard: { flexDirection: "row", alignItems: "center", backgroundColor: colors.primary, padding: 18, borderRadius: 16, gap: 14, shadowColor: colors.primary, shadowOpacity: 0.25, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 5 },
+  ctaIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center" },
+  ctaTitle: { color: colors.onPrimary, fontSize: 16, fontWeight: "800" },
+  ctaSub: { color: "rgba(255,255,255,0.8)", fontSize: 12, marginTop: 3, fontWeight: "500" },
   alertCard: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, padding: 16, borderRadius: 14, gap: 12, shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   alertBadge: { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
   alertBadgeText: { color: colors.onPrimary, fontWeight: "900", fontSize: 12 },
