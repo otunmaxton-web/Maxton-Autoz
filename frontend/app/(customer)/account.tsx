@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -7,21 +6,11 @@ import { useAuth } from "@/src/context/AuthContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import type { ThemeMode } from "@/src/theme/palette";
 import { colors } from "@/src/api";
-import { getBiometricSupport, isBiometricEnabled, disableBiometric, type BiometricSupport } from "@/src/utils/biometric";
 
 export default function Account() {
   const { user, signOut } = useAuth();
   const router = useRouter();
   const { mode, setMode } = useTheme();
-  const [bioSupport, setBioSupport] = useState<BiometricSupport>({ available: false, enrolled: false, type: "none", label: "Biometric" });
-  const [bioOn, setBioOn] = useState(false);
-
-  useEffect(() => {
-    (async () => {
-      setBioSupport(await getBiometricSupport());
-      setBioOn(await isBiometricEnabled());
-    })();
-  }, []);
 
   const onSwitchTheme = async (next: ThemeMode) => {
     if (next === mode) return;
@@ -29,23 +18,6 @@ export default function Account() {
     if (Platform.OS !== "web") {
       Alert.alert("Theme saved", "The new theme will apply on next app launch.");
     }
-  };
-
-  const onToggleBio = async () => {
-    if (Platform.OS === "web") {
-      Alert.alert("Not available on web", `${bioSupport.label || "Biometric"} login works only inside the installed app (EAS build), not on the web preview.`);
-      return;
-    }
-    if (bioOn) {
-      await disableBiometric();
-      setBioOn(false);
-      Alert.alert("Disabled", `${bioSupport.label} sign-in is now off.`);
-      return;
-    }
-    Alert.alert(
-      `Enable ${bioSupport.label}`,
-      `Next time you open Maxton Autoz, you can sign in with ${bioSupport.label} instead of typing your password. To turn this on, sign out and sign back in once with your email & password — we'll offer to enable it after that.`,
-    );
   };
 
   return (
@@ -101,27 +73,6 @@ export default function Account() {
         </Text>
 
         {/* ── Security / Biometric ─────────────────────── */}
-        <Text style={styles.sectionLabel}>SECURITY</Text>
-        <TouchableOpacity testID="bio-toggle" style={styles.row} onPress={onToggleBio} activeOpacity={0.7}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <Ionicons name={bioSupport.type === "face" ? "scan-outline" : "finger-print"} size={20} color={colors.primary} />
-            <View>
-              <Text style={styles.rowText}>{bioSupport.label} sign-in</Text>
-              <Text style={styles.rowSub}>
-                {Platform.OS === "web"
-                  ? "Available on the installed mobile app"
-                  : !bioSupport.available
-                  ? "Not supported on this device"
-                  : !bioSupport.enrolled
-                  ? "Enroll a face/fingerprint in device settings first"
-                  : bioOn
-                  ? "Enabled · tap to disable"
-                  : "Tap to enable after next sign-in"}
-              </Text>
-            </View>
-          </View>
-          <Text style={{ color: bioOn ? colors.success : colors.textDim, fontWeight: "800", fontSize: 12 }}>{bioOn ? "ON" : "OFF"}</Text>
-        </TouchableOpacity>
 
         <View style={styles.upsellBox}>
           <Text style={styles.upsellTitle}>⭐ Maxton Premium</Text>
