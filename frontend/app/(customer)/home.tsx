@@ -45,6 +45,96 @@ export default function Home() {
   const [tab, setTab] = useState<"services" | "updates">("services");
   const [open, setOpen] = useState<Record<string, boolean>>({ services: true, active: true, history: false });
 
+  // Build a chronological activity feed from booking data — provider matches,
+  // status changes, ETA updates and receipts.
+  const updates = useMemo(() => {
+    type UpdateRow = {
+      key: string;
+      icon: keyof typeof Ionicons.glyphMap;
+      tone: "info" | "success" | "warn" | "danger";
+      title: string;
+      sub: string;
+      time: number;
+      bookingId: string;
+    };
+    const list: UpdateRow[] = [];
+    for (const b of bookings) {
+      const svc = services.find(s => s.id === b.service_id);
+      const name = svc?.name || b.service_id;
+      const t = b.created_at ? new Date(b.created_at).getTime() : Date.now();
+      // 1. Booking created
+      list.push({
+        key: `${b.booking_id}-created`,
+        icon: "checkmark-circle-outline",
+        tone: "info",
+        title: `Request placed · ${name}`,
+        sub: `Booking #${b.booking_id.slice(-6)} · waiting for provider`,
+        time: t,
+        bookingId: b.booking_id,
+      });
+      // 2. Provider matched
+      if (["assigned", "arrived", "in_progress", "completed"].includes(b.status)) {
+        list.push({
+          key: `${b.booking_id}-matched`,
+          icon: "person-circle-outline",
+          tone: "info",
+          title: `Provider matched · ${name}`,
+          sub: `A driver has accepted booking #${b.booking_id.slice(-6)}`,
+          time: t + 60_000,
+          bookingId: b.booking_id,
+        });
+      }
+      // 3. Arrived
+      if (["arrived", "in_progress", "completed"].includes(b.status)) {
+        list.push({
+          key: `${b.booking_id}-arrived`,
+          icon: "location-outline",
+          tone: "info",
+          title: `Driver arrived · ${name}`,
+          sub: `Booking #${b.booking_id.slice(-6)} · ETA reached`,
+          time: t + 120_000,
+          bookingId: b.booking_id,
+        });
+      }
+      // 4. Completed with receipt
+      if (b.status === "completed") {
+        list.push({
+          key: `${b.booking_id}-receipt`,
+          icon: "receipt-outline",
+          tone: "success",
+          title: `Receipt · ${formatPrice(b.price || 0)}`,
+          sub: `${name} completed · booking #${b.booking_id.slice(-6)}`,
+          time: t + 180_000,
+          bookingId: b.booking_id,
+        });
+      }
+      // 5. Cancelled
+      if (b.status === "cancelled") {
+        list.push({
+          key: `${b.booking_id}-cancelled`,
+          icon: "close-circle-outline",
+          tone: "danger",
+          title: `Cancelled · ${name}`,
+          sub: `Booking #${b.booking_id.slice(-6)} was cancelled`,
+          time: t + 60_000,
+          bookingId: b.booking_id,
+        });
+      }
+    }
+    return list.sort((a, b) => b.time - a.time).slice(0, 30);
+  }, [bookings, services]);
+
+  // Helper: pretty relative time
+  const relTime = (ms: number) => {
+    const diff = Math.max(0, Date.now() - ms);
+    const m = Math.floor(diff / 60_000);
+    if (m < 1) return "just now";
+    if (m < 60) return `${m}m ago`;
+    const h = Math.floor(m / 60);
+    if (h < 24) return `${h}h ago`;
+    return `${Math.floor(h / 24)}d ago`;
+  };
+
   const load = useCallback(async () => {
     try {
       const [s, p, b] = await Promise.all([
@@ -209,10 +299,42 @@ export default function Home() {
             </Section>
           </>
         ) : (
-          <View style={[styles.section, { padding: 24, alignItems: "center" }]}>
-            <Ionicons name="notifications-outline" size={36} color={colors.textMuted} />
-            <Text style={[styles.empty, { marginTop: 12 }]}>No new updates.</Text>
-            <Text style={[styles.empty, { fontSize: 12 }]}>Provider matches, ETAs and receipts will appear here.</Text>
+          <View style={{ paddingHorizontal: 20, paddingTop: 8 }}>
+            {updates.length === 0 ? (
+              <View style={[styles.section, { padding: 24, alignItems: "center" }]}>
+                <Ionicons name="notifications-outline" size={36} color={colors.textMuted} />
+                <Text style={[styles.empty, { marginTop: 12 }]}>No new updates.</Text>
+                <Text style={[styles.empty, { fontSize: 12 }]}>Provider matches, ETAs and receipts will appear here.</Text>
+              </View>
+            ) : (
+              <View style={[styles.section, { marginHorizontal: 0 }]}>
+                {updates.map((u, i) => {
+                  const toneColor =
+                    u.tone === "success" ? colors.success :
+                    u.tone === "danger" ? colors.emergency :
+                    u.tone === "warn" ? colors.emergency :
+                    colors.primary;
+                  return (
+                    <TouchableOpacity
+                      key={u.key}
+                      testID={`update-${u.key}`}
+                      onPress={() => router.push({ pathname: "/(customer)/tracking", params: { id: u.bookingId } })}
+                      style={[styles.row, i === updates.length - 1 && { borderBottomWidth: 0 }]}
+                      activeOpacity={0.6}
+                    >
+                      <View style={[styles.rowIcon, { backgroundColor: colors.primarySoft }]}>
+                        <Ionicons name={u.icon} size={20} color={toneColor} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.rowTitle} numberOfLines={1}>{u.title}</Text>
+                        <Text style={styles.rowSub} numberOfLines={1}>{u.sub}</Text>
+                      </View>
+                      <Text style={styles.updTime}>{relTime(u.time)}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
           </View>
         )}
       </ScrollView>
@@ -271,6 +393,7 @@ const styles = StyleSheet.create({
   rowMeta: { color: colors.textMuted, fontWeight: "500" },
   rowSub: { color: colors.textDim, fontSize: 12, marginTop: 3 },
   rowAmount: { color: colors.text, fontSize: 14, fontWeight: "800" },
+  updTime: { color: colors.textMuted, fontSize: 11, fontWeight: "600" },
 
   totalRow: { flexDirection: "row", justifyContent: "space-between", padding: 16, borderTopWidth: 1, borderTopColor: colors.borderSoft },
   totalLabel: { color: colors.text, fontWeight: "700", fontSize: 13 },
