@@ -34,6 +34,13 @@ function greeting() {
   return "Good evening";
 }
 
+const QUICK_ACTIONS: { id: string; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { id: "tow_light", label: "Tow", icon: "car-sport-outline" },
+  { id: "battery_boost", label: "Battery", icon: "battery-charging-outline" },
+  { id: "tire_change", label: "Tire", icon: "disc-outline" },
+  { id: "lockout", label: "Lockout", icon: "lock-closed-outline" },
+];
+
 export default function Home() {
   const router = useRouter();
   const { user } = useAuth();
@@ -43,97 +50,6 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<"services" | "updates">("services");
-  const [open, setOpen] = useState<Record<string, boolean>>({ services: true, active: true, history: false });
-
-  // Build a chronological activity feed from booking data — provider matches,
-  // status changes, ETA updates and receipts.
-  const updates = useMemo(() => {
-    type UpdateRow = {
-      key: string;
-      icon: keyof typeof Ionicons.glyphMap;
-      tone: "info" | "success" | "warn" | "danger";
-      title: string;
-      sub: string;
-      time: number;
-      bookingId: string;
-    };
-    const list: UpdateRow[] = [];
-    for (const b of bookings) {
-      const svc = services.find(s => s.id === b.service_id);
-      const name = svc?.name || b.service_id;
-      const t = b.created_at ? new Date(b.created_at).getTime() : Date.now();
-      // 1. Booking created
-      list.push({
-        key: `${b.booking_id}-created`,
-        icon: "checkmark-circle-outline",
-        tone: "info",
-        title: `Request placed · ${name}`,
-        sub: `Booking #${b.booking_id.slice(-6)} · waiting for provider`,
-        time: t,
-        bookingId: b.booking_id,
-      });
-      // 2. Provider matched
-      if (["assigned", "arrived", "in_progress", "completed"].includes(b.status)) {
-        list.push({
-          key: `${b.booking_id}-matched`,
-          icon: "person-circle-outline",
-          tone: "info",
-          title: `Provider matched · ${name}`,
-          sub: `A driver has accepted booking #${b.booking_id.slice(-6)}`,
-          time: t + 60_000,
-          bookingId: b.booking_id,
-        });
-      }
-      // 3. Arrived
-      if (["arrived", "in_progress", "completed"].includes(b.status)) {
-        list.push({
-          key: `${b.booking_id}-arrived`,
-          icon: "location-outline",
-          tone: "info",
-          title: `Driver arrived · ${name}`,
-          sub: `Booking #${b.booking_id.slice(-6)} · ETA reached`,
-          time: t + 120_000,
-          bookingId: b.booking_id,
-        });
-      }
-      // 4. Completed with receipt
-      if (b.status === "completed") {
-        list.push({
-          key: `${b.booking_id}-receipt`,
-          icon: "receipt-outline",
-          tone: "success",
-          title: `Receipt · ${formatPrice(b.price || 0)}`,
-          sub: `${name} completed · booking #${b.booking_id.slice(-6)}`,
-          time: t + 180_000,
-          bookingId: b.booking_id,
-        });
-      }
-      // 5. Cancelled
-      if (b.status === "cancelled") {
-        list.push({
-          key: `${b.booking_id}-cancelled`,
-          icon: "close-circle-outline",
-          tone: "danger",
-          title: `Cancelled · ${name}`,
-          sub: `Booking #${b.booking_id.slice(-6)} was cancelled`,
-          time: t + 60_000,
-          bookingId: b.booking_id,
-        });
-      }
-    }
-    return list.sort((a, b) => b.time - a.time).slice(0, 30);
-  }, [bookings, services]);
-
-  // Helper: pretty relative time
-  const relTime = (ms: number) => {
-    const diff = Math.max(0, Date.now() - ms);
-    const m = Math.floor(diff / 60_000);
-    if (m < 1) return "just now";
-    if (m < 60) return `${m}m ago`;
-    const h = Math.floor(m / 60);
-    if (h < 24) return `${h}h ago`;
-    return `${Math.floor(h / 24)}d ago`;
-  };
 
   const load = useCallback(async () => {
     try {
@@ -152,59 +68,102 @@ export default function Home() {
   useEffect(() => { load(); }, [load]);
 
   const firstName = (user?.name || "Driver").split(" ")[0];
-  const active = useMemo(() => bookings.filter(b => !["completed", "cancelled"].includes(b.status)), [bookings]);
-  const completed = useMemo(() => bookings.filter(b => b.status === "completed").slice(0, 5), [bookings]);
-  const totalSpent = useMemo(() => completed.reduce((sum, b) => sum + (b.price || 0), 0), [completed]);
-  const attention = active.length;
 
-  const toggle = (k: string) => setOpen(o => ({ ...o, [k]: !o[k] }));
+  // Updates feed (provider matches, status changes, receipts)
+  const updates = useMemo(() => {
+    type Row = { key: string; icon: keyof typeof Ionicons.glyphMap; tone: "info" | "success" | "danger"; title: string; sub: string; time: number; bookingId: string };
+    const list: Row[] = [];
+    for (const b of bookings) {
+      const svc = services.find(s => s.id === b.service_id);
+      const name = svc?.name || b.service_id;
+      const t = b.created_at ? new Date(b.created_at).getTime() : Date.now();
+      list.push({ key: `${b.booking_id}-created`, icon: "checkmark-circle-outline", tone: "info", title: `Request placed · ${name}`, sub: `Booking #${b.booking_id.slice(-6)}`, time: t, bookingId: b.booking_id });
+      if (["assigned", "arrived", "in_progress", "completed"].includes(b.status)) list.push({ key: `${b.booking_id}-matched`, icon: "person-circle-outline", tone: "info", title: `Provider matched · ${name}`, sub: `Booking #${b.booking_id.slice(-6)}`, time: t + 60_000, bookingId: b.booking_id });
+      if (["arrived", "in_progress", "completed"].includes(b.status)) list.push({ key: `${b.booking_id}-arrived`, icon: "location-outline", tone: "info", title: `Driver arrived · ${name}`, sub: `Booking #${b.booking_id.slice(-6)}`, time: t + 120_000, bookingId: b.booking_id });
+      if (b.status === "completed") list.push({ key: `${b.booking_id}-receipt`, icon: "receipt-outline", tone: "success", title: `Receipt · ${formatPrice(b.price || 0)}`, sub: `${name} completed`, time: t + 180_000, bookingId: b.booking_id });
+      if (b.status === "cancelled") list.push({ key: `${b.booking_id}-cancel`, icon: "close-circle-outline", tone: "danger", title: `Cancelled · ${name}`, sub: `Booking #${b.booking_id.slice(-6)}`, time: t + 60_000, bookingId: b.booking_id });
+    }
+    return list.sort((a, b) => b.time - a.time).slice(0, 30);
+  }, [bookings, services]);
+
+  const relTime = (ms: number) => {
+    const m = Math.floor(Math.max(0, Date.now() - ms) / 60_000);
+    if (m < 1) return "just now"; if (m < 60) return `${m}m`; const h = Math.floor(m / 60);
+    if (h < 24) return `${h}h`; return `${Math.floor(h / 24)}d`;
+  };
+
+  const goBook = (id: string, emergency = false) =>
+    router.push({ pathname: "/(customer)/booking", params: { serviceId: id, ...(emergency ? { emergency: "1" } : {}) } });
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }} testID="customer-home">
-      {/* ── Hero header: navy blue ────────────────────────── */}
+      {/* ── Hero ─────────────────────────────────────────── */}
       <SafeAreaView edges={["top"]} style={styles.hero}>
         <View style={styles.heroTop}>
-          <View style={styles.brandWrap}>
-            <View style={styles.brandCircle}><Text style={styles.brandLetter}>M</Text></View>
-          </View>
+          <View style={styles.brandCircle}><Text style={styles.brandLetter}>M</Text></View>
           <TouchableOpacity testID="search-chat" onPress={() => router.push("/max")} style={styles.searchPill} activeOpacity={0.7}>
-            <Ionicons name="search" size={16} color="#fff" style={{ marginRight: 6 }} />
+            <Ionicons name="search" size={15} color="#fff" style={{ marginRight: 6 }} />
             <Text style={styles.searchText}>Search & chat</Text>
           </TouchableOpacity>
         </View>
-        <Text style={styles.greeting}>{greeting()}, {firstName}</Text>
+        <Text style={styles.greeting}>{greeting()},</Text>
+        <Text style={styles.greetingName}>{firstName}</Text>
+        <View style={styles.locRow}>
+          <Ionicons name="location-outline" size={13} color="rgba(255,255,255,0.78)" />
+          <Text style={styles.locText}>{DEFAULT_LOCATION.address}</Text>
+        </View>
       </SafeAreaView>
 
-      {/* ── Body ────────────────────────────────────────── */}
       <ScrollView
-        style={{ flex: 1, marginTop: -28 }}
-        contentContainerStyle={{ paddingBottom: 40 }}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingTop: 20, paddingBottom: 32 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.textDim} />}
         showsVerticalScrollIndicator={false}
       >
-        {/* Quick request CTA */}
-        <View style={styles.alertWrap}>
+        {/* ── Primary CTA ───────────────────────────────── */}
+        <View style={styles.outerWrap}>
           <TouchableOpacity
             testID="request-tow-cta"
-            onPress={() => router.push({ pathname: "/(customer)/booking", params: { serviceId: "tow_light", emergency: "1" } })}
-            activeOpacity={0.85}
+            onPress={() => goBook("tow_light", true)}
+            activeOpacity={0.9}
             style={styles.ctaCard}
           >
-            <View style={styles.ctaIcon}>
-              <Ionicons name="car-sport" size={22} color={colors.onPrimary} />
-            </View>
+            <View style={styles.ctaIcon}><Ionicons name="car-sport" size={22} color={colors.onPrimary} /></View>
             <View style={{ flex: 1 }}>
               <Text style={styles.ctaTitle}>Request towing now</Text>
               <Text style={styles.ctaSub}>One-tap rescue · ETA ~15 min</Text>
             </View>
-            <Ionicons name="chevron-forward" size={22} color={colors.onPrimary} />
+            <Ionicons name="chevron-forward" size={22} color="rgba(255,255,255,0.85)" />
           </TouchableOpacity>
+
+          {/* ── Quick actions ────────────────────────────── */}
+          <View style={styles.quickRow}>
+            {QUICK_ACTIONS.map(q => (
+              <TouchableOpacity key={q.id} testID={`quick-${q.id}`} onPress={() => goBook(q.id)} activeOpacity={0.7} style={styles.quickTile}>
+                <View style={styles.quickIcon}>
+                  <Ionicons name={q.icon} size={20} color={colors.primary} />
+                </View>
+                <Text style={styles.quickLabel}>{q.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {/* ── Availability strip ───────────────────────── */}
+          <View style={styles.availStrip}>
+            <View style={styles.availDot} />
+            <Text style={styles.availText}>
+              <Text style={styles.availStrong}>{providers.length}</Text> pros available · avg ETA <Text style={styles.availStrong}>15 min</Text>
+            </Text>
+            <TouchableOpacity testID="view-map" onPress={() => router.push("/(customer)/tracking" as any)} hitSlop={10}>
+              <Ionicons name="map-outline" size={18} color={colors.primary} />
+            </TouchableOpacity>
+          </View>
         </View>
 
-        {/* Tab segment */}
+        {/* ── Tab segment ───────────────────────────────── */}
         <View style={styles.tabWrap}>
           <TouchableOpacity testID="tab-services" onPress={() => setTab("services")} style={styles.tabBtn}>
-            <Text style={[styles.tabText, tab === "services" && styles.tabTextActive]}>My services</Text>
+            <Text style={[styles.tabText, tab === "services" && styles.tabTextActive]}>Browse services</Text>
             <View style={[styles.tabUnderline, tab === "services" && styles.tabUnderlineActive]} />
           </TouchableOpacity>
           <TouchableOpacity testID="tab-updates" onPress={() => setTab("updates")} style={styles.tabBtn}>
@@ -214,185 +173,133 @@ export default function Home() {
         </View>
 
         {tab === "services" ? (
-          <>
-            {/* Roadside services section */}
-            <Section
-              title="Roadside services"
-              count={services.length}
-              expanded={open.services}
-              onToggle={() => toggle("services")}
-            >
-              {loading ? (
-                <ActivityIndicator color={colors.primary} style={{ paddingVertical: 24 }} />
-              ) : (
-                <>
-                  {services.map((s, i) => (
-                    <TouchableOpacity
-                      key={s.id}
-                      testID={`service-${s.id}`}
-                      onPress={() => router.push({ pathname: "/(customer)/booking", params: { serviceId: s.id } })}
-                      style={[styles.row, i === services.length - 1 && { borderBottomWidth: 0 }]}
-                      activeOpacity={0.6}
-                    >
-                      <View style={styles.rowIcon}>
-                        <Ionicons name={serviceIcon(s.id, s.category)} size={20} color={colors.primary} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.rowTitle}>{s.name} <Text style={styles.rowMeta}>({s.eta_min}m)</Text></Text>
-                        <Text style={styles.rowSub}>From {formatPrice(s.base_price)}</Text>
-                      </View>
-                      <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-                    </TouchableOpacity>
-                  ))}
-                  <View style={styles.totalRow}>
-                    <Text style={styles.totalLabel}>Nearby pros:</Text>
-                    <Text style={styles.totalValue}>{providers.length} online · avg ETA 15m</Text>
+          loading ? (
+            <ActivityIndicator color={colors.primary} style={{ marginTop: 32 }} />
+          ) : (
+            <View style={styles.list}>
+              {services.map((s, i) => (
+                <TouchableOpacity
+                  key={s.id}
+                  testID={`service-${s.id}`}
+                  onPress={() => goBook(s.id)}
+                  style={[styles.row, i !== services.length - 1 && styles.rowDivider]}
+                  activeOpacity={0.55}
+                >
+                  <View style={styles.rowIcon}>
+                    <Ionicons name={serviceIcon(s.id, s.category)} size={20} color={colors.primary} />
                   </View>
-                  <TouchableOpacity testID="emergency-link" onPress={() => router.push({ pathname: "/(customer)/booking", params: { serviceId: "tow_light", emergency: "1" } })} style={styles.linkRow}>
-                    <Text style={styles.link}>Request emergency rescue</Text>
-                    <Ionicons name="add-circle-outline" size={20} color={colors.primary} />
-                  </TouchableOpacity>
-                </>
-              )}
-            </Section>
-
-            {/* Recent history section */}
-            <Section title="Recent history" count={completed.length} expanded={open.history} onToggle={() => toggle("history")}>
-              {completed.length === 0 ? (
-                <Text style={styles.empty}>No completed jobs yet.</Text>
-              ) : (
-                <>
-                  {completed.map((b, i) => {
-                    const svc = services.find(s => s.id === b.service_id);
-                    return (
-                      <View key={b.booking_id} style={[styles.row, i === completed.length - 1 && { borderBottomWidth: 0 }]}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.rowTitle}>{svc?.name || b.service_id} <Text style={styles.rowMeta}>({b.booking_id.slice(-6)})</Text></Text>
-                          <Text style={styles.rowSub}>{b.created_at ? new Date(b.created_at).toLocaleDateString() : "—"}</Text>
-                        </View>
-                        <Text style={styles.rowAmount}>{formatPrice(b.price || 0)}</Text>
-                      </View>
-                    );
-                  })}
-                  <View style={styles.totalRow}>
-                    <Text style={styles.totalLabel}>Lifetime spent:</Text>
-                    <Text style={styles.totalValue}>{formatPrice(totalSpent)}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.rowTitle}>{s.name}</Text>
+                    <Text style={styles.rowSub}>{s.desc}</Text>
                   </View>
-                  <TouchableOpacity testID="goto-history" onPress={() => router.push("/(customer)/history")} style={styles.linkRow}>
-                    <Text style={styles.link}>View full history</Text>
-                    <Ionicons name="chevron-forward" size={18} color={colors.primary} />
-                  </TouchableOpacity>
-                </>
-              )}
-            </Section>
-          </>
+                  <View style={{ alignItems: "flex-end" }}>
+                    <Text style={styles.rowPrice}>From {formatPrice(s.base_price)}</Text>
+                    <Text style={styles.rowEta}>~{s.eta_min} min</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )
         ) : (
-          <View style={{ paddingHorizontal: 20, paddingTop: 8 }}>
+          <View style={styles.list}>
             {updates.length === 0 ? (
-              <View style={[styles.section, { padding: 24, alignItems: "center" }]}>
-                <Ionicons name="notifications-outline" size={36} color={colors.textMuted} />
-                <Text style={[styles.empty, { marginTop: 12 }]}>No new updates.</Text>
-                <Text style={[styles.empty, { fontSize: 12 }]}>Provider matches, ETAs and receipts will appear here.</Text>
+              <View style={styles.empty}>
+                <Ionicons name="notifications-outline" size={32} color={colors.textMuted} />
+                <Text style={styles.emptyTitle}>No updates yet</Text>
+                <Text style={styles.emptySub}>Provider matches, ETAs and receipts will appear here.</Text>
               </View>
-            ) : (
-              <View style={[styles.section, { marginHorizontal: 0 }]}>
-                {updates.map((u, i) => {
-                  const toneColor =
-                    u.tone === "success" ? colors.success :
-                    u.tone === "danger" ? colors.emergency :
-                    u.tone === "warn" ? colors.emergency :
-                    colors.primary;
-                  return (
-                    <TouchableOpacity
-                      key={u.key}
-                      testID={`update-${u.key}`}
-                      onPress={() => router.push({ pathname: "/(customer)/tracking", params: { id: u.bookingId } })}
-                      style={[styles.row, i === updates.length - 1 && { borderBottomWidth: 0 }]}
-                      activeOpacity={0.6}
-                    >
-                      <View style={[styles.rowIcon, { backgroundColor: colors.primarySoft }]}>
-                        <Ionicons name={u.icon} size={20} color={toneColor} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.rowTitle} numberOfLines={1}>{u.title}</Text>
-                        <Text style={styles.rowSub} numberOfLines={1}>{u.sub}</Text>
-                      </View>
-                      <Text style={styles.updTime}>{relTime(u.time)}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            )}
+            ) : updates.map((u, i) => {
+              const tone = u.tone === "success" ? colors.success : u.tone === "danger" ? colors.emergency : colors.primary;
+              return (
+                <TouchableOpacity
+                  key={u.key}
+                  testID={`update-${u.key}`}
+                  onPress={() => router.push({ pathname: "/(customer)/tracking", params: { id: u.bookingId } })}
+                  style={[styles.row, i !== updates.length - 1 && styles.rowDivider]}
+                  activeOpacity={0.6}
+                >
+                  <View style={styles.rowIcon}>
+                    <Ionicons name={u.icon} size={20} color={tone} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.rowTitle} numberOfLines={1}>{u.title}</Text>
+                    <Text style={styles.rowSub} numberOfLines={1}>{u.sub}</Text>
+                  </View>
+                  <Text style={styles.rowTime}>{relTime(u.time)}</Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
         )}
+
+        {/* Footer trust note */}
+        <View style={styles.trust}>
+          <Ionicons name="shield-checkmark-outline" size={14} color={colors.textMuted} />
+          <Text style={styles.trustText}>24/7 roadside · Verified providers · Insured payouts</Text>
+        </View>
       </ScrollView>
     </View>
   );
 }
 
-// ── Accordion section helper ────────────────────────────
-function Section({ title, count, expanded, onToggle, children }: { title: string; count: number; expanded: boolean; onToggle: () => void; children: React.ReactNode }) {
-  return (
-    <View style={styles.section}>
-      <TouchableOpacity onPress={onToggle} style={styles.sectionHeader} activeOpacity={0.7} testID={`section-${title.toLowerCase().replace(/\s/g, "-")}`}>
-        <Text style={styles.sectionTitle}>{title} <Text style={styles.sectionCount}>({count})</Text></Text>
-        <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={20} color={colors.primary} />
-      </TouchableOpacity>
-      {expanded && <View>{children}</View>}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  // Hero
-  hero: { backgroundColor: colors.primary, paddingHorizontal: 20, paddingBottom: 40 },
-  heroTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 4 },
-  brandWrap: { flexDirection: "row", alignItems: "center" },
-  brandCircle: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center" },
-  brandLetter: { color: "#fff", fontSize: 18, fontWeight: "900" },
-  searchPill: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 9, borderRadius: 100, backgroundColor: "rgba(255,255,255,0.18)" },
+  // Hero — compact, refined
+  hero: { backgroundColor: colors.primary, paddingHorizontal: 20, paddingBottom: 24 },
+  heroTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  brandCircle: { width: 34, height: 34, borderRadius: 17, backgroundColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center" },
+  brandLetter: { color: "#fff", fontSize: 16, fontWeight: "900" },
+  searchPill: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 100, backgroundColor: "rgba(255,255,255,0.15)" },
   searchText: { color: "#fff", fontSize: 13, fontWeight: "600" },
-  greeting: { color: "#fff", fontSize: 30, fontWeight: "900", letterSpacing: -0.8, marginTop: 28 },
+  greeting: { color: "rgba(255,255,255,0.85)", fontSize: 16, fontWeight: "500", marginTop: 28 },
+  greetingName: { color: "#fff", fontSize: 32, fontWeight: "900", letterSpacing: -0.8, marginTop: 2 },
+  locRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6 },
+  locText: { color: "rgba(255,255,255,0.78)", fontSize: 12, fontWeight: "500" },
 
-  // CTA card (replaces old attention banner)
-  alertWrap: { paddingHorizontal: 20 },
-  ctaCard: { flexDirection: "row", alignItems: "center", backgroundColor: colors.primary, padding: 18, borderRadius: 16, gap: 14, shadowColor: colors.primary, shadowOpacity: 0.25, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 5 },
-  ctaIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center" },
+  // Body wrap
+  outerWrap: { paddingHorizontal: 20 },
+
+  // Primary CTA
+  ctaCard: { flexDirection: "row", alignItems: "center", backgroundColor: colors.primary, paddingVertical: 16, paddingHorizontal: 18, borderRadius: 16, gap: 14, shadowColor: colors.primary, shadowOpacity: 0.22, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 6 },
+  ctaIcon: { width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center" },
   ctaTitle: { color: colors.onPrimary, fontSize: 16, fontWeight: "800" },
-  ctaSub: { color: "rgba(255,255,255,0.8)", fontSize: 12, marginTop: 3, fontWeight: "500" },
-  alertCard: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, padding: 16, borderRadius: 14, gap: 12, shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
-  alertBadge: { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
-  alertBadgeText: { color: colors.onPrimary, fontWeight: "900", fontSize: 12 },
-  alertText: { flex: 1, color: colors.text, fontSize: 14, fontWeight: "600" },
+  ctaSub: { color: "rgba(255,255,255,0.78)", fontSize: 12, marginTop: 3, fontWeight: "500" },
+
+  // Quick actions
+  quickRow: { flexDirection: "row", gap: 10, marginTop: 14 },
+  quickTile: { flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 14, paddingVertical: 14, alignItems: "center", gap: 8 },
+  quickIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
+  quickLabel: { color: colors.text, fontSize: 12, fontWeight: "700" },
+
+  // Availability strip
+  availStrip: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingVertical: 12, marginTop: 14, borderRadius: 12, backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.borderSoft },
+  availDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.success },
+  availText: { color: colors.textDim, fontSize: 12, flex: 1 },
+  availStrong: { color: colors.text, fontWeight: "800" },
 
   // Tabs
-  tabWrap: { flexDirection: "row", paddingHorizontal: 20, marginTop: 18, borderBottomWidth: 1, borderBottomColor: colors.border },
+  tabWrap: { flexDirection: "row", paddingHorizontal: 20, marginTop: 28, borderBottomWidth: 1, borderBottomColor: colors.border },
   tabBtn: { flex: 1, alignItems: "center", paddingVertical: 12 },
-  tabText: { color: colors.textDim, fontSize: 15, fontWeight: "700" },
+  tabText: { color: colors.textDim, fontSize: 14, fontWeight: "700" },
   tabTextActive: { color: colors.primary },
-  tabUnderline: { height: 3, backgroundColor: "transparent", width: "100%", marginTop: 10, borderRadius: 3 },
+  tabUnderline: { height: 2.5, backgroundColor: "transparent", width: "100%", marginTop: 10, borderRadius: 3 },
   tabUnderlineActive: { backgroundColor: colors.primary },
 
-  // Section card
-  section: { marginHorizontal: 20, marginTop: 16, backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.borderSoft, overflow: "hidden" },
-  sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 16 },
-  sectionTitle: { color: colors.primary, fontSize: 15, fontWeight: "800" },
-  sectionCount: { color: colors.textDim, fontWeight: "600" },
-
-  row: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.borderSoft, gap: 12 },
-  rowIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
+  // List
+  list: { marginHorizontal: 20, marginTop: 8, backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.borderSoft, overflow: "hidden" },
+  row: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 14, gap: 12 },
+  rowDivider: { borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
+  rowIcon: { width: 38, height: 38, borderRadius: 10, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
   rowTitle: { color: colors.text, fontSize: 14, fontWeight: "700" },
-  rowMeta: { color: colors.textMuted, fontWeight: "500" },
-  rowSub: { color: colors.textDim, fontSize: 12, marginTop: 3 },
-  rowAmount: { color: colors.text, fontSize: 14, fontWeight: "800" },
-  updTime: { color: colors.textMuted, fontSize: 11, fontWeight: "600" },
+  rowSub: { color: colors.textDim, fontSize: 12, marginTop: 2 },
+  rowPrice: { color: colors.text, fontSize: 13, fontWeight: "800" },
+  rowEta: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
+  rowTime: { color: colors.textMuted, fontSize: 11, fontWeight: "600" },
 
-  totalRow: { flexDirection: "row", justifyContent: "space-between", padding: 16, borderTopWidth: 1, borderTopColor: colors.borderSoft },
-  totalLabel: { color: colors.text, fontWeight: "700", fontSize: 13 },
-  totalValue: { color: colors.text, fontWeight: "700", fontSize: 13, textAlign: "right" },
+  empty: { padding: 32, alignItems: "center", gap: 8 },
+  emptyTitle: { color: colors.text, fontSize: 14, fontWeight: "700", marginTop: 8 },
+  emptySub: { color: colors.textDim, fontSize: 12, textAlign: "center", maxWidth: 260 },
 
-  linkRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 14, borderTopWidth: 1, borderTopColor: colors.borderSoft },
-  link: { color: colors.primary, fontWeight: "700", fontSize: 14 },
-
-  empty: { color: colors.textDim, fontSize: 13, padding: 16, textAlign: "center" },
+  // Trust footer
+  trust: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 6, marginTop: 24, paddingHorizontal: 20 },
+  trustText: { color: colors.textMuted, fontSize: 11, letterSpacing: 0.3 },
 });
