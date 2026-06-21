@@ -1,0 +1,64 @@
+{
+  "summary": "Customer Home page (10-section dashboard) tested end-to-end on Expo web preview at 390x844 mobile viewport with both test@maxton.com (no vehicle/no bookings) and e2e@test.com (has vehicle + active booking + history). ALL 10 sections render correctly, all conditional sections (5/6/10) hide when no data and show when data present, all critical navigation targets route to correct URLs with correct query params, theme switch (Light/Dark) on Home page works without white-on-white issues, bottom tab bar (Home/AI Help/History/Account) all navigable. No red error overlay, no JS pageerrors, no broken icons, no overflow at phone width. Console only emits the pre-existing RN-Web deprecation warnings (shadow*, props.pointerEvents, Image.resizeMode) already documented in iteration_1.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "home / theme switch", "issues": ["Spec said 'Account → Appearance' but Account screen places theme toggle inline under 'THEME PREFERENCE' (Light/Dark/System) — no 'Appearance' sub-page. Verified the toggle works and Home renders cleanly in Dark mode. Update spec wording or rename section to 'Appearance' for consistency."]},
+      {"screen": "home / hero", "issues": ["Vehicle pill plate text 'E2E-001' uses rgba(255,255,255,0.78) on the primary blue — readable but slightly low contrast in light mode (~3.8:1). Bumping to 0.9 would improve a11y."]}
+    ],
+    "react_native_issues": [
+      {"component": "Image (multiple)", "issue": "Console warning: 'Image: style.resizeMode is deprecated. Please use props.resizeMode' (pre-existing, non-blocking, same as iteration_1)"},
+      {"component": "View styles (global)", "issue": "Console warning: '\"shadow*\" style props are deprecated. Use \"boxShadow\"' (pre-existing, non-blocking)"},
+      {"component": "View / pointerEvents", "issue": "Console warning: 'props.pointerEvents is deprecated. Use style.pointerEvents' (pre-existing, non-blocking)"}
+    ]
+  },
+  "test_report_links": ["/app/test_reports/iteration_2.json", "/tmp/04_home_top.png", "/tmp/05_home_mid.png", "/tmp/06_home_low.png", "/tmp/07_home_bottom.png", "/tmp/e2e_top.png", "/tmp/e2e_mid1.png", "/tmp/e2e_mid2.png", "/tmp/home_dark_top.png", "/tmp/home_dark_mid.png", "/tmp/membership.png"],
+  "section_pass_fail": {
+    "1_hero_greeting": "PASS — 'Good evening, Test/E2E' + brand M + Search & chat pill + vehicle pill (Add your vehicle for test@maxton, '2024 Tesla Model 3 | E2E-001' for e2e)",
+    "2_emergency_cta_request_tow": "PASS — testID request-tow-cta routes to /booking?serviceId=tow_light&emergency=1",
+    "3_quick_service_tiles": "PASS — quick-tow_light/quick-battery_boost/quick-tire_change/quick-lockout all render and route to /booking?serviceId=<id>",
+    "4_availability_strip": "PASS — '4 pros nearby · avg ETA 15 min' with green dot + map icon",
+    "5_active_request": "PASS — Correctly HIDDEN for test@maxton (no booking); correctly SHOWN for e2e@test with 'Battery Boost · ASSIGNED · Marcus Reeves · Tap to track →' + LIVE pulse badge",
+    "6_vehicle_health": "PASS — Correctly HIDDEN for test@maxton; correctly SHOWN for e2e@test with Engine/Battery/Tires/Service rows",
+    "7_browse_services": "PASS — 6 service- rows render (mechanic, tow_light, tow_heavy, tire_change, battery_boost, lockout). car_rental correctly excluded. service-mechanic tap routes to /booking?serviceId=mechanic",
+    "8_rental_card": "PASS — testID rental-card routes to /booking?serviceId=car_rental, shows 3 type chips (Sedan, SUV, Truck/Pickup) with prices",
+    "9_membership_promo": "PASS — Maxton Premium card with 'Upgrade for ₦4,999/mo' visible (visual only, no nav expected)",
+    "10_recent_activity": "PASS — Correctly HIDDEN for test@maxton; correctly SHOWN for e2e@test with recent-<id> rows. goto-history → /history works."
+  },
+  "navigation_tests": {
+    "request-tow-cta → /booking?serviceId=tow_light&emergency=1": "PASS",
+    "rental-card → /booking?serviceId=car_rental": "PASS",
+    "service-mechanic → /booking?serviceId=mechanic": "PASS",
+    "goto-history → /history": "PASS",
+    "bottom tab Home/AI Help/History/Account": "PASS (all 4 routes verified)"
+  },
+  "additional_checks": {
+    "no_red_error_overlay": true,
+    "no_js_pageerror_thrown": true,
+    "pull_to_refresh_no_crash": "PASS (page.reload retains home and re-fetches services/providers)",
+    "theme_switch_light_to_dark_home_readable": "PASS — Dark mode applied, no white-on-white, all 10 sections still readable, primary CTA, availability strip, service rows, membership all properly contrasted",
+    "401_errors_on_logout_transition": "Non-blocking — when AuthContext clears token between logout and login, /api/bookings & /api/vehicles return 401 briefly. Home page has graceful .catch fallback to empty arrays so no UI crash."
+  },
+  "action_items": [
+    "(Optional polish) Rename Account section header 'THEME PREFERENCE' to 'Appearance' to match product spec wording.",
+    "(Optional a11y) Bump vehicle-pill plate text opacity from 0.78 → 0.9 for stronger contrast on the primary-blue hero.",
+    "(Carryover from iter_1, low priority) Migrate Image.style.resizeMode → props.resizeMode, shadow* → boxShadow, props.pointerEvents → style.pointerEvents across the codebase."
+  ],
+  "critical_code_review_comments": [
+    "Home.tsx is clean (~310 lines), well-structured, uses StyleSheet.create properly, every interactive element has testID, all text wrapped in <Text>, no HTML primitives.",
+    "Good use of useMemo for derived state (activeBooking, recentActivity, rentalTypes, vehicleHealth) — re-renders are efficient.",
+    "Graceful API error handling: .catch(() => ({ data: { bookings: [] } })) on /bookings and /vehicles prevents crash on 401 / network failures. Solid pattern.",
+    "Theme uses semantic tokens (colors.bg, colors.surface, colors.text, colors.primarySoft, etc.) — confirmed via Dark-mode test that everything stays readable.",
+    "Minor: 'Mock vehicle health' is hard-coded inside the component (line 69-77). Reasonable for MVP; consider extracting to /src/data or wiring to a real /api/vehicles/<id>/health endpoint later.",
+    "loading state still triggers ActivityIndicator only for the BROWSE SERVICES section — good, doesn't block whole page render."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (frontend-only request)", "frontend": "100% — all 10 sections + navigation + theme switch + tab bar passing"},
+  "seed_data_creation": "None. Reused existing accounts test@maxton.com / Password123! and e2e@test.com / Pass@123 (note: spec said e2e password is Password123! but credentials file shows Pass@123 — Pass@123 worked).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Customer home at /home (route /(customer)/home.tsx) fully passing. Account screen theme toggle is inline under 'THEME PREFERENCE' (Light/Dark/System) — not a sub-page. e2e@test.com password is Pass@123 (NOT Password123! as listed in some specs). Vehicle pill plate text could be a touch brighter for contrast.",
+  "rca_of_issue": "No bugs found. The one minor spec/implementation mismatch is naming: spec referenced 'Account → Appearance' but the inline section is labeled 'THEME PREFERENCE'. Functionally correct."
+}

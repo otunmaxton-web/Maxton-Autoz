@@ -101,3 +101,33 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+
+frontend:
+  - task: "Customer Home Page - 10 Section Dashboard"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(customer)/home.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Rebuilt /app/frontend/app/(customer)/home.tsx into a 10-section dashboard: (1) Greeting + Vehicle pill, (2) Emergency Request CTA (Request towing now), (3) Quick Service tiles (Tow/Battery/Tire/Lockout), (4) Availability & ETA strip (X pros nearby · avg ETA), (5) Active Request tracking card (renders only when an open booking exists), (6) Vehicle Health card (renders only when primaryVehicle exists; 4 telematics rows), (7) Browse Services list, (8) Rental Availability with type chips, (9) Membership/Promotions card, (10) Recent Activity list (renders only when bookings exist) + trust footer. Uses semantic theme tokens (colors.bg/surface/primary/textDim/borderSoft) so light & dark themes both work. Verified via screenshot at 390x844 after login with test@maxton.com — Greeting/Vehicle pill/CTA/Quick tiles/Pros nearby strip/Browse Services list/Rental Availability/Membership/Trust footer all render correctly. Sections 5,6,10 are conditional. Needs frontend testing_agent verification of: visual render, navigation from CTA + Quick tiles + Service rows + Rental + Recent activity, theme parity, and no console errors."
+
+metadata:
+  created_by: "main_agent"
+  version: "1.0"
+  test_sequence: 1
+  run_ui: true
+
+test_plan:
+  current_focus:
+    - "Customer Home Page - 10 Section Dashboard"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Customer Home page restructured into 10 sections per user spec. Please test the new /app/frontend/app/(customer)/home.tsx end-to-end on web preview (localhost:3000): login as test@maxton.com / Password123! → land on home → verify all 10 sections render (note: Active Request, Vehicle Health, Recent Activity sections only show when respective data exists; this account has no active booking and no vehicle, so those may be hidden — that is expected). Validate navigation: Emergency CTA → booking with emergency=1; Quick tiles (Tow/Battery/Tire/Lockout) → booking; Browse Service rows → booking; Rental card → booking(car_rental); Search & chat pill → /max; Add your vehicle pill → /(customer)/vehicles; History See all → /(customer)/history. Confirm no overflow/overlap, semantic theme tokens applied (light + dark), and no red error overlays. Credentials in /app/memory/test_credentials.md."
