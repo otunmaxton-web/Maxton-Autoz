@@ -1,66 +1,187 @@
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Platform, Alert } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/src/context/AuthContext";
+import { useTheme } from "@/src/context/ThemeContext";
+import type { ThemeMode } from "@/src/theme/palette";
 import { colors } from "@/src/api";
 
 export default function ProviderAccount() {
   const { user, signOut } = useAuth();
   const router = useRouter();
+  const { mode, setMode } = useTheme();
+
   const verifStatus = (user as any)?.verification_status || "not_started";
-  const statusColor = verifStatus === "approved" ? colors.success : verifStatus === "rejected" ? colors.emergency : colors.warning;
-  const statusLabel = verifStatus === "approved" ? "✓ VERIFIED" : verifStatus === "pending" ? "⏳ UNDER REVIEW" : verifStatus === "rejected" ? "✗ REJECTED" : "⚠ NOT STARTED";
+  const statusTone = verifStatus === "approved" ? colors.success : verifStatus === "rejected" ? colors.emergency : colors.primary;
+  const statusLabel =
+    verifStatus === "approved" ? "Verified" :
+    verifStatus === "pending" ? "Under review" :
+    verifStatus === "rejected" ? "Rejected" : "Not started";
+  const statusSub =
+    verifStatus === "approved" ? "Ready to earn — all documents accepted" :
+    verifStatus === "pending" ? "Documents are being reviewed by our compliance team" :
+    verifStatus === "rejected" ? "Some documents were rejected. Please re-upload." :
+    "Upload your driver's license, vehicle papers and insurance to start earning.";
+
+  const onSwitchTheme = async (next: ThemeMode) => {
+    if (next === mode) return;
+    await setMode(next);
+    if (Platform.OS !== "web") {
+      Alert.alert("Theme saved", "The new theme will apply on next app launch.");
+    }
+  };
 
   return (
-    <SafeAreaView style={styles.c} testID="provider-account">
-      <ScrollView contentContainerStyle={{ padding: 20 }}>
-        <View style={styles.profile}>
-          <View style={styles.avatar}><Text style={{ color: "#000", fontSize: 32, fontWeight: "800" }}>{user?.name?.charAt(0)}</Text></View>
-          <Text style={styles.name}>{user?.name}</Text>
-          <Text style={styles.email}>{user?.email}</Text>
-          <View style={[styles.proBadge, { backgroundColor: statusColor }]}>
-            <Text style={{ color: "#000", fontSize: 10, fontWeight: "900", letterSpacing: 1.2 }}>{statusLabel}</Text>
+    <View style={{ flex: 1, backgroundColor: colors.bg }} testID="provider-account">
+      {/* Navy hero */}
+      <SafeAreaView edges={["top"]} style={styles.hero}>
+        <View style={styles.heroTop}>
+          <Text style={styles.heroTitle}>Account</Text>
+          <TouchableOpacity testID="goto-account-edit" hitSlop={10} style={styles.gearBtn}>
+            <Ionicons name="settings-outline" size={18} color="#fff" />
+          </TouchableOpacity>
+        </View>
+        <View style={styles.profileRow}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarLetter}>{user?.name?.charAt(0)?.toUpperCase() || "?"}</Text>
           </View>
-          <Text style={styles.rating}>⭐ {user?.rating?.toFixed(1) || "5.0"}</Text>
+          <View style={{ flex: 1, marginLeft: 14 }}>
+            <Text style={styles.name}>{user?.name}</Text>
+            <Text style={styles.email}>{user?.email}</Text>
+            <View style={styles.proBadgeRow}>
+              <View style={[styles.proBadge, { borderColor: "rgba(255,255,255,0.4)" }]}>
+                <View style={[styles.proDot, { backgroundColor: statusTone }]} />
+                <Text style={styles.proBadgeText}>{statusLabel.toUpperCase()}</Text>
+              </View>
+              <View style={styles.ratingPill}>
+                <Ionicons name="star" size={11} color="#F2B233" />
+                <Text style={styles.ratingText}>{user?.rating?.toFixed(1) || "5.0"}</Text>
+              </View>
+            </View>
+          </View>
+        </View>
+      </SafeAreaView>
+
+      <ScrollView contentContainerStyle={{ paddingTop: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
+        {/* Verification status card */}
+        <View style={styles.outerWrap}>
+          <TouchableOpacity testID="goto-verification" onPress={() => router.push("/(provider)/verification")} activeOpacity={0.85} style={[styles.verifCard, { borderColor: statusTone }]}>
+            <View style={[styles.verifIcon, { backgroundColor: statusTone === colors.success ? `${colors.success}22` : colors.primarySoft }]}>
+              <Ionicons name={verifStatus === "approved" ? "shield-checkmark" : verifStatus === "rejected" ? "warning" : "document-text-outline"} size={22} color={statusTone} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.verifTitle}>Verification & documents</Text>
+              <Text style={styles.verifSub} numberOfLines={2}>{statusSub}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={colors.textMuted} />
+          </TouchableOpacity>
         </View>
 
-        <TouchableOpacity testID="goto-verification" style={styles.row} onPress={() => router.push("/(provider)/verification")}>
-          <Text style={styles.rowText}>📋 Verification & Documents</Text>
-          <Text style={{ color: colors.textDim }}>›</Text>
-        </TouchableOpacity>
-
-        {user?.is_admin && (
-          <TouchableOpacity testID="goto-admin-dashboard" style={styles.row} onPress={() => router.push("/admin")}>
-            <Text style={styles.rowText}>📊 Activity Dashboard</Text>
-            <Text style={{ color: colors.textDim }}>›</Text>
+        {/* Quick actions */}
+        <Text style={styles.sectionTitle}>QUICK ACTIONS</Text>
+        <View style={styles.list}>
+          <TouchableOpacity testID="goto-earnings" onPress={() => router.push("/(provider)/earnings")} style={[styles.row, styles.rowDivider]} activeOpacity={0.6}>
+            <View style={styles.rowIcon}><Ionicons name="wallet-outline" size={20} color={colors.primary} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowText}>Earnings & payouts</Text>
+              <Text style={styles.rowSub}>Lifetime, weekly chart, instant cash-out</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
           </TouchableOpacity>
-        )}
+          <TouchableOpacity testID="goto-jobs" onPress={() => router.push("/(provider)/jobs")} style={[styles.row, styles.rowDivider]} activeOpacity={0.6}>
+            <View style={styles.rowIcon}><Ionicons name="briefcase-outline" size={20} color={colors.primary} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowText}>My jobs</Text>
+              <Text style={styles.rowSub}>Incoming, active, completed</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+          {user?.is_admin && (
+            <TouchableOpacity testID="goto-admin-dashboard" onPress={() => router.push("/admin")} style={styles.row} activeOpacity={0.6}>
+              <View style={styles.rowIcon}><Ionicons name="analytics-outline" size={20} color={colors.primary} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.rowText}>Activity dashboard</Text>
+                <Text style={styles.rowSub}>Admin — live KPIs, charts, events</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
+          )}
+        </View>
 
-        <View style={styles.statBox}>
-          <Text style={styles.statLabel}>SERVICE PRO STATUS</Text>
-          <Text style={{ color: statusColor, fontSize: 16, fontWeight: "700", marginTop: 4 }}>
-            {verifStatus === "approved" ? "● Documents verified · Ready to earn" : verifStatus === "pending" ? "● Documents under review" : "● Upload documents to start earning"}
+        {/* Theme preference */}
+        <Text style={styles.sectionTitle}>THEME PREFERENCE</Text>
+        <View style={styles.outerWrap}>
+          <View style={styles.themeRow}>
+            {(["light", "dark", "system"] as const).map(m => {
+              const active = mode === m;
+              const icon: any = m === "light" ? "sunny" : m === "dark" ? "moon" : "phone-portrait-outline";
+              return (
+                <TouchableOpacity key={m} testID={`theme-${m}`} onPress={() => onSwitchTheme(m)} activeOpacity={0.7}
+                  style={[styles.themeBtn, active && styles.themeBtnActive]}>
+                  <Ionicons name={icon} size={18} color={active ? colors.onPrimary : colors.text} />
+                  <Text style={[styles.themeText, active && { color: colors.onPrimary }]}>{m === "system" ? "System" : m === "light" ? "Light" : "Dark"}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <Text style={styles.themeHelp}>
+            {mode === "system" ? "Follows your phone's Light/Dark setting automatically." : mode === "light" ? "Always uses light theme." : "Always uses dark theme."}
           </Text>
         </View>
 
-        <TouchableOpacity testID="logout-btn" style={styles.logout} onPress={async () => { await signOut(); router.replace("/"); }}>
-          <Text style={{ color: colors.emergency, fontWeight: "800" }}>SIGN OUT</Text>
+        {/* Sign out */}
+        <TouchableOpacity testID="logout-btn" style={styles.logout} onPress={async () => { await signOut(); router.replace("/"); }} activeOpacity={0.7}>
+          <Ionicons name="log-out-outline" size={18} color={colors.emergency} />
+          <Text style={styles.logoutText}>SIGN OUT</Text>
         </TouchableOpacity>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
+
 const styles = StyleSheet.create({
-  c: { flex: 1, backgroundColor: colors.bg },
-  profile: { alignItems: "center", marginBottom: 24 },
-  avatar: { width: 80, height: 80, borderRadius: 40, backgroundColor: colors.warning, alignItems: "center", justifyContent: "center", marginBottom: 12 },
-  name: { color: colors.text, fontSize: 22, fontWeight: "800" },
-  email: { color: colors.textDim, fontSize: 14, marginTop: 4 },
-  proBadge: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 100, marginTop: 10 },
-  rating: { color: colors.text, fontSize: 22, fontWeight: "900", marginTop: 12 },
-  row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: colors.surface, padding: 16, borderRadius: 12, marginBottom: 12, borderWidth: 1, borderColor: colors.border },
-  rowText: { color: colors.text, fontSize: 15, fontWeight: "600" },
-  statBox: { backgroundColor: colors.surface, padding: 18, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 16 },
-  statLabel: { color: colors.textDim, fontSize: 11, fontWeight: "700", letterSpacing: 1.5 },
-  logout: { padding: 16, alignItems: "center", marginTop: 24, borderWidth: 1, borderColor: colors.emergency, borderRadius: 12 },
+  // Hero
+  hero: { backgroundColor: colors.primary, paddingHorizontal: 20, paddingBottom: 28 },
+  heroTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 4 },
+  heroTitle: { color: "#fff", fontSize: 18, fontWeight: "800", letterSpacing: -0.3 },
+  gearBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center" },
+  profileRow: { flexDirection: "row", alignItems: "center", marginTop: 22 },
+  avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center" },
+  avatarLetter: { color: "#fff", fontSize: 26, fontWeight: "900" },
+  name: { color: "#fff", fontSize: 20, fontWeight: "800", letterSpacing: -0.3 },
+  email: { color: "rgba(255,255,255,0.75)", fontSize: 12, marginTop: 2 },
+  proBadgeRow: { flexDirection: "row", gap: 8, marginTop: 8 },
+  proBadge: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 100, borderWidth: 1 },
+  proDot: { width: 6, height: 6, borderRadius: 3 },
+  proBadgeText: { color: "#fff", fontSize: 9, fontWeight: "800", letterSpacing: 0.8 },
+  ratingPill: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 100, backgroundColor: "rgba(255,255,255,0.18)" },
+  ratingText: { color: "#fff", fontSize: 11, fontWeight: "800" },
+
+  outerWrap: { paddingHorizontal: 20 },
+
+  // Verification card
+  verifCard: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, padding: 16, borderRadius: 16, borderWidth: 1, gap: 14 },
+  verifIcon: { width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  verifTitle: { color: colors.text, fontSize: 15, fontWeight: "800" },
+  verifSub: { color: colors.textDim, fontSize: 12, marginTop: 3, lineHeight: 17 },
+
+  // Section titles + list (matches Home/Booking pattern)
+  sectionTitle: { color: colors.textDim, fontSize: 11, fontWeight: "800", letterSpacing: 1.5, marginTop: 22, marginBottom: 8, marginHorizontal: 24 },
+  list: { marginHorizontal: 20, backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.borderSoft, overflow: "hidden" },
+  row: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 14, gap: 12 },
+  rowDivider: { borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
+  rowIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
+  rowText: { color: colors.text, fontSize: 14, fontWeight: "700" },
+  rowSub: { color: colors.textDim, fontSize: 12, marginTop: 2 },
+
+  // Theme switcher
+  themeRow: { flexDirection: "row", backgroundColor: colors.surface, borderRadius: 12, padding: 4, borderWidth: 1, borderColor: colors.border, gap: 4 },
+  themeBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 10, borderRadius: 9, gap: 6 },
+  themeBtnActive: { backgroundColor: colors.primary },
+  themeText: { color: colors.text, fontWeight: "700", fontSize: 13 },
+  themeHelp: { color: colors.textDim, fontSize: 12, marginTop: 8, lineHeight: 16, marginLeft: 4 },
+
+  logout: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, padding: 16, marginHorizontal: 20, marginTop: 28, borderWidth: 1, borderColor: colors.emergency, borderRadius: 100 },
+  logoutText: { color: colors.emergency, fontWeight: "800", letterSpacing: 1, fontSize: 13 },
 });
