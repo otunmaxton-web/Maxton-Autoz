@@ -109,6 +109,55 @@ export default function Admin() {
           <KPI label="IN PROGRESS" value={stats!.bookings.in_progress} sub={`${stats!.bookings.cancelled} cancelled`} />
         </View>
 
+        {/* ── Live 7-day activity chart ─────────────────── */}
+        {(stats as any).daily && (stats as any).daily.length > 0 && (() => {
+          const daily: { day: string; date: string; bookings: number; signups: number; revenue_kobo: number }[] = (stats as any).daily;
+          const maxBk = Math.max(1, ...daily.map(d => d.bookings));
+          const maxSu = Math.max(1, ...daily.map(d => d.signups));
+          const max = Math.max(maxBk, maxSu);
+          const totBk = daily.reduce((s, d) => s + d.bookings, 0);
+          const totSu = daily.reduce((s, d) => s + d.signups, 0);
+          const totRev = daily.reduce((s, d) => s + d.revenue_kobo, 0);
+          return (
+            <>
+              <Text style={styles.section}>LAST 7 DAYS · LIVE</Text>
+              <View style={styles.chartCard}>
+                <View style={{ flexDirection: "row", gap: 16 }}>
+                  <View><Text style={styles.kpiSub}>BOOKINGS</Text><Text style={styles.chartStat}>{totBk}</Text></View>
+                  <View><Text style={styles.kpiSub}>SIGNUPS</Text><Text style={[styles.chartStat, { color: colors.success }]}>{totSu}</Text></View>
+                  <View style={{ flex: 1, alignItems: "flex-end" }}><Text style={styles.kpiSub}>REVENUE</Text><Text style={[styles.chartStat, { color: colors.primary }]}>{formatPrice(totRev)}</Text></View>
+                </View>
+                <View style={{ flexDirection: "row", height: 140, alignItems: "flex-end", marginTop: 18, gap: 6 }}>
+                  {daily.map((d, i) => {
+                    const bkH = Math.max(2, (d.bookings / max) * 130);
+                    const suH = Math.max(2, (d.signups / max) * 130);
+                    const isToday = i === daily.length - 1;
+                    return (
+                      <View key={i} style={{ flex: 1, alignItems: "center" }}>
+                        <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 3, height: 130 }}>
+                          <View style={{ width: 9, height: bkH, backgroundColor: colors.primary, borderRadius: 3, opacity: isToday ? 1 : 0.85 }} />
+                          <View style={{ width: 9, height: suH, backgroundColor: colors.success, borderRadius: 3, opacity: isToday ? 1 : 0.85 }} />
+                        </View>
+                        <Text style={[styles.serviceMeta, isToday && { color: colors.primary, fontWeight: "800" }, { marginTop: 6 }]}>{d.day}</Text>
+                      </View>
+                    );
+                  })}
+                </View>
+                <View style={{ flexDirection: "row", gap: 18, marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.borderSoft }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary }} />
+                    <Text style={styles.legendText}>Bookings</Text>
+                  </View>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.success }} />
+                    <Text style={styles.legendText}>Signups</Text>
+                  </View>
+                </View>
+              </View>
+            </>
+          );
+        })()}
+
         {/* Top services */}
         <Text style={styles.section}>TOP SERVICES</Text>
         <View style={styles.servicesBox}>
@@ -204,6 +253,9 @@ const styles = StyleSheet.create({
   kpiLabel: { color: colors.textDim, fontSize: 10, fontWeight: "800", letterSpacing: 1.2 },
   kpiNum: { color: colors.text, fontSize: 28, fontWeight: "900", marginTop: 4 },
   kpiSub: { color: colors.textDim, fontSize: 11, marginTop: 2 },
+  chartCard: { backgroundColor: colors.surface, borderRadius: 14, padding: 16, borderWidth: 1, borderColor: colors.border },
+  chartStat: { color: colors.text, fontSize: 20, fontWeight: "900", marginTop: 2, letterSpacing: -0.4 },
+  legendText: { color: colors.textDim, fontSize: 11, fontWeight: "600" },
   section: { color: colors.textDim, fontSize: 11, fontWeight: "800", letterSpacing: 1.5, marginTop: 24, marginBottom: 10 },
   servicesBox: { backgroundColor: colors.surface, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: colors.border },
   serviceRow: { marginVertical: 6 },

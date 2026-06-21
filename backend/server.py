@@ -1119,6 +1119,31 @@ async def admin_stats(authorization: Optional[str] = Header(None)):
     ]).to_list(5)
     top_services = [{"name": t["_id"], "count": t["count"], "revenue_kobo": t["revenue"]} for t in top_services if t["_id"]]
 
+    # 7-day time series for live chart (bookings + signups per day)
+    daily = []
+    for i in range(6, -1, -1):
+        day_start = (now - timedelta(days=i)).replace(hour=0, minute=0, second=0, microsecond=0)
+        day_end = day_start + timedelta(days=1)
+        bk = await db.bookings.count_documents({
+            "created_at": {"$gte": day_start.isoformat(), "$lt": day_end.isoformat()},
+        })
+        su = await db.events.count_documents({
+            "event_type": "user_signup",
+            "created_at": {"$gte": day_start, "$lt": day_end},
+        })
+        rev_agg = await db.bookings.aggregate([
+            {"$match": {"status": "completed", "created_at": {"$gte": day_start.isoformat(), "$lt": day_end.isoformat()}}},
+            {"$group": {"_id": None, "total": {"$sum": "$price"}}},
+        ]).to_list(1)
+        rev = rev_agg[0]["total"] if rev_agg else 0
+        daily.append({
+            "day": day_start.strftime("%a"),
+            "date": day_start.strftime("%b %d"),
+            "bookings": bk,
+            "signups": su,
+            "revenue_kobo": rev,
+        })
+
     return {
         "users": {
             "total": total_users,
@@ -1141,6 +1166,7 @@ async def admin_stats(authorization: Optional[str] = Header(None)):
         },
         "ai_diagnoses_last_30d": ai_30d,
         "top_services": top_services,
+        "daily": daily,
     }
 
 
