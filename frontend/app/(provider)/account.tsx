@@ -110,7 +110,7 @@ export default function ProviderAccount() {
         </View>
 
         {/* Theme preference */}
-        <Text style={styles.sectionTitle}>THEME PREFERENCE</Text>
+        <Text style={styles.sectionTitle}>APPEARANCE</Text>
         <View style={styles.outerWrap}>
           <View style={styles.themeRow}>
             {(["light", "dark", "system"] as const).map(m => {

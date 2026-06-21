@@ -313,7 +313,7 @@ const styles = StyleSheet.create({
   greetingName: { color: "#fff", fontSize: 30, fontWeight: "900", letterSpacing: -0.8, marginTop: 2 },
   vehiclePill: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 100, backgroundColor: "rgba(255,255,255,0.15)", marginTop: 10 },
   vehiclePillText: { color: "#fff", fontSize: 12, fontWeight: "700" },
-  vehiclePillPlate: { color: "rgba(255,255,255,0.78)", fontSize: 11, fontWeight: "500", marginLeft: 4, paddingLeft: 8, borderLeftWidth: 1, borderLeftColor: "rgba(255,255,255,0.25)" },
+  vehiclePillPlate: { color: "rgba(255,255,255,0.92)", fontSize: 11, fontWeight: "600", marginLeft: 4, paddingLeft: 8, borderLeftWidth: 1, borderLeftColor: "rgba(255,255,255,0.35)" },
 
   outerWrap: { paddingHorizontal: 20 },
 

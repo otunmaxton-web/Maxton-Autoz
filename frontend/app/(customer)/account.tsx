@@ -45,7 +45,7 @@ export default function Account() {
         ))}
 
         {/* ── Theme Preference ──────────────────────── */}
-        <Text style={styles.sectionLabel}>THEME PREFERENCE</Text>
+        <Text style={styles.sectionLabel}>APPEARANCE</Text>
         <View style={styles.themeRow}>
           {(["light", "dark", "system"] as const).map(m => {
             const active = mode === m;
