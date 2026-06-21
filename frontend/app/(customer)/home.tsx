@@ -214,7 +214,7 @@ export default function Home() {
                 <TouchableOpacity
                   key={u.key}
                   testID={`update-${u.key}`}
-                  onPress={() => router.push({ pathname: "/(customer)/tracking", params: { id: u.bookingId } })}
+                  onPress={() => router.push({ pathname: "/(customer)/tracking", params: { bookingId: u.bookingId } })}
                   style={[styles.row, i !== updates.length - 1 && styles.rowDivider]}
                   activeOpacity={0.6}
                 >

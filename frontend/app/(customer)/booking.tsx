@@ -1,13 +1,21 @@
 import { useEffect, useState, useMemo } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator, TextInput } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { api, colors, gradients, formatPrice, DEFAULT_LOCATION } from "@/src/api";
+import { Ionicons } from "@expo/vector-icons";
+import { api, colors, formatPrice, DEFAULT_LOCATION } from "@/src/api";
 import { track, FirebaseEvents } from "@/src/analytics";
-import { NavHeader } from "@/src/components/NavHeader";
-import { LinearGradient } from "expo-linear-gradient";
 
 type SubService = { id: string; name: string; desc: string; price: number; market_low: number; market_high: number; eta_min: number };
+
+function serviceIcon(id: string, cat: string): keyof typeof Ionicons.glyphMap {
+  const m: Record<string, keyof typeof Ionicons.glyphMap> = {
+    mechanic: "construct-outline", tow_light: "car-sport-outline", tow_heavy: "bus-outline",
+    tire_change: "disc-outline", battery_boost: "battery-charging-outline",
+    car_rental: "key-outline", lockout: "lock-closed-outline",
+  };
+  return m[id] || m[cat] || "construct-outline";
+}
 
 export default function Booking() {
   const { serviceId, emergency } = useLocalSearchParams<{ serviceId: string; emergency?: string }>();
@@ -36,7 +44,7 @@ export default function Booking() {
 
   const confirm = async () => {
     if (subservices.length > 0 && !selectedSub) {
-      Alert.alert("Select a job", "Please choose the type of mechanic job you need.");
+      Alert.alert("Select a job", "Please choose the type of job you need.");
       return;
     }
     setBusy(true);
@@ -52,13 +60,7 @@ export default function Booking() {
         emergency: emergency === "1",
       });
       router.replace({ pathname: "/(customer)/tracking", params: { bookingId: res.data.booking_id } });
-      track(FirebaseEvents.BOOKING_CREATED, {
-        booking_id: res.data.booking_id,
-        service_id: serviceId,
-        sub_service_id: selectedSub,
-        price_kobo: res.data.price,
-        emergency: emergency === "1",
-      });
+      track(FirebaseEvents.BOOKING_CREATED, { booking_id: res.data.booking_id, service_id: serviceId, sub_service_id: selectedSub, price_kobo: res.data.price, emergency: emergency === "1" });
     } catch (e: any) {
       Alert.alert("Booking failed", e?.response?.data?.detail || "Try again");
     }
@@ -68,36 +70,69 @@ export default function Booking() {
   if (!service) return <View style={styles.c}><ActivityIndicator color={colors.primary} style={{ marginTop: 80 }} /></View>;
 
   return (
-    <SafeAreaView style={styles.c} testID="booking-screen">
-      <ScrollView contentContainerStyle={{ padding: 20 }}>
-        <NavHeader />
-        <Text style={styles.h1}>{service.name}</Text>
-        <Text style={styles.desc}>{service.desc}</Text>
+    <View style={styles.c} testID="booking-screen">
+      {/* Compact navy header */}
+      <SafeAreaView edges={["top"]} style={styles.hero}>
+        <View style={styles.heroTop}>
+          <TouchableOpacity onPress={() => router.back()} hitSlop={10} testID="booking-back" style={styles.backBtn}>
+            <Ionicons name="chevron-back" size={22} color="#fff" />
+          </TouchableOpacity>
+          <Text style={styles.heroTitle}>Book service</Text>
+          <View style={{ width: 36 }} />
+        </View>
+        <View style={styles.serviceHead}>
+          <View style={styles.serviceIcon}>
+            <Ionicons name={serviceIcon(service.id, service.category)} size={26} color="#fff" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.serviceName}>{service.name}</Text>
+            <Text style={styles.serviceDesc}>{service.desc}</Text>
+          </View>
+        </View>
+      </SafeAreaView>
 
+      <ScrollView contentContainerStyle={{ paddingTop: 20, paddingBottom: 140 }} showsVerticalScrollIndicator={false}>
+        {/* Price + ETA summary */}
+        <View style={styles.outerWrap}>
+          <View style={styles.summaryCard}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.summaryLabel}>ESTIMATED COST</Text>
+              <Text style={styles.summaryPrice}>{formatPrice(displayPrice)}</Text>
+            </View>
+            <View style={styles.summaryDivider} />
+            <View style={{ flex: 1, alignItems: "flex-end" }}>
+              <Text style={styles.summaryLabel}>ETA</Text>
+              <Text style={styles.summaryEta}>~{displayEta} min</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Job type list */}
         {subservices.length > 0 && (
           <>
-            <Text style={styles.section}>SELECT JOB TYPE</Text>
-            <View style={{ gap: 8 }}>
-              {subservices.map(sub => {
+            <Text style={styles.sectionTitle}>Select job type</Text>
+            <View style={styles.list}>
+              {subservices.map((sub, i) => {
                 const active = selectedSub === sub.id;
                 return (
                   <TouchableOpacity
                     key={sub.id}
                     testID={`sub-${sub.id}`}
                     onPress={() => setSelectedSub(sub.id)}
-                    activeOpacity={0.85}
-                    style={[styles.subRow, active && styles.subRowActive]}
+                    activeOpacity={0.6}
+                    style={[styles.row, i !== subservices.length - 1 && styles.rowDivider, active && styles.rowActive]}
                   >
+                    <View style={[styles.rowRadio, active && styles.rowRadioActive]}>
+                      {active && <View style={styles.rowRadioDot} />}
+                    </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={[styles.subTitle, active && { color: colors.primary }]} numberOfLines={1}>{sub.name}</Text>
-                      <Text style={styles.subDesc} numberOfLines={2}>{sub.desc}</Text>
-                      <Text style={styles.subMarket} numberOfLines={1}>
-                        Market range: {formatPrice(sub.market_low)} – {formatPrice(sub.market_high)}
-                      </Text>
+                      <Text style={styles.rowTitle}>{sub.name}</Text>
+                      <Text style={styles.rowSub} numberOfLines={2}>{sub.desc}</Text>
+                      <Text style={styles.rowMarket}>Market: {formatPrice(sub.market_low)} – {formatPrice(sub.market_high)}</Text>
                     </View>
                     <View style={{ alignItems: "flex-end" }}>
-                      <Text style={styles.subPrice}>{formatPrice(sub.price)}</Text>
-                      <Text style={styles.subEta}>~{sub.eta_min} min</Text>
+                      <Text style={styles.rowPrice}>{formatPrice(sub.price)}</Text>
+                      <Text style={styles.rowEta}>~{sub.eta_min} min</Text>
                     </View>
                   </TouchableOpacity>
                 );
@@ -106,72 +141,137 @@ export default function Booking() {
           </>
         )}
 
-        <View style={styles.priceBox}>
-          <View>
-            <Text style={styles.priceLabel}>ESTIMATED COST</Text>
-            <Text style={styles.priceVal}>{formatPrice(displayPrice)}</Text>
-          </View>
-          <View>
-            <Text style={styles.priceLabel}>ETA</Text>
-            <Text style={styles.etaVal}>~{displayEta} min</Text>
-          </View>
-        </View>
-
-        <Text style={styles.section}>YOUR VEHICLE</Text>
+        {/* Vehicle */}
+        <Text style={styles.sectionTitle}>Your vehicle</Text>
         {vehicles.length === 0 ? (
-          <TouchableOpacity testID="add-vehicle-cta" onPress={() => router.push("/(customer)/vehicles")} style={styles.addVehicle}>
-            <Text style={{ color: colors.primary, fontWeight: "700" }}>+ Add a vehicle first</Text>
-          </TouchableOpacity>
-        ) : vehicles.map(v => (
-          <TouchableOpacity key={v.vehicle_id} testID={`vehicle-${v.vehicle_id}`} onPress={() => setSelectedVehicle(v.vehicle_id)}
-            style={[styles.vehicleCard, selectedVehicle === v.vehicle_id && { borderColor: colors.primary }]}>
-            <Text style={styles.vehTitle}>{v.year} {v.make} {v.model}</Text>
-            <Text style={styles.vehSub}>{v.plate} · {v.color}</Text>
-          </TouchableOpacity>
-        ))}
+          <View style={styles.outerWrap}>
+            <TouchableOpacity testID="add-vehicle-cta" onPress={() => router.push("/(customer)/vehicles")} style={styles.addVehicle}>
+              <Ionicons name="add-circle-outline" size={20} color={colors.primary} />
+              <Text style={{ color: colors.primary, fontWeight: "700", marginLeft: 8 }}>Add a vehicle</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <View style={styles.list}>
+            {vehicles.map((v, i) => {
+              const active = selectedVehicle === v.vehicle_id;
+              return (
+                <TouchableOpacity
+                  key={v.vehicle_id}
+                  testID={`vehicle-${v.vehicle_id}`}
+                  onPress={() => setSelectedVehicle(v.vehicle_id)}
+                  activeOpacity={0.6}
+                  style={[styles.row, i !== vehicles.length - 1 && styles.rowDivider, active && styles.rowActive]}
+                >
+                  <View style={[styles.rowRadio, active && styles.rowRadioActive]}>
+                    {active && <View style={styles.rowRadioDot} />}
+                  </View>
+                  <View style={styles.rowIcon}>
+                    <Ionicons name="car-outline" size={18} color={colors.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.rowTitle}>{v.year} {v.make} {v.model}</Text>
+                    <Text style={styles.rowSub}>{v.plate} · {v.color}</Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
 
-        <Text style={styles.section}>PICKUP LOCATION</Text>
-        <View style={styles.locBox}>
-          <Text style={{ color: colors.text, fontWeight: "700" }}>📍 {DEFAULT_LOCATION.address}</Text>
-          <Text style={{ color: colors.textDim, fontSize: 13, marginTop: 4 }}>GPS auto-detected · {DEFAULT_LOCATION.lat}, {DEFAULT_LOCATION.lng}</Text>
+        {/* Pickup location */}
+        <Text style={styles.sectionTitle}>Pickup location</Text>
+        <View style={styles.outerWrap}>
+          <View style={styles.locCard}>
+            <View style={styles.locIcon}>
+              <Ionicons name="location" size={20} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.locTitle}>{DEFAULT_LOCATION.address}</Text>
+              <Text style={styles.locSub}>GPS auto-detected · {DEFAULT_LOCATION.lat.toFixed(4)}, {DEFAULT_LOCATION.lng.toFixed(4)}</Text>
+            </View>
+          </View>
         </View>
 
-        <TouchableOpacity testID="confirm-booking" onPress={confirm} disabled={busy} style={styles.ctaShadow}>
-          <LinearGradient colors={gradients.emergency} start={{x:0,y:0}} end={{x:1,y:1}} style={styles.cta}>
-            <Text style={styles.ctaText}>{busy ? "BOOKING..." : `CONFIRM · ${formatPrice(displayPrice)}`}</Text>
-          </LinearGradient>
-        </TouchableOpacity>
+        {/* Notes */}
+        <Text style={styles.sectionTitle}>Notes (optional)</Text>
+        <View style={styles.outerWrap}>
+          <TextInput
+            testID="booking-notes"
+            value={notes}
+            onChangeText={setNotes}
+            placeholder="Describe the issue or any access details..."
+            placeholderTextColor={colors.textMuted}
+            multiline
+            numberOfLines={3}
+            style={styles.notesInput}
+          />
+        </View>
       </ScrollView>
-    </SafeAreaView>
+
+      {/* Sticky confirm bar */}
+      <SafeAreaView edges={["bottom"]} style={styles.stickyBar}>
+        <View style={styles.stickyInner}>
+          <View>
+            <Text style={styles.stickyLabel}>Total</Text>
+            <Text style={styles.stickyPrice}>{formatPrice(displayPrice)}</Text>
+          </View>
+          <TouchableOpacity testID="confirm-booking" onPress={confirm} disabled={busy} activeOpacity={0.85} style={styles.confirmBtn}>
+            <Text style={styles.confirmText}>{busy ? "BOOKING..." : "Confirm rescue"}</Text>
+            <Ionicons name="arrow-forward" size={18} color={colors.onPrimary} />
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    </View>
   );
 }
+
 const styles = StyleSheet.create({
   c: { flex: 1, backgroundColor: colors.bg },
-  h1: { color: colors.text, fontSize: 28, fontWeight: "800", marginTop: 16 },
-  desc: { color: colors.textDim, fontSize: 15, marginTop: 8 },
-  priceBox: { flexDirection: "row", justifyContent: "space-between", backgroundColor: colors.surface, padding: 20, borderRadius: 16, marginTop: 20, borderWidth: 1, borderColor: colors.border },
-  priceLabel: { color: colors.textDim, fontSize: 10, fontWeight: "700", letterSpacing: 1.2 },
-  priceVal: { color: colors.primary, fontSize: 28, fontWeight: "900", marginTop: 4 },
-  etaVal: { color: colors.warning, fontSize: 28, fontWeight: "900", marginTop: 4 },
-  section: { color: colors.textDim, fontSize: 11, fontWeight: "700", letterSpacing: 1.5, marginTop: 24, marginBottom: 10 },
-  subRow: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, gap: 12 },
-  subRowActive: { borderColor: colors.primary, borderWidth: 2, backgroundColor: colors.primarySoft },
-  subGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  subTile: { width: "47.5%", backgroundColor: colors.surface, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.border, minHeight: 138 },
-  subTileActive: { borderColor: colors.primary, backgroundColor: colors.primarySoft, borderWidth: 2 },
-  subTileFooter: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginTop: 10 },
-  subCard: { flexDirection: "row", backgroundColor: colors.bg, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, marginBottom: 8, alignItems: "center" },
-  subTitle: { color: colors.text, fontSize: 15, fontWeight: "800" },
-  subDesc: { color: colors.textDim, fontSize: 12, marginTop: 4, lineHeight: 16 },
-  subMarket: { color: colors.textMuted, fontSize: 11, marginTop: 6, fontWeight: "500" },
-  subPrice: { color: colors.primary, fontSize: 17, fontWeight: "900" },
-  subEta: { color: colors.textDim, fontSize: 11, fontWeight: "700", marginTop: 2 },
-  vehicleCard: { backgroundColor: colors.surface, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, marginBottom: 8 },
-  vehTitle: { color: colors.text, fontSize: 15, fontWeight: "700" },
-  vehSub: { color: colors.textDim, fontSize: 13, marginTop: 2 },
-  addVehicle: { padding: 16, borderRadius: 12, borderWidth: 1, borderColor: colors.border, borderStyle: "dashed", alignItems: "center" },
-  locBox: { backgroundColor: colors.surface, padding: 16, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
-  cta: { height: 60, borderRadius: 100, alignItems: "center", justifyContent: "center" },
-  ctaShadow: { borderRadius: 100, marginTop: 32, shadowColor: colors.emergency, shadowOpacity: 0.5, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 12 },
-  ctaText: { color: colors.onPrimary, fontWeight: "900", fontSize: 16, letterSpacing: 1.2 },
+  // Hero
+  hero: { backgroundColor: colors.primary, paddingHorizontal: 16, paddingBottom: 24 },
+  heroTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 4 },
+  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center" },
+  heroTitle: { color: "#fff", fontSize: 16, fontWeight: "700" },
+  serviceHead: { flexDirection: "row", alignItems: "center", marginTop: 22, gap: 14 },
+  serviceIcon: { width: 52, height: 52, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center" },
+  serviceName: { color: "#fff", fontSize: 22, fontWeight: "800", letterSpacing: -0.4 },
+  serviceDesc: { color: "rgba(255,255,255,0.78)", fontSize: 13, marginTop: 2 },
+
+  outerWrap: { paddingHorizontal: 20 },
+  summaryCard: { flexDirection: "row", backgroundColor: colors.surface, padding: 18, borderRadius: 16, borderWidth: 1, borderColor: colors.border, alignItems: "center" },
+  summaryLabel: { color: colors.textDim, fontSize: 10, fontWeight: "800", letterSpacing: 1.2 },
+  summaryPrice: { color: colors.text, fontSize: 24, fontWeight: "900", marginTop: 4, letterSpacing: -0.5 },
+  summaryEta: { color: colors.primary, fontSize: 24, fontWeight: "900", marginTop: 4 },
+  summaryDivider: { width: 1, height: 36, backgroundColor: colors.border, marginHorizontal: 16 },
+
+  sectionTitle: { color: colors.textDim, fontSize: 11, fontWeight: "800", letterSpacing: 1.5, marginTop: 22, marginBottom: 8, marginHorizontal: 24 },
+  list: { marginHorizontal: 20, backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.borderSoft, overflow: "hidden" },
+  row: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 14, gap: 12 },
+  rowDivider: { borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
+  rowActive: { backgroundColor: colors.primarySoft },
+  rowRadio: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
+  rowRadioActive: { borderColor: colors.primary, borderWidth: 2 },
+  rowRadioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.primary },
+  rowIcon: { width: 32, height: 32, borderRadius: 8, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
+  rowTitle: { color: colors.text, fontSize: 14, fontWeight: "700" },
+  rowSub: { color: colors.textDim, fontSize: 12, marginTop: 2 },
+  rowMarket: { color: colors.textMuted, fontSize: 11, marginTop: 4 },
+  rowPrice: { color: colors.text, fontSize: 14, fontWeight: "800" },
+  rowEta: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
+
+  addVehicle: { flexDirection: "row", alignItems: "center", justifyContent: "center", padding: 16, borderRadius: 14, borderWidth: 1, borderColor: colors.primary, borderStyle: "dashed", backgroundColor: colors.primarySoft },
+
+  locCard: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.border, gap: 12 },
+  locIcon: { width: 38, height: 38, borderRadius: 10, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
+  locTitle: { color: colors.text, fontSize: 14, fontWeight: "700" },
+  locSub: { color: colors.textDim, fontSize: 11, marginTop: 2 },
+
+  notesInput: { backgroundColor: colors.surface, padding: 14, borderRadius: 12, color: colors.text, borderWidth: 1, borderColor: colors.border, fontSize: 14, minHeight: 80, textAlignVertical: "top" },
+
+  stickyBar: { position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
+  stickyInner: { flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingTop: 12, paddingBottom: 4, gap: 16 },
+  stickyLabel: { color: colors.textDim, fontSize: 11, fontWeight: "700", letterSpacing: 1 },
+  stickyPrice: { color: colors.text, fontSize: 20, fontWeight: "900", marginTop: 2 },
+  confirmBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.primary, paddingVertical: 14, borderRadius: 100 },
+  confirmText: { color: colors.onPrimary, fontWeight: "800", fontSize: 15 },
 });

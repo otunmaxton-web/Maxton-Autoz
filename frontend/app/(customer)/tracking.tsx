@@ -1,10 +1,18 @@
 import { useEffect, useState } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, ImageBackground, Alert, ActivityIndicator, Linking, Platform } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, Linking, Platform, ScrollView } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
 import * as WebBrowser from "expo-web-browser";
+import { Ionicons } from "@expo/vector-icons";
 import { api, colors, formatPrice } from "@/src/api";
+
+const STATUS_STEPS: { key: string; label: string; icon: keyof typeof import("@expo/vector-icons").Ionicons.glyphMap }[] = [
+  { key: "searching", label: "Finding provider", icon: "search-outline" },
+  { key: "assigned", label: "Provider assigned", icon: "person-outline" },
+  { key: "arrived", label: "Driver arrived", icon: "location-outline" },
+  { key: "in_progress", label: "Service in progress", icon: "construct-outline" },
+  { key: "completed", label: "Completed", icon: "checkmark-circle" },
+];
 
 export default function Tracking() {
   const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
@@ -15,110 +23,218 @@ export default function Tracking() {
   useEffect(() => {
     let mounted = true;
     const load = async () => {
-      const res = await api.get(`/bookings/${bookingId}`);
-      if (mounted) {
-        setBkg(res.data);
-        setEta(res.data.eta_min || 0);
-      }
+      try {
+        const res = await api.get(`/bookings/${bookingId}`);
+        if (mounted) { setBkg(res.data); setEta(res.data.eta_min || 0); }
+      } catch {}
     };
     load();
     const i = setInterval(load, 8000);
-    const etaTimer = setInterval(() => setEta(p => Math.max(0, p - 1)), 60000);
-    return () => { mounted = false; clearInterval(i); clearInterval(etaTimer); };
+    const e = setInterval(() => setEta(p => Math.max(0, p - 1)), 60000);
+    return () => { mounted = false; clearInterval(i); clearInterval(e); };
   }, [bookingId]);
 
   const pay = async () => {
     try {
       const res = await api.post("/payments/create-checkout", { booking_id: bookingId, amount: bkg.price });
-      const url = res.data.checkout_url;
-      if (Platform.OS === "web") {
-        if (typeof window !== "undefined") window.location.href = url;
-      } else {
-        await WebBrowser.openBrowserAsync(url);
-      }
-    } catch (e: any) {
-      Alert.alert("Payment failed", e?.response?.data?.detail || "Try again");
-    }
+      if (Platform.OS === "web") (window as any).location.href = res.data.checkout_url;
+      else await WebBrowser.openBrowserAsync(res.data.checkout_url);
+    } catch (e: any) { Alert.alert("Payment failed", e?.response?.data?.detail || "Try again"); }
   };
 
   const cancel = async () => {
-    Alert.alert("Cancel?", "Cancel this rescue request?", [
-      { text: "No" },
-      { text: "Yes", style: "destructive", onPress: async () => {
+    Alert.alert("Cancel request?", "Are you sure you want to cancel this rescue?", [
+      { text: "Keep it" },
+      { text: "Cancel", style: "destructive", onPress: async () => {
         await api.post(`/bookings/${bookingId}/cancel`);
         router.replace("/(customer)/home");
-      }}
+      } },
     ]);
   };
 
   if (!bkg) return <View style={styles.c}><ActivityIndicator color={colors.primary} style={{ marginTop: 80 }} /></View>;
 
+  const currentStepIdx = STATUS_STEPS.findIndex(s => s.key === bkg.status);
+  const isCompleted = bkg.status === "completed";
+  const isPaid = bkg.payment_status === "paid";
+
   return (
     <View style={styles.c} testID="tracking-screen">
-      <ImageBackground source={{ uri: "https://images.unsplash.com/photo-1604357209793-fca5dca89f97?w=1200&q=80" }} style={styles.map}>
-        <LinearGradient colors={["rgba(10,10,12,0.5)", "transparent"]} style={StyleSheet.absoluteFillObject} />
-        <SafeAreaView edges={["top"]} style={{ padding: 16 }}>
-          <TouchableOpacity onPress={() => router.replace("/(customer)/home")} style={styles.backBtn} testID="tracking-back">
-            <Text style={{ color: colors.text, fontWeight: "700" }}>← Home</Text>
+      {/* Navy hero with status */}
+      <SafeAreaView edges={["top"]} style={styles.hero}>
+        <View style={styles.heroTop}>
+          <TouchableOpacity onPress={() => router.replace("/(customer)/home")} hitSlop={10} style={styles.backBtn} testID="tracking-back">
+            <Ionicons name="chevron-back" size={22} color="#fff" />
           </TouchableOpacity>
-          <View style={styles.routeMark}>
-            <View style={[styles.pin, { backgroundColor: colors.emergency }]} />
-            <View style={styles.routeLine} />
-            <View style={[styles.pin, { backgroundColor: colors.primary }]} />
+          <Text style={styles.heroTitle}>Live tracking</Text>
+          <TouchableOpacity hitSlop={10} style={styles.callBtn} onPress={() => Linking.openURL("tel:5550101")} testID="call-pro">
+            <Ionicons name="call" size={18} color="#fff" />
+          </TouchableOpacity>
+        </View>
+
+        <Text style={styles.heroStatus}>
+          {isCompleted ? "Service complete" : bkg.status === "arrived" ? "Driver has arrived" : bkg.status === "in_progress" ? "Service in progress" : bkg.provider_id ? "On the way" : "Finding nearest pro"}
+        </Text>
+        <View style={styles.heroEtaRow}>
+          {!isCompleted ? (
+            <>
+              <Text style={styles.heroEtaValue}>{eta}</Text>
+              <Text style={styles.heroEtaUnit}>min away</Text>
+            </>
+          ) : (
+            <Text style={styles.heroEtaValue}>✓</Text>
+          )}
+        </View>
+      </SafeAreaView>
+
+      <ScrollView contentContainerStyle={{ paddingTop: 20, paddingBottom: 140 }} showsVerticalScrollIndicator={false}>
+        {/* Progress timeline */}
+        <View style={styles.outerWrap}>
+          <View style={styles.timelineCard}>
+            <Text style={styles.cardTitle}>Status</Text>
+            <View style={{ marginTop: 12 }}>
+              {STATUS_STEPS.map((step, i) => {
+                const done = i < currentStepIdx;
+                const active = i === currentStepIdx;
+                const tone = done || active ? colors.primary : colors.textMuted;
+                return (
+                  <View key={step.key} style={styles.stepRow}>
+                    <View style={[styles.stepDot, (done || active) && { backgroundColor: colors.primary, borderColor: colors.primary }]}>
+                      {done ? <Ionicons name="checkmark" size={14} color={colors.onPrimary} /> : active ? <View style={styles.stepDotActive} /> : null}
+                    </View>
+                    {i !== STATUS_STEPS.length - 1 && <View style={[styles.stepLine, done && { backgroundColor: colors.primary }]} />}
+                    <View style={{ marginLeft: 14, flex: 1, paddingBottom: i !== STATUS_STEPS.length - 1 ? 18 : 0 }}>
+                      <Text style={[styles.stepLabel, { color: tone, fontWeight: active ? "800" : "600" }]}>{step.label}</Text>
+                      {active && !isCompleted && <Text style={styles.stepSub}>Live</Text>}
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
           </View>
-        </SafeAreaView>
-      </ImageBackground>
+        </View>
 
-      <View style={styles.sheet}>
-        <View style={styles.handle} />
-        <Text style={styles.status}>{bkg.status === "completed" ? "✅ COMPLETED" : bkg.status === "arrived" ? "🚀 ARRIVED" : "🛻 ON THE WAY"}</Text>
-        <Text style={styles.eta}>{eta} min</Text>
-        <Text style={styles.etaSub}>{bkg.provider_name || "Finding nearest pro..."} · {bkg.service_name}</Text>
-
-        <View style={styles.providerRow}>
-          <View style={styles.avatar}><Text style={{ color: colors.text, fontWeight: "800" }}>{(bkg.provider_name || "M").charAt(0)}</Text></View>
-          <View style={{ flex: 1, marginLeft: 12 }}>
-            <Text style={{ color: colors.text, fontWeight: "700", fontSize: 16 }}>{bkg.provider_name || "Assigning..."}</Text>
-            <Text style={{ color: colors.textDim, fontSize: 13 }}>⭐ 4.9 · Verified Pro</Text>
+        {/* Provider card */}
+        {bkg.provider_id && (
+          <View style={styles.outerWrap}>
+            <View style={styles.providerCard}>
+              <View style={styles.avatar}><Text style={styles.avatarLetter}>{(bkg.provider_name || "M").charAt(0).toUpperCase()}</Text></View>
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={styles.providerName}>{bkg.provider_name || "Assigning..."}</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 3 }}>
+                  <Ionicons name="star" size={12} color="#F2B233" />
+                  <Text style={styles.providerSub}>4.9 · Verified Pro</Text>
+                </View>
+              </View>
+              <TouchableOpacity testID="message-pro" style={styles.smallIconBtn} hitSlop={10}>
+                <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.primary} />
+              </TouchableOpacity>
+              <TouchableOpacity testID="call-pro-row" style={styles.smallIconBtn} hitSlop={10} onPress={() => Linking.openURL("tel:5550101")}>
+                <Ionicons name="call-outline" size={18} color={colors.primary} />
+              </TouchableOpacity>
+            </View>
           </View>
-          <TouchableOpacity testID="call-pro" style={styles.iconBtn} onPress={() => Linking.openURL("tel:5550101")}>
-            <Text style={{ fontSize: 18 }}>📞</Text>
-          </TouchableOpacity>
-        </View>
+        )}
 
-        <View style={{ flexDirection: "row", gap: 12, marginTop: 16 }}>
-          <TouchableOpacity testID="cancel-booking" style={[styles.actionBtn, { backgroundColor: colors.surface, borderColor: colors.emergency, borderWidth: 1 }]} onPress={cancel}>
-            <Text style={{ color: colors.emergency, fontWeight: "800" }}>CANCEL</Text>
-          </TouchableOpacity>
-          <TouchableOpacity testID="pay-now" style={[styles.actionBtn, { backgroundColor: colors.primary }]} onPress={pay}>
-            <Text style={{ color: colors.text, fontWeight: "800" }}>PAY {formatPrice(bkg.price)}</Text>
-          </TouchableOpacity>
+        {/* Trip details */}
+        <Text style={styles.sectionTitle}>Trip details</Text>
+        <View style={styles.list}>
+          <View style={[styles.row, styles.rowDivider]}>
+            <View style={styles.rowIcon}><Ionicons name="receipt-outline" size={18} color={colors.primary} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle}>Booking</Text>
+              <Text style={styles.rowSub}>#{bkg.booking_id?.slice(-6).toUpperCase()}</Text>
+            </View>
+          </View>
+          <View style={[styles.row, styles.rowDivider]}>
+            <View style={styles.rowIcon}><Ionicons name="construct-outline" size={18} color={colors.primary} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle}>{bkg.service_name}</Text>
+              <Text style={styles.rowSub}>Service requested</Text>
+            </View>
+          </View>
+          <View style={[styles.row, styles.rowDivider]}>
+            <View style={styles.rowIcon}><Ionicons name="location-outline" size={18} color={colors.primary} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle}>{bkg.location?.address || "Pickup location"}</Text>
+              <Text style={styles.rowSub}>GPS pickup</Text>
+            </View>
+          </View>
+          <View style={styles.row}>
+            <View style={styles.rowIcon}><Ionicons name="cash-outline" size={18} color={isPaid ? colors.success : colors.primary} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowTitle}>{formatPrice(bkg.price)}</Text>
+              <Text style={[styles.rowSub, isPaid && { color: colors.success, fontWeight: "700" }]}>{isPaid ? "✓ Paid" : "Awaiting payment"}</Text>
+            </View>
+          </View>
         </View>
+      </ScrollView>
 
-        <View style={styles.invoiceBox}>
-          <Text style={{ color: colors.textDim, fontSize: 12, fontWeight: "700", letterSpacing: 1.2 }}>BOOKING #{bkg.booking_id?.slice(-6).toUpperCase()}</Text>
-          <Text style={{ color: colors.text, marginTop: 6 }}>{bkg.location?.address}</Text>
-          {bkg.payment_status === "paid" && <Text style={{ color: colors.success, marginTop: 6, fontWeight: "700" }}>✓ Paid</Text>}
+      {/* Sticky action bar */}
+      <SafeAreaView edges={["bottom"]} style={styles.stickyBar}>
+        <View style={styles.stickyInner}>
+          {!isCompleted && !isPaid && (
+            <TouchableOpacity testID="cancel-booking" onPress={cancel} style={styles.cancelBtn} activeOpacity={0.7}>
+              <Text style={styles.cancelText}>Cancel</Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            testID="pay-now"
+            onPress={isPaid ? () => router.replace("/(customer)/home") : pay}
+            activeOpacity={0.85}
+            style={[styles.payBtn, { flex: isCompleted || isPaid ? 1 : 1.6 }]}
+          >
+            <Text style={styles.payText}>{isPaid ? "Back to home" : `Pay ${formatPrice(bkg.price)}`}</Text>
+            <Ionicons name="arrow-forward" size={18} color={colors.onPrimary} />
+          </TouchableOpacity>
         </View>
-      </View>
+      </SafeAreaView>
     </View>
   );
 }
+
 const styles = StyleSheet.create({
   c: { flex: 1, backgroundColor: colors.bg },
-  map: { height: 320 },
-  backBtn: { backgroundColor: "rgba(28,28,30,0.85)", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 100, alignSelf: "flex-start", borderWidth: 1, borderColor: colors.border },
-  routeMark: { flexDirection: "row", alignItems: "center", alignSelf: "center", marginTop: 60 },
-  pin: { width: 18, height: 18, borderRadius: 9, borderWidth: 3, borderColor: "#fff" },
-  routeLine: { width: 180, height: 3, backgroundColor: colors.primary },
-  sheet: { flex: 1, backgroundColor: colors.bg, marginTop: -24, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 24 },
-  handle: { width: 48, height: 4, backgroundColor: colors.border, alignSelf: "center", borderRadius: 2, marginBottom: 20 },
-  status: { color: colors.primary, fontSize: 12, fontWeight: "800", letterSpacing: 1.5, textAlign: "center" },
-  eta: { color: colors.text, fontSize: 64, fontWeight: "900", textAlign: "center", letterSpacing: -3 },
-  etaSub: { color: colors.textDim, fontSize: 14, textAlign: "center", marginBottom: 16 },
-  providerRow: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border },
+  hero: { backgroundColor: colors.primary, paddingHorizontal: 16, paddingBottom: 28 },
+  heroTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 4 },
+  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center" },
+  callBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center" },
+  heroTitle: { color: "#fff", fontSize: 16, fontWeight: "700" },
+  heroStatus: { color: "rgba(255,255,255,0.85)", fontSize: 14, fontWeight: "600", marginTop: 28, textAlign: "center" },
+  heroEtaRow: { flexDirection: "row", alignItems: "baseline", justifyContent: "center", marginTop: 4, gap: 8 },
+  heroEtaValue: { color: "#fff", fontSize: 64, fontWeight: "900", letterSpacing: -3 },
+  heroEtaUnit: { color: "rgba(255,255,255,0.78)", fontSize: 16, fontWeight: "600" },
+
+  outerWrap: { paddingHorizontal: 20, marginTop: 16 },
+  timelineCard: { backgroundColor: colors.surface, borderRadius: 16, padding: 18, borderWidth: 1, borderColor: colors.border },
+  cardTitle: { color: colors.textDim, fontSize: 11, fontWeight: "800", letterSpacing: 1.5 },
+
+  stepRow: { flexDirection: "row", position: "relative" },
+  stepDot: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center", zIndex: 1 },
+  stepDotActive: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.onPrimary },
+  stepLine: { position: "absolute", left: 10, top: 22, bottom: -4, width: 2, backgroundColor: colors.border, zIndex: 0 },
+  stepLabel: { fontSize: 14 },
+  stepSub: { color: colors.primary, fontSize: 11, marginTop: 2, fontWeight: "700" },
+
+  providerCard: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, gap: 10 },
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
-  iconBtn: { backgroundColor: colors.bg, padding: 12, borderRadius: 100, borderWidth: 1, borderColor: colors.border },
-  actionBtn: { flex: 1, height: 52, borderRadius: 100, alignItems: "center", justifyContent: "center" },
-  invoiceBox: { backgroundColor: colors.surface, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, marginTop: 16 },
+  avatarLetter: { color: colors.onPrimary, fontSize: 18, fontWeight: "800" },
+  providerName: { color: colors.text, fontSize: 15, fontWeight: "700" },
+  providerSub: { color: colors.textDim, fontSize: 12, fontWeight: "500" },
+  smallIconBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
+
+  sectionTitle: { color: colors.textDim, fontSize: 11, fontWeight: "800", letterSpacing: 1.5, marginTop: 22, marginBottom: 8, marginHorizontal: 24 },
+  list: { marginHorizontal: 20, backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.borderSoft, overflow: "hidden" },
+  row: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 14, gap: 12 },
+  rowDivider: { borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
+  rowIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
+  rowTitle: { color: colors.text, fontSize: 14, fontWeight: "700" },
+  rowSub: { color: colors.textDim, fontSize: 12, marginTop: 2 },
+
+  stickyBar: { position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
+  stickyInner: { flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingTop: 12, paddingBottom: 4, gap: 10 },
+  cancelBtn: { flex: 1, paddingVertical: 14, borderRadius: 100, borderWidth: 1, borderColor: colors.emergency, alignItems: "center", justifyContent: "center" },
+  cancelText: { color: colors.emergency, fontWeight: "800", fontSize: 14 },
+  payBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.primary, paddingVertical: 14, borderRadius: 100 },
+  payText: { color: colors.onPrimary, fontWeight: "800", fontSize: 15 },
 });
