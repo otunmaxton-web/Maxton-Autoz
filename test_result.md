@@ -103,7 +103,29 @@
 #====================================================================================================
 
 frontend:
-  - task: "Customer Home Page - 10 Section Dashboard"
+  - task: "Customer Vehicles Screen — banking-app polish"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(customer)/vehicles.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Rewrote vehicles screen to match banking-app symmetry. Hero (Navy/White) with chevron-back + car-sport brand icon + 'My garage' title + dynamic vehicles-saved pill. VEHICLES section with empty state card (icon + title + sub) OR list of vehicle rows (car icon, year/make/model, PRIMARY pill on first item, plate chip + color, trash icon delete with confirm dialog). ADD A VEHICLE form card with 2-col Make/Model, 2-col Year (numeric, 4-digit max)/Color, 6 color swatches (quick-pick), full-width Plate (auto-uppercase), submit button with + icon. Pull-to-refresh. KeyboardAvoidingView. Semantic theme tokens throughout. testIDs preserved: vehicles-screen, nav-back, vehicle-<id>, del-<id>, form-make/model/year/color/plate, add-vehicle-submit."
+
+  - task: "Provider Verification Screen — banking-app polish"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(provider)/verification.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Rewrote verification screen to match banking-app symmetry. Hero (Navy/White) with chevron-back + shield-checkmark brand icon + 'Pro verification' title + subtitle + inline PROGRESS BAR (X/5 documents approved · Y%). Replaced all emoji icons with Ionicons (card-outline, id-card-outline, document-text-outline, shield-checkmark-outline, camera-outline, cloud-upload-outline, lock-closed-outline, etc.). STATUS section with semantic-colored status card (not_started/pending/approved/rejected). REQUIRED DOCUMENTS section with 5 doc cards: each has Ionicon + title + desc + tinted status pill (color-coded), labeled number input (auto-uppercase), labeled expiry input, dynamic expiry validity row (expired/expires-soon/valid days), navy 'Upload photo' button (renders 'Re-upload' if previous attempt, 'Approved' grey if approved). DATA SECURITY tip card with lock icon + apostrophes safely escaped. Pull-to-refresh + KeyboardAvoidingView. All testIDs preserved: verification-screen, nav-back, doc-<key>, num-<key>, exp-<key>, upload-<key>."
     implemented: true
     working: "NA"
     file: "/app/frontend/app/(customer)/home.tsx"
