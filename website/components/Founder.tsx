@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Quote, Linkedin, Mail, ArrowRight, ShieldCheck, MapPin } from "lucide-react";
-import founder from "@/public/founder.jpg";
+import founder from "@/public/founder-clean.jpg";
 
 export default function Founder() {
   return (
@@ -114,8 +114,7 @@ export default function Founder() {
                     alt="Moyosore David — Founder & CEO, Maxton Autoz"
                     fill
                     sizes="(min-width: 1024px) 480px, 90vw"
-                    className="object-cover"
-                    style={{ objectPosition: "85% center", transform: "scale(1.55)", transformOrigin: "75% 45%" }}
+                    className="object-cover object-[50%_15%]"
                     priority={false}
                   />
                 </div>

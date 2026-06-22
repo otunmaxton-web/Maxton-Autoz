@@ -49,12 +49,11 @@ const SERVICES = [
 
 export default function Services() {
   return (
-    <section id="services" className="section bg-ink-50">
+    <section id="services" className="section bg-white">
       <div className="container-page">
-        <div className="max-w-2xl">
-          <span className="eyebrow">• Services</span>
-          <h2 className="h2 mt-3 text-navy">Every roadside scenario, one app.</h2>
-          <p className="mt-4 text-ink-500 text-base md:text-lg max-w-xl">
+        <div className="max-w-3xl">
+          <h2 className="h2 text-navy">Explore what you can do with Maxton</h2>
+          <p className="mt-4 text-ink-500 text-base md:text-lg max-w-2xl">
             Transparent flat rates. Verified providers. Insured payouts. Whether it&rsquo;s a flat tire on the Third Mainland or a dead battery in Ikeja — we route the closest pro to you.
           </p>
         </div>
@@ -63,7 +62,7 @@ export default function Services() {
           {SERVICES.map(({ Icon, name, desc, price, eta, badge }) => (
             <div
               key={name}
-              className="group relative card p-7 transition hover:-translate-y-1 hover:shadow-cardLg"
+              className="group relative rounded-2xl bg-ink-50 hover:bg-white border border-transparent hover:border-ink-200 hover:shadow-cardLg transition p-7"
             >
               {badge && (
                 <div className="absolute -top-2.5 left-7 rounded-full bg-navy px-2.5 py-1 text-[9px] font-black uppercase tracking-[0.18em] text-white">
@@ -71,17 +70,20 @@ export default function Services() {
                 </div>
               )}
               <div className="flex items-start justify-between">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-navy/5 text-navy">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-navy shadow-card">
                   <Icon size={22} />
                 </div>
                 <ArrowUpRight size={18} className="text-ink-300 transition group-hover:text-navy" />
               </div>
               <h3 className="h3 mt-5 text-navy">{name}</h3>
               <p className="mt-2.5 text-sm text-ink-500 leading-relaxed">{desc}</p>
-              <div className="mt-6 flex items-center justify-between border-t border-ink-100 pt-4">
+              <div className="mt-6 flex items-center justify-between border-t border-ink-200 pt-4">
                 <span className="text-sm font-extrabold text-navy">{price}</span>
                 <span className="text-xs font-semibold text-ink-500">ETA {eta}</span>
               </div>
+              <button className="mt-5 inline-flex items-center justify-center rounded-full bg-white border border-ink-200 px-4 py-2 text-[12px] font-bold text-navy hover:bg-navy hover:text-white hover:border-navy transition">
+                Details
+              </button>
             </div>
           ))}
         </div>

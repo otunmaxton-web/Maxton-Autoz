@@ -869,6 +869,21 @@ video {
 .top-6 {
   top: 1.5rem;
 }
+.-bottom-20 {
+  bottom: -5rem;
+}
+.-right-20 {
+  right: -5rem;
+}
+.bottom-5 {
+  bottom: 1.25rem;
+}
+.left-5 {
+  left: 1.25rem;
+}
+.right-5 {
+  right: 1.25rem;
+}
 .isolate {
   isolation: isolate;
 }
@@ -877,6 +892,9 @@ video {
 }
 .z-50 {
   z-index: 50;
+}
+.z-30 {
+  z-index: 30;
 }
 .order-1 {
   order: 1;
@@ -946,6 +964,9 @@ video {
 .mt-9 {
   margin-top: 2.25rem;
 }
+.mt-10 {
+  margin-top: 2.5rem;
+}
 .block {
   display: block;
 }
@@ -969,6 +990,9 @@ video {
 }
 .aspect-\[4\/5\] {
   aspect-ratio: 4/5;
+}
+.aspect-\[5\/4\] {
+  aspect-ratio: 5/4;
 }
 .h-1 {
   height: 0.25rem;
@@ -1014,6 +1038,9 @@ video {
 }
 .h-px {
   height: 1px;
+}
+.h-72 {
+  height: 18rem;
 }
 .min-h-screen {
   min-height: 100vh;
@@ -1069,6 +1096,9 @@ video {
 .w-full {
   width: 100%;
 }
+.w-72 {
+  width: 18rem;
+}
 .max-w-2xl {
   max-width: 42rem;
 }
@@ -1106,6 +1136,10 @@ video {
 }
 .-rotate-\[28deg\] {
   --tw-rotate: -28deg;
+  transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
+}
+.rotate-180 {
+  --tw-rotate: 180deg;
   transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
 }
 .scale-\[1\.05\] {
@@ -1202,6 +1236,9 @@ video {
 .gap-y-10 {
   row-gap: 2.5rem;
 }
+.gap-y-3 {
+  row-gap: 0.75rem;
+}
 .space-y-2\.5 > :not([hidden]) ~ :not([hidden]) {
   --tw-space-y-reverse: 0;
   margin-top: calc(0.625rem * calc(1 - var(--tw-space-y-reverse)));
@@ -1296,6 +1333,12 @@ video {
 .border-white\/15 {
   border-color: rgb(255 255 255 / 0.15);
 }
+.border-white\/20 {
+  border-color: rgb(255 255 255 / 0.2);
+}
+.border-transparent {
+  border-color: transparent;
+}
 .bg-black\/30 {
   background-color: rgb(0 0 0 / 0.3);
 }
@@ -1366,6 +1409,12 @@ video {
 .bg-white\/95 {
   background-color: rgb(255 255 255 / 0.95);
 }
+.bg-gold\/15 {
+  background-color: rgb(224 185 106 / 0.15);
+}
+.bg-navy\/95 {
+  background-color: rgb(10 37 64 / 0.95);
+}
 .bg-\[radial-gradient\(circle_at_top_right\2c _rgba\(90\2c 168\2c 255\2c 0\.18\)\2c _transparent_50\%\)\] {
   background-image: radial-gradient(circle at top right, rgba(90,168,255,0.18), transparent 50%);
 }
@@ -1383,6 +1432,9 @@ video {
 }
 .bg-gradient-to-t {
   background-image: linear-gradient(to top, var(--tw-gradient-stops));
+}
+.bg-\[radial-gradient\(circle_at_30\%_20\%\2c rgba\(255\2c 255\2c 255\2c 0\.18\)\2c transparent_55\%\)\] {
+  background-image: radial-gradient(circle at 30% 20%,rgba(255,255,255,0.18),transparent 55%);
 }
 .from-navy {
   --tw-gradient-from: #0A2540 var(--tw-gradient-from-position);
@@ -1456,6 +1508,10 @@ video {
   --tw-gradient-to: rgb(10 37 64 / 0)  var(--tw-gradient-to-position);
   --tw-gradient-stops: var(--tw-gradient-from), rgb(10 37 64 / 0.65) var(--tw-gradient-via-position), var(--tw-gradient-to);
 }
+.via-white {
+  --tw-gradient-to: rgb(255 255 255 / 0)  var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), #fff var(--tw-gradient-via-position), var(--tw-gradient-to);
+}
 .to-navy {
   --tw-gradient-to: #0A2540 var(--tw-gradient-to-position);
 }
@@ -1474,6 +1530,9 @@ video {
 .to-white\/85 {
   --tw-gradient-to: rgb(255 255 255 / 0.85) var(--tw-gradient-to-position);
 }
+.to-navy-soft\/40 {
+  --tw-gradient-to: rgb(230 236 243 / 0.4) var(--tw-gradient-to-position);
+}
 .bg-clip-text {
   -webkit-background-clip: text;
           background-clip: text;
@@ -1485,6 +1544,10 @@ video {
 .object-\[78\%_center\] {
   -o-object-position: 78% center;
      object-position: 78% center;
+}
+.object-\[50\%_15\%\] {
+  -o-object-position: 50% 15%;
+     object-position: 50% 15%;
 }
 .p-10 {
   padding: 2.5rem;
@@ -1590,6 +1653,14 @@ video {
   padding-top: 1.25rem;
   padding-bottom: 1.25rem;
 }
+.px-6 {
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+}
+.py-3\.5 {
+  padding-top: 0.875rem;
+  padding-bottom: 0.875rem;
+}
 .pb-20 {
   padding-bottom: 5rem;
 }
@@ -1613,6 +1684,12 @@ video {
 }
 .pt-6 {
   padding-top: 1.5rem;
+}
+.pb-16 {
+  padding-bottom: 4rem;
+}
+.pt-10 {
+  padding-top: 2.5rem;
 }
 .text-left {
   text-align: left;
@@ -1676,6 +1753,13 @@ video {
   font-size: 0.75rem;
   line-height: 1rem;
 }
+.text-5xl {
+  font-size: 3rem;
+  line-height: 1;
+}
+.text-\[14px\] {
+  font-size: 14px;
+}
 .font-black {
   font-weight: 900;
 }
@@ -1706,6 +1790,9 @@ video {
 .leading-tight {
   line-height: 1.25;
 }
+.leading-\[0\.98\] {
+  line-height: 0.98;
+}
 .tracking-\[-0\.025em\] {
   letter-spacing: -0.025em;
 }
@@ -1732,6 +1819,9 @@ video {
 }
 .tracking-wider {
   letter-spacing: 0.05em;
+}
+.tracking-\[-0\.035em\] {
+  letter-spacing: -0.035em;
 }
 .text-amber-500 {
   --tw-text-opacity: 1;
@@ -1817,6 +1907,12 @@ video {
 .underline {
   text-decoration-line: underline;
 }
+.underline-offset-2 {
+  text-underline-offset: 2px;
+}
+.underline-offset-4 {
+  text-underline-offset: 4px;
+}
 .opacity-30 {
   opacity: 0.3;
 }
@@ -1890,6 +1986,21 @@ video {
 
 /* Custom font loading via Google Fonts will be done in layout */
 
+.placeholder\:text-ink-500::-moz-placeholder {
+  --tw-text-opacity: 1;
+  color: rgb(92 107 122 / var(--tw-text-opacity, 1));
+}
+
+.placeholder\:text-ink-500::placeholder {
+  --tw-text-opacity: 1;
+  color: rgb(92 107 122 / var(--tw-text-opacity, 1));
+}
+
+.focus-within\:border-navy:focus-within {
+  --tw-border-opacity: 1;
+  border-color: rgb(10 37 64 / var(--tw-border-opacity, 1));
+}
+
 .hover\:-translate-y-1:hover {
   --tw-translate-y: -0.25rem;
   transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
@@ -1900,6 +2011,16 @@ video {
   border-color: rgb(255 255 255 / var(--tw-border-opacity, 1));
 }
 
+.hover\:border-navy:hover {
+  --tw-border-opacity: 1;
+  border-color: rgb(10 37 64 / var(--tw-border-opacity, 1));
+}
+
+.hover\:border-ink-200:hover {
+  --tw-border-opacity: 1;
+  border-color: rgb(226 230 236 / var(--tw-border-opacity, 1));
+}
+
 .hover\:bg-black\/50:hover {
   background-color: rgb(0 0 0 / 0.5);
 }
@@ -1907,6 +2028,30 @@ video {
 .hover\:bg-ink-50:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(248 249 251 / var(--tw-bg-opacity, 1));
+}
+
+.hover\:bg-navy-deep:hover {
+  --tw-bg-opacity: 1;
+  background-color: rgb(6 26 48 / var(--tw-bg-opacity, 1));
+}
+
+.hover\:bg-ink-100:hover {
+  --tw-bg-opacity: 1;
+  background-color: rgb(241 244 248 / var(--tw-bg-opacity, 1));
+}
+
+.hover\:bg-navy:hover {
+  --tw-bg-opacity: 1;
+  background-color: rgb(10 37 64 / var(--tw-bg-opacity, 1));
+}
+
+.hover\:bg-white:hover {
+  --tw-bg-opacity: 1;
+  background-color: rgb(255 255 255 / var(--tw-bg-opacity, 1));
+}
+
+.hover\:bg-white\/5:hover {
+  background-color: rgb(255 255 255 / 0.05);
 }
 
 .hover\:text-navy:hover {
@@ -1928,6 +2073,12 @@ video {
 .focus\:border-navy:focus {
   --tw-border-opacity: 1;
   border-color: rgb(10 37 64 / var(--tw-border-opacity, 1));
+}
+
+.active\:scale-\[0\.98\]:active {
+  --tw-scale-x: 0.98;
+  --tw-scale-y: 0.98;
+  transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
 }
 
 .disabled\:opacity-60:disabled {
@@ -1956,12 +2107,28 @@ video {
 
 @media (min-width: 768px) {
 
+  .md\:bottom-6 {
+    bottom: 1.5rem;
+  }
+
+  .md\:left-auto {
+    left: auto;
+  }
+
+  .md\:right-6 {
+    right: 1.5rem;
+  }
+
   .md\:col-span-2 {
     grid-column: span 2 / span 2;
   }
 
   .md\:col-span-4 {
     grid-column: span 4 / span 4;
+  }
+
+  .md\:aspect-\[4\/3\] {
+    aspect-ratio: 4/3;
   }
 
   .md\:h-20 {
@@ -2030,6 +2197,14 @@ video {
     padding-top: 6rem;
   }
 
+  .md\:pb-20 {
+    padding-bottom: 5rem;
+  }
+
+  .md\:pt-16 {
+    padding-top: 4rem;
+  }
+
   .md\:text-3xl {
     font-size: 1.875rem;
     line-height: 2.25rem;
@@ -2048,6 +2223,11 @@ video {
   .md\:text-lg {
     font-size: 1.125rem;
     line-height: 1.75rem;
+  }
+
+  .md\:text-6xl {
+    font-size: 3.75rem;
+    line-height: 1;
   }
 }
 
@@ -2113,6 +2293,10 @@ video {
     gap: 4rem;
   }
 
+  .lg\:gap-12 {
+    gap: 3rem;
+  }
+
   .lg\:from-transparent {
     --tw-gradient-from: transparent var(--tw-gradient-from-position);
     --tw-gradient-to: rgb(0 0 0 / 0) var(--tw-gradient-to-position);
@@ -2125,6 +2309,21 @@ video {
 
   .lg\:text-left {
     text-align: left;
+  }
+
+  .lg\:text-\[68px\] {
+    font-size: 68px;
+  }
+}
+
+@media (min-width: 1280px) {
+
+  .xl\:col-span-5 {
+    grid-column: span 5 / span 5;
+  }
+
+  .xl\:col-span-7 {
+    grid-column: span 7 / span 7;
   }
 }
 

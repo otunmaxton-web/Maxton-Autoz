@@ -29,15 +29,15 @@ export default function Header() {
   return (
     <header
       className={clsx(
-        "sticky top-0 z-50 w-full transition-all",
+        "sticky top-0 z-50 w-full transition-all border-b",
         scrolled
-          ? "border-b border-ink-200/80 bg-white/85 backdrop-blur-md"
-          : "bg-transparent",
+          ? "border-white/10 bg-navy/95 backdrop-blur-md"
+          : "border-transparent bg-navy",
       )}
     >
       <div className="container-page flex h-16 md:h-20 items-center justify-between">
         <Link href="/" aria-label="Maxton Autoz home">
-          <Logo />
+          <Logo light />
         </Link>
 
         <nav className="hidden lg:flex items-center gap-1">
@@ -45,7 +45,7 @@ export default function Header() {
             <Link
               key={n.href}
               href={n.href}
-              className="px-3.5 py-2 text-sm font-semibold text-ink-700 transition hover:text-navy"
+              className="px-3.5 py-2 text-sm font-semibold text-white/80 transition hover:text-white"
             >
               {n.label}
             </Link>
@@ -53,17 +53,17 @@ export default function Header() {
         </nav>
 
         <div className="hidden lg:flex items-center gap-2">
-          <Link href="/contact" className="text-sm font-semibold text-ink-700 hover:text-navy px-3">
+          <Link href="/contact" className="text-sm font-semibold text-white/80 hover:text-white px-3">
             Sign in
           </Link>
-          <Link href="/#download" className="btn-primary !py-2.5 !px-5 text-[13px]">
-            Get the app
+          <Link href="/#download" className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-[13px] font-bold text-navy transition hover:bg-ink-100 active:scale-[0.98]">
+            Sign up
           </Link>
         </div>
 
         <button
           aria-label="Toggle menu"
-          className="lg:hidden inline-flex h-10 w-10 items-center justify-center rounded-full border border-ink-200 bg-white"
+          className="lg:hidden inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white"
           onClick={() => setOpen((o) => !o)}
         >
           {open ? <X size={18} /> : <Menu size={18} />}
@@ -71,14 +71,14 @@ export default function Header() {
       </div>
 
       {open && (
-        <div className="lg:hidden border-t border-ink-200 bg-white">
+        <div className="lg:hidden border-t border-white/10 bg-navy">
           <div className="container-page py-4 flex flex-col gap-1">
             {NAV.map((n) => (
               <Link
                 key={n.href}
                 href={n.href}
                 onClick={() => setOpen(false)}
-                className="rounded-xl px-4 py-3 text-base font-semibold text-ink-700 hover:bg-ink-50"
+                className="rounded-xl px-4 py-3 text-base font-semibold text-white/85 hover:bg-white/5"
               >
                 {n.label}
               </Link>
@@ -86,9 +86,9 @@ export default function Header() {
             <Link
               href="/#download"
               onClick={() => setOpen(false)}
-              className="btn-primary mt-2 w-full !py-3.5"
+              className="mt-2 w-full inline-flex items-center justify-center rounded-full bg-white px-5 py-3.5 text-[14px] font-bold text-navy"
             >
-              Get the app
+              Sign up
             </Link>
           </div>
         </div>
