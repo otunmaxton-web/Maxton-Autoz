@@ -2,7 +2,34 @@
 
 > **Important:** every command below runs on **YOUR computer**, not inside Emergent. I cannot run them for you because I don't have access to your GitHub, Vercel, or DNS accounts.
 
-The Next.js project at `/app/website` is **already** git-initialised, lint-clean, and Vercel-ready. You only need to push it and connect a domain.
+The Next.js project at `/app/website` is **already** git-initialised, lint-clean, and Vercel-ready. The contact form is wired to a self-contained **Python serverless function** (`api/contact.py`), so the website runs entirely on Vercel — **no separate backend host required.**
+
+---
+
+## 🐍 The Python serverless function
+
+`api/contact.py` is a Vercel-native Python function. It:
+
+- Receives `POST /api/contact` with `{ name, email, phone, topic, message }`
+- Validates payload (email regex, length limits, allowed topic enum)
+- Persists to MongoDB if `MONGODB_URI` env var is set
+- Sends an email via SendGrid if `SENDGRID_API_KEY` + `SENDGRID_FROM_EMAIL` env vars are set
+- Always logs to stdout (visible in Vercel → Project → Logs)
+- Returns `{ ok: true, id: "msg_xxxx", stored: bool, emailed: bool }`
+
+Python deps (just `pymongo` for Mongo support) live in `requirements.txt`. Vercel installs them automatically.
+
+### Environment variables (Vercel → Settings → Environment Variables)
+
+| Variable | Required? | Description |
+|---|---|---|
+| `MONGODB_URI` | optional | `mongodb+srv://user:pw@cluster.mongodb.net/` (or any standard URI) |
+| `MONGODB_DB` | optional | DB name (default `maxton_autoz`) |
+| `SENDGRID_API_KEY` | optional | `SG.xxxxxxxx` |
+| `SENDGRID_FROM_EMAIL` | optional | Verified sender, e.g. `noreply@maxtonautoz.com` |
+| `CONTACT_TO_EMAIL` | optional | Inbox for submissions (default `hello@maxtonautoz.com`) |
+
+Without any env vars, contact submissions are **logged** to Vercel's Function Logs — you can still see every message there even before you wire Mongo or SendGrid.
 
 ---
 
@@ -25,16 +52,18 @@ The Next.js project at `/app/website` is **already** git-initialised, lint-clean
 5. Click **Deploy** → wait ~90 seconds
 6. You'll get a live URL like `https://maxton-autoz-website-xxxx.vercel.app`
 
-### 3. Set the backend URL
-In the Vercel project → **Settings → Environment Variables**, add:
+### 3. Set environment variables (optional but recommended)
+In the Vercel project → **Settings → Environment Variables**, add any of these you have:
 
 | Name | Value | Environment |
 |------|-------|-------------|
-| `BACKEND_URL` | `https://api.maxtonautoz.com` *(or your live FastAPI URL)* | Production |
+| `MONGODB_URI` | your MongoDB Atlas URI | Production |
+| `MONGODB_DB` | `maxton_autoz` (default) | Production |
+| `SENDGRID_API_KEY` | `SG.xxx...` | Production |
+| `SENDGRID_FROM_EMAIL` | `noreply@maxtonautoz.com` (verified sender) | Production |
+| `CONTACT_TO_EMAIL` | `hello@maxtonautoz.com` (where submissions land) | Production |
 
-Then **Settings → Deployments → Redeploy** the latest build so the env picks up.
-
-> If you don't have a public FastAPI URL yet, deploy the backend separately (Render, Railway, Fly.io, or Vercel Functions) and put that URL here. Without this, the **contact form** won't reach your backend.
+Then **Deployments → Redeploy** so the env picks up. Without any of these, the contact form still works — submissions are logged in **Vercel → Project → Logs** (filter by function `api/contact`).
 
 ### 4. Add `maxtonautoz.com` (or your domain)
 1. Vercel → your project → **Settings → Domains**
@@ -114,14 +143,18 @@ dig +short www.maxtonautoz.com     # should return cname.vercel-dns.com
 # 2. Site loads with HTTPS
 curl -I https://maxtonautoz.com    # should return 200 OK with strict-transport-security
 
-# 3. Contact form posts through
+# 3. Contact form posts through (uses the Python serverless function)
 curl -X POST https://maxtonautoz.com/api/contact \
   -H 'Content-Type: application/json' \
   -d '{"name":"Test","email":"test@example.com","topic":"general","message":"Hello"}'
-# Expected: {"ok":true,"id":"msg_..."}
+# Expected: {"ok":true,"id":"msg_...","stored":<bool>,"emailed":<bool>}
+
+# 4. Verify Python runtime cold-start (first call may take 1-2s, subsequent <200ms)
+time curl -s https://maxtonautoz.com/api/contact     # GET = healthcheck
+# Expected: {"ok":true,"endpoint":"contact","method":"POST"}
 ```
 
-If step 3 returns `502` or `network_error`, the `BACKEND_URL` env var on Vercel isn't pointing at a live FastAPI host. Deploy the backend first.
+If step 3 returns `502` or `internal_error`, check **Vercel → Project → Logs** filtered to the `api/contact` function — the Python error trace will be there.
 
 ---
 

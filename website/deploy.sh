@@ -18,7 +18,9 @@ set -euo pipefail
 
 REPO_NAME="${REPO_NAME:-maxton-autoz-website}"
 DOMAIN="${DOMAIN:-maxtonautoz.com}"
-BACKEND_URL="${BACKEND_URL:-https://api.maxtonautoz.com}"
+MONGODB_URI="${MONGODB_URI:-}"
+SENDGRID_API_KEY="${SENDGRID_API_KEY:-}"
+SENDGRID_FROM_EMAIL="${SENDGRID_FROM_EMAIL:-}"
 
 echo "==> Step 1/5  Authenticate GitHub & Vercel"
 gh auth status >/dev/null 2>&1 || gh auth login
@@ -33,7 +35,9 @@ gh repo create "$REPO_NAME" --public --source=. --remote=origin --push
 
 echo "==> Step 3/5  Link & deploy to Vercel (production)"
 vercel link --yes --project "$REPO_NAME" >/dev/null 2>&1 || true
-vercel env add BACKEND_URL production <<< "$BACKEND_URL" || true
+[ -n "$MONGODB_URI" ] && vercel env add MONGODB_URI production <<< "$MONGODB_URI" || true
+[ -n "$SENDGRID_API_KEY" ] && vercel env add SENDGRID_API_KEY production <<< "$SENDGRID_API_KEY" || true
+[ -n "$SENDGRID_FROM_EMAIL" ] && vercel env add SENDGRID_FROM_EMAIL production <<< "$SENDGRID_FROM_EMAIL" || true
 vercel --prod --yes
 
 echo "==> Step 4/5  Attach custom domain"
