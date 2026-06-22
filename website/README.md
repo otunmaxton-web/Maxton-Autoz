@@ -1,137 +1,137 @@
 # Maxton Autoz — Marketing Website
 
-A separate Next.js 14 + TypeScript + Tailwind CSS marketing website for **Maxton Autoz**, the premium roadside assistance & on-demand mechanic platform.
+A separate Next.js 14 + TypeScript + Tailwind CSS marketing website for **Maxton Autoz**, the premium Nigerian roadside assistance & on-demand mechanic platform.
 
-Built to match the app's banking-grade brand (Navy `#0A2540` + White, Plus Jakarta Sans display + Inter body, Lucide icons), with marketing-grade photography & motion.
+Brand identity: silver-on-navy **Maxton Autoz & Services** logo (`/public/logo.png`), Navy `#0A2540` + White palette, Plus Jakarta Sans + Inter typography, Lucide icons.
 
 ---
 
-## Stack
-- **Next.js 14.2** (App Router, RSC, static export-friendly)
-- **React 18.3**
-- **TypeScript 5**
-- **Tailwind CSS 3.4** (custom theme tokens)
-- **Lucide React** (icon system)
-- **Google Fonts** (Inter + Plus Jakarta Sans, self-served via `<link>`)
+## 🚀 Deploy to Vercel (5 minutes)
+
+This project is **production-ready for Vercel** out-of-the-box. `vercel.json` and `next.config.mjs` are pre-configured.
+
+### Step 1 — Push to GitHub
+```bash
+cd /app/website
+git init && git add -A && git commit -m "Initial: Maxton Autoz marketing site"
+git branch -M main
+git remote add origin git@github.com:YOUR_USER/maxton-autoz-website.git
+git push -u origin main
+```
+
+> If this folder lives inside a larger monorepo at `/app/website`, that's fine — Vercel supports root directory configuration. Step 2 below covers it.
+
+### Step 2 — Import into Vercel
+1. Go to **<https://vercel.com/new>** → "Import Git Repository" → pick the repo you just pushed.
+2. If this is a monorepo, set **Root Directory = `website`** (or `/app/website` depending on your repo layout).
+3. **Framework Preset:** `Next.js` (auto-detected).
+4. **Build command:** `yarn build` (default — already in `vercel.json`).
+5. **Install command:** `yarn install`.
+6. **Output directory:** leave default (`.next`).
+
+### Step 3 — Environment variables
+In **Project Settings → Environment Variables**, add:
+
+| Key | Value | Where used |
+|---|---|---|
+| `BACKEND_URL` | `https://your-fastapi-host.example.com` | `app/api/contact/route.ts` |
+
+> The contact form on the website POSTs to `/api/contact` (Next.js route handler), which forwards to your FastAPI backend at `BACKEND_URL/api/contact`. If you don't set this, it falls back to `http://localhost:8001` (only useful for local dev).
+
+### Step 4 — Custom domain
+Project Settings → **Domains** → add `maxtonautoz.com` (or your domain). Vercel auto-issues SSL via Let's Encrypt within seconds.
+
+### Step 5 — Click Deploy 🎉
+First build takes ~60-90 seconds. Subsequent pushes to `main` auto-deploy.
+
+### One-click button (after pushing to GitHub)
+Replace `YOUR_USER/REPO` below and paste into your GitHub README:
+```
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FYOUR_USER%2FREPO&project-name=maxton-autoz-website&framework=nextjs&root-directory=website&env=BACKEND_URL&envDescription=URL+of+the+Maxton+FastAPI+backend+for+the+contact+form)
+```
+
+---
+
+## ✉️ Contact form (wired to FastAPI)
+
+```
+ContactSection.tsx  ─POST─►  Next /api/contact  ─POST─►  FastAPI /api/contact  ─►  MongoDB.contact_messages
+                                                                ▲
+                                                                └── optionally fan-out via SendGrid if SENDGRID_API_KEY set
+```
+
+- **Frontend** (`components/ContactSection.tsx`): client-side form, optimistic states, inline error feedback.
+- **Next.js route** (`app/api/contact/route.ts`): server-side, never exposes the backend URL to the browser.
+- **FastAPI endpoint** (`/app/backend/server.py`, `POST /api/contact`): pydantic validation, MongoDB insert, optional SendGrid notification.
+
+Tested end-to-end:
+```bash
+curl -X POST https://your-site.vercel.app/api/contact \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Test","email":"t@x.com","topic":"general","message":"Hello"}'
+# → {"ok":true,"id":"msg_..."}
+```
+
+To enable email notifications, set `SENDGRID_API_KEY` + `SENDGRID_FROM_EMAIL` env vars on the backend. Without them, submissions are stored in `db.contact_messages` and printed to `backend.err.log`.
+
+---
+
+## 🎨 Real content (swap when ready)
+
+The site ships with professional placeholder content — easy to replace as real data lands.
+
+| What | File | Variable |
+|---|---|---|
+| Service names + ₦ prices | `components/Services.tsx` | `SERVICES` |
+| Pricing plans | `components/Membership.tsx` | `PLANS` |
+| Stats counters | `components/Stats.tsx` | `STATS` |
+| Testimonials | `components/Testimonials.tsx` | `TESTIMONIALS` |
+| FAQs | `components/Faq.tsx` | `FAQS` |
+| Cities | `components/Coverage.tsx` | `CITIES` |
+| Trust strip | `components/Marquee.tsx` | `ITEMS` |
+| Phone / email / address | `components/Footer.tsx` + `components/ContactSection.tsx` | inline |
+| Hero / Section photography | inline `<Image src=…>` in `Hero.tsx`, `HowItWorks.tsx`, `BecomeProTeaser.tsx`, `Coverage.tsx` | swap URLs |
+| Logo | `public/logo.png` | replace file |
+
+**Partner logos** — not currently rendered. To add a "Trusted by" strip (e.g., insurance partners, dealerships):
+1. Drop monochrome SVG logos into `public/partners/*.svg`
+2. Create `components/Partners.tsx` rendering them in a flex row
+3. Insert `<Partners />` between `<Marquee />` and `<Services />` in `app/page.tsx`.
+
+---
 
 ## File layout
 ```
 /app/website
 ├── app/
-│   ├── layout.tsx               # Root layout — Header + Footer wrap
-│   ├── page.tsx                 # Home — composes 13 marketing sections
-│   ├── globals.css              # Tailwind base + utility tokens
-│   ├── become-a-pro/page.tsx    # Provider acquisition page
-│   ├── faq/page.tsx             # FAQ help-center
-│   └── contact/page.tsx         # Contact form + details
-├── components/
-│   ├── Header.tsx               # Sticky responsive nav + mobile drawer
-│   ├── Footer.tsx               # Footer with sitemap, contact, social
-│   ├── Logo.tsx
-│   ├── Hero.tsx                 # Full-bleed photo hero + dispatch card
-│   ├── Marquee.tsx              # Trust-strip auto-scrolling tags
-│   ├── Services.tsx             # 6-card service grid with badges
-│   ├── HowItWorks.tsx           # 4-step accordion with photo testimonial
-│   ├── WhyMaxton.tsx            # 6-reason value-prop grid
-│   ├── Stats.tsx                # Navy stats band
-│   ├── Membership.tsx           # 3-tier pricing (Free / Premium / Fleet)
-│   ├── BecomeProTeaser.tsx      # Provider acquisition card
-│   ├── Testimonials.tsx         # 3-quote review cards
-│   ├── Coverage.tsx             # Cities grid + Lagos photo
-│   ├── Faq.tsx                  # 8-question accordion (client)
-│   ├── ContactSection.tsx       # Form + contact details (client)
-│   └── DownloadCta.tsx          # App-store download + phone mockup
+│   ├── layout.tsx, page.tsx, globals.css
+│   ├── become-a-pro/page.tsx
+│   ├── faq/page.tsx
+│   ├── contact/page.tsx
+│   └── api/contact/route.ts   ← Next.js route handler → FastAPI
+├── components/                ← 14 marketing components
+├── public/
+│   └── logo.png               ← Real Maxton Autoz & Services logo
 ├── tailwind.config.js
 ├── next.config.mjs
+├── vercel.json                ← Vercel build config
 └── package.json
 ```
 
 ## Local dev
-
 ```bash
 cd /app/website
 yarn install
 yarn dev          # http://localhost:4000
 ```
-
-The dev server runs on port **4000** (configured in `package.json` `dev` script) so it doesn't conflict with the Expo app on port 3000.
-
-A supervisor program `website` is registered (`/etc/supervisor/conf.d/website.conf`) and auto-starts the dev server in the background.
-
-```bash
-sudo supervisorctl status website
-sudo supervisorctl restart website
-tail -f /var/log/supervisor/website.out.log
-```
+Supervisor (already configured) runs it in the background. `sudo supervisorctl restart website` after edits.
 
 ## Production build
-
 ```bash
-cd /app/website
-yarn build
-yarn start        # http://localhost:4000
+yarn build && yarn start    # http://localhost:4000
 ```
 
-## Deploy
-
-### Vercel (recommended — one-click)
-1. Push `/app/website` to GitHub as its own repo (or use the same repo with `Root Directory = /app/website`).
-2. Import in Vercel → it auto-detects Next.js → click Deploy.
-3. Add a custom domain (e.g. `maxtonautoz.com`).
-
-### Netlify / Cloudflare Pages
-Both natively support Next.js 14 App Router. Set build command `yarn build`, output `.next`.
-
-### Self-hosted Docker
-```dockerfile
-FROM node:20-alpine
-WORKDIR /app
-COPY package.json yarn.lock ./
-RUN yarn install --frozen-lockfile
-COPY . .
-RUN yarn build
-EXPOSE 4000
-CMD ["yarn", "start"]
-```
-
-## Sections rendered on `/` (home)
-1. **Hero** — full-bleed luxury-car-at-night photo, headline "Stranded? We're on our way — in 15 minutes.", live dispatch card mock
-2. **Marquee** — auto-scrolling trust strip
-3. **Services** — 6 service cards (Tow / Mechanic / Battery / Tire / Lockout / Rental) with flat NGN pricing
-4. **How it works** — 4 steps + portrait of a driver mid-rescue + customer testimonial overlay
-5. **Why Maxton** — 6 value-prop tiles
-6. **Stats** — 10,800+ rescues / 15 min ETA / 4.9★ / 24/7
-7. **Membership** — Free / Premium ₦4,999 / Fleet (custom) pricing tiles
-8. **Become a Pro teaser** — full-photo CTA card with earnings stats
-9. **Testimonials** — 3 reviews from Lagos drivers
-10. **Coverage** — Lagos skyline + cities expansion grid
-11. **FAQ** — 8-question accordion
-12. **Contact** — form + dispatch hotline / HQ details
-13. **Download CTA** — App Store + Google Play badges + phone mockup
-
-## Tweak content
-- **Service prices / names** — `components/Services.tsx` (SERVICES array)
-- **Plans** — `components/Membership.tsx` (PLANS array)
-- **Cities** — `components/Coverage.tsx` (CITIES array)
-- **FAQs** — `components/Faq.tsx` (FAQS array)
-- **Testimonials** — `components/Testimonials.tsx` (TESTIMONIALS array)
-- **Stats** — `components/Stats.tsx` (STATS array)
-- **Footer links / contact** — `components/Footer.tsx`
-
-## Wire contact form to your backend
-The `ContactSection` form currently simulates a submission with a 800ms delay. To hook it to the Maxton FastAPI backend (`/app/backend/server.py`), add an API route inside the website (e.g. `app/api/contact/route.ts`) that forwards `POST` to your backend.
-
-## Brand tokens (Tailwind)
-```js
-navy:        "#0A2540"  // primary brand
-navy.deep:   "#061A30"
-navy.soft:   "#E6ECF3"  // primary-tint backdrop
-ember:       "#D03A2D"  // emergency accent
-ink.50–900:  warm cool-gray scale used for text + borders
-```
-
-## Notes / Known gotchas
-- **Port 3000 is taken by the Expo app.** This website runs on **4000**. The Emergent ingress only exposes 3000 publicly — to give your stakeholders a live preview, deploy to Vercel (5-minute setup).
-- **Images** are loaded directly from Unsplash/Pexels CDNs (whitelisted in `next.config.mjs` `remotePatterns`). For production, consider uploading them to your own CDN / using `next/image` with local files.
-- **Contact form is mocked** — wire to your backend or use a service like Resend / FormSubmit / Netlify Forms before launch.
-- **App Store badges link to `#`** — replace with your real store URLs.
+## Known constraints
+- Port 4000 is **internal-only** in this preview environment (Emergent ingress exposes only port 3000). Deploy to Vercel for a public live URL.
+- App Store / Play badges link to `#` — replace with real store URLs in `components/DownloadCta.tsx`.
+- Images load from Unsplash/Pexels CDNs (whitelisted in `next.config.mjs`) — for production, mirror them to your own CDN.

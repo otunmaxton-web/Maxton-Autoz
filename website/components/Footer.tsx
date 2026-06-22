@@ -8,7 +8,7 @@ export default function Footer() {
       <div className="container-page py-16 md:py-20">
         <div className="grid gap-12 md:grid-cols-12">
           <div className="md:col-span-4">
-            <Logo light />
+            <Logo light size="lg" />
             <p className="mt-5 max-w-sm text-sm text-white/70 leading-relaxed">
               Premium roadside rescue & on-demand mechanics for Nigerian drivers. Track help in real time, around the clock.
             </p>

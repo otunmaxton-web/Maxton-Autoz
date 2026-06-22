@@ -1,19 +1,33 @@
 "use client";
 import { useState } from "react";
-import { Mail, Phone, MapPin, Send, CheckCircle2 } from "lucide-react";
+import { Mail, Phone, MapPin, Send, CheckCircle2, AlertCircle } from "lucide-react";
 
 export default function ContactSection() {
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   const [form, setForm] = useState({ name: "", email: "", phone: "", topic: "general", message: "" });
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name || !form.email || !form.message) return;
     setBusy(true);
-    // Wire to backend later. For now, simulate.
-    await new Promise((r) => setTimeout(r, 800));
-    setSubmitted(true);
+    setErr(null);
+    try {
+      const r = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
+      const data = await r.json();
+      if (!r.ok || !data?.ok) {
+        setErr(data?.error || "Could not send. Please try again.");
+      } else {
+        setSubmitted(true);
+      }
+    } catch {
+      setErr("Network error — please try again in a moment.");
+    }
     setBusy(false);
   };
 
@@ -114,7 +128,13 @@ export default function ContactSection() {
                     placeholder="Tell us how we can help…"
                   />
                 </label>
-                <button type="submit" disabled={busy} className="btn-primary mt-6 w-full !py-4">
+                {err && (
+                  <div className="mt-4 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                    <AlertCircle size={16} />
+                    <span>{err}</span>
+                  </div>
+                )}
+                <button type="submit" disabled={busy} className="btn-primary mt-6 w-full !py-4 disabled:opacity-60">
                   {busy ? "Sending…" : "Send message"}
                   <Send size={16} />
                 </button>

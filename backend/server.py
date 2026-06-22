@@ -1220,6 +1220,65 @@ async def root():
     return {"app": "Maxton Autoz", "status": "ok"}
 
 
+
+# ------------------------------ Marketing Website ------------------------------
+class ContactMessage(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    email: EmailStr
+    phone: Optional[str] = Field(None, max_length=40)
+    topic: Literal["general", "fleet", "press", "partner", "support"] = "general"
+    message: str = Field(..., min_length=5, max_length=4000)
+
+
+@api.post("/contact")
+async def submit_contact(body: ContactMessage, request: Request):
+    """Receive a contact-form submission from the marketing website."""
+    doc = {
+        "contact_id": f"msg_{secrets.token_hex(5)}",
+        "name": body.name.strip(),
+        "email": body.email.lower().strip(),
+        "phone": (body.phone or "").strip(),
+        "topic": body.topic,
+        "message": body.message.strip(),
+        "user_agent": request.headers.get("user-agent", "")[:240],
+        "ip": (request.client.host if request.client else "")[:64],
+        "created_at": datetime.now(timezone.utc),
+        "status": "new",
+    }
+    await db.contact_messages.insert_one(doc)
+    # Surface in backend logs so the team sees it immediately even without email wiring
+    logger.info(
+        f"[CONTACT] {doc['topic']} from {doc['name']} <{doc['email']}> phone={doc['phone'] or '-'} : {doc['message'][:140]}"
+    )
+    # Try to send via SendGrid if configured (best-effort, never blocks the response)
+    if SENDGRID_API_KEY and SENDGRID_FROM_EMAIL:
+        try:
+            async with httpx.AsyncClient(timeout=6) as cx:
+                await cx.post(
+                    "https://api.sendgrid.com/v3/mail/send",
+                    headers={"Authorization": f"Bearer {SENDGRID_API_KEY}"},
+                    json={
+                        "personalizations": [{"to": [{"email": "hello@maxtonautoz.com"}]}],
+                        "from": {"email": SENDGRID_FROM_EMAIL, "name": "Maxton Website"},
+                        "reply_to": {"email": doc["email"], "name": doc["name"]},
+                        "subject": f"[Maxton site] {doc['topic']} from {doc['name']}",
+                        "content": [
+                            {
+                                "type": "text/plain",
+                                "value": (
+                                    f"Name : {doc['name']}\nEmail: {doc['email']}\nPhone: {doc['phone']}\n"
+                                    f"Topic: {doc['topic']}\n\n{doc['message']}"
+                                ),
+                            }
+                        ],
+                    },
+                )
+        except Exception as e:
+            logger.warning(f"[CONTACT] SendGrid failed: {e}")
+    return {"ok": True, "id": doc["contact_id"]}
+
+
+
 # --- Startup ---
 @app.on_event("startup")
 async def on_start():

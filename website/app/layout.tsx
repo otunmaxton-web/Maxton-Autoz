@@ -19,9 +19,15 @@ export const metadata: Metadata = {
     title: "Maxton Autoz — Stranded? We're on our way.",
     description: "24/7 premium roadside rescue + on-demand mechanics. Live tracking. Verified pros. Insured payouts.",
     type: "website",
+    images: ["/logo.png"],
   },
   icons: {
-    icon: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230A2540'/%3E%3Ctext x='50' y='68' font-size='62' font-weight='900' text-anchor='middle' fill='%23FFFFFF' font-family='system-ui'%3EM%3C/text%3E%3C/svg%3E",
+    icon: [
+      { url: "/logo.png", type: "image/png" },
+    ],
+    apple: [
+      { url: "/logo.png", sizes: "180x180", type: "image/png" },
+    ],
   },
 };
 
