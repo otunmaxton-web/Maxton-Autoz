@@ -8,6 +8,7 @@ import clsx from "clsx";
 const NAV = [
   { label: "Services", href: "/#services" },
   { label: "How it works", href: "/#how" },
+  { label: "Founder", href: "/#founder" },
   { label: "Membership", href: "/#membership" },
   { label: "Become a Pro", href: "/become-a-pro" },
   { label: "FAQ", href: "/faq" },
