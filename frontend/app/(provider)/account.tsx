@@ -1,4 +1,4 @@
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Platform, Alert } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Platform, Alert, Linking } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -6,6 +6,8 @@ import { useAuth } from "@/src/context/AuthContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import type { ThemeMode } from "@/src/theme/palette";
 import { colors } from "@/src/api";
+
+const WEBSITE_URL = "https://maxton-autoz-website-y4nh.vercel.app";
 
 export default function ProviderAccount() {
   const { user, signOut } = useAuth();
@@ -135,6 +137,24 @@ export default function ProviderAccount() {
           <Ionicons name="log-out-outline" size={18} color={colors.emergency} />
           <Text style={styles.logoutText}>SIGN OUT</Text>
         </TouchableOpacity>
+
+        {/* Website */}
+        <TouchableOpacity
+          testID="visit-website"
+          style={styles.websiteCard}
+          onPress={() => Linking.openURL(WEBSITE_URL)}
+          activeOpacity={0.85}
+        >
+          <View style={styles.websiteIcon}>
+            <Ionicons name="globe-outline" size={20} color={colors.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.websiteTitle}>Visit maxtonautoz.com</Text>
+            <Text style={styles.websiteSub} numberOfLines={1}>maxton-autoz-website-y4nh.vercel.app</Text>
+          </View>
+          <Ionicons name="open-outline" size={18} color={colors.textDim} />
+        </TouchableOpacity>
+        <Text style={styles.versionText}>Maxton Autoz · v1.0.0</Text>
       </ScrollView>
     </View>
   );
@@ -184,4 +204,9 @@ const styles = StyleSheet.create({
 
   logout: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, padding: 16, marginHorizontal: 20, marginTop: 28, borderWidth: 1, borderColor: colors.emergency, borderRadius: 100 },
   logoutText: { color: colors.emergency, fontWeight: "800", letterSpacing: 1, fontSize: 13 },
+  websiteCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.surface, padding: 14, borderRadius: 14, marginTop: 16, marginHorizontal: 20, borderWidth: 1, borderColor: colors.borderSoft },
+  websiteIcon: { width: 38, height: 38, borderRadius: 10, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
+  websiteTitle: { color: colors.text, fontSize: 14, fontWeight: "800" },
+  websiteSub: { color: colors.textDim, fontSize: 11, marginTop: 2 },
+  versionText: { color: colors.textMuted, fontSize: 11, textAlign: "center", marginTop: 14, marginBottom: 6, letterSpacing: 0.5 },
 });

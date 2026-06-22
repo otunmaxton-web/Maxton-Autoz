@@ -4,6 +4,7 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://maxton-autoz-website-y4nh.vercel.app"),
   title: "Maxton Autoz — Premium roadside assistance & on-demand mechanics in Nigeria",
   description:
     "24/7 emergency towing, mobile mechanics, battery jumps, tire changes and lockouts — dispatched in 15 minutes across Lagos. Track your rescue live.",
@@ -15,19 +16,27 @@ export const metadata: Metadata = {
     "car rental Nigeria",
     "Maxton Autoz",
   ],
+  alternates: {
+    canonical: "/",
+  },
   openGraph: {
     title: "Maxton Autoz — Stranded? We're on our way.",
-    description: "24/7 premium roadside rescue + on-demand mechanics. Live tracking. Verified pros. Insured payouts.",
+    description:
+      "24/7 premium roadside rescue + on-demand mechanics. Live tracking. Verified pros. Insured payouts.",
     type: "website",
+    url: "https://maxton-autoz-website-y4nh.vercel.app",
+    siteName: "Maxton Autoz",
+    images: ["/logo.png"],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Maxton Autoz — Stranded? We're on our way.",
+    description: "Premium roadside rescue & on-demand mechanics in Nigeria.",
     images: ["/logo.png"],
   },
   icons: {
-    icon: [
-      { url: "/logo.png", type: "image/png" },
-    ],
-    apple: [
-      { url: "/logo.png", sizes: "180x180", type: "image/png" },
-    ],
+    icon: [{ url: "/logo.png", type: "image/png" }],
+    apple: [{ url: "/logo.png", sizes: "180x180", type: "image/png" }],
   },
 };
 
