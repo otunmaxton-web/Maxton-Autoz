@@ -1,0 +1,6 @@
+{
+  "/page": "app/page.js",
+  "/become-a-pro/page": "app/become-a-pro/page.js",
+  "/faq/page": "app/faq/page.js",
+  "/contact/page": "app/contact/page.js"
+}
