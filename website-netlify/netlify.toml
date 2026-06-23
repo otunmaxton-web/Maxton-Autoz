@@ -1,51 +1,51 @@
-# Netlify build configuration
-# Netlify auto-installs @netlify/plugin-nextjs for Next.js projects.
-# This file lets us pin every setting for true one-click deploys.
+# Netlify build configuration for Next.js 14 App Router
+# IMPORTANT: when using @netlify/plugin-nextjs, do NOT set `publish`.
+# The plugin owns the output directory and routes SSR pages through Netlify Functions.
+# Setting publish manually breaks dynamic pages and serves only static assets → 404 on /.
 
 [build]
   command = "yarn build"
-  publish = ".next"
   functions = "netlify/functions"
 
 [build.environment]
   NEXT_TELEMETRY_DISABLED = "1"
   NODE_VERSION = "20"
 
-# Auto-installed by Netlify when it detects Next.js. Pinned here for safety.
+# Auto-installed by Netlify, but pinned here for reproducible builds.
 [[plugins]]
   package = "@netlify/plugin-nextjs"
 
-# Pretty URL for the contact endpoint -> Netlify Function
+# Map the public /api/contact path to our Netlify Function.
+# 200 (rewrite) instead of 301/302 so the URL stays clean for users.
 [[redirects]]
   from = "/api/contact"
   to = "/.netlify/functions/contact"
   status = 200
   force = true
 
-# Common SEO redirect: send www -> apex once the apex domain is connected.
-# Uncomment after you add maxtonautoz.com in Netlify -> Domains.
-# [[redirects]]
-#   from = "https://www.maxtonautoz.com/*"
-#   to   = "https://maxtonautoz.com/:splat"
-#   status = 301
-#   force = true
-
-# Security headers — production-grade defaults for marketing sites.
+# Production security headers
 [[headers]]
   for = "/*"
   [headers.values]
-    X-Frame-Options       = "DENY"
-    X-Content-Type-Options = "nosniff"
-    Referrer-Policy       = "strict-origin-when-cross-origin"
-    Permissions-Policy    = "camera=(), microphone=(), geolocation=()"
-    Strict-Transport-Security = "max-age=63072000; includeSubDomains; preload"
+    X-Frame-Options            = "DENY"
+    X-Content-Type-Options     = "nosniff"
+    Referrer-Policy            = "strict-origin-when-cross-origin"
+    Permissions-Policy         = "camera=(), microphone=(), geolocation=()"
+    Strict-Transport-Security  = "max-age=63072000; includeSubDomains; preload"
 
+# Long-cache the founder portrait + logo (immutable assets)
 [[headers]]
   for = "/logo.png"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
 
 [[headers]]
-  for = "/founder*"
+  for = "/founder-clean.jpg"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# Long-cache Next.js's content-hashed static chunks
+[[headers]]
+  for = "/_next/static/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"

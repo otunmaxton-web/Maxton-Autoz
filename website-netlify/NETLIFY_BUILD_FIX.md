@@ -1,8 +1,9 @@
-# Netlify Build Fix — "No url found for submodule path"
+# Netlify Build Fix — Common Errors & Solutions
 
-## What broke
+## Error 1: "No url found for submodule path"
 
-Your repo `otunmaxton-web/Maxton-Autoz-Netlify` had `website-netlify` recorded as a **gitlink (submodule pointer)** instead of as regular files, but it had **no `.gitmodules` URL**. Netlify cloned the repo, tried to checkout the submodule, found no URL, and aborted with:
+### What broke
+Your repo had `website-netlify` recorded as a **gitlink (submodule pointer)** instead of as regular files, but it had **no `.gitmodules` URL**. Netlify cloned the repo, tried to checkout the submodule, found no URL, and aborted with:
 
 ```
 fatal: No url found for submodule path 'website-netlify' in .gitmodules
@@ -10,15 +11,78 @@ fatal: No url found for submodule path 'website-netlify' in .gitmodules
 
 The cause: `/app/website-netlify/` had its own nested `.git/` folder. When the outer `/app` repo was pushed, git treated `website-netlify` as a separate submodule rather than including its files.
 
-## What I just fixed (inside this container)
-
+### Fix applied (commits `827bd8f` + `9367f56`)
 1. Removed the broken gitlink from `/app`'s git index — `git rm --cached website-netlify`
-2. Deleted the nested `.git/` folders inside both `/app/website-netlify/` and `/app/website/` (the Vercel copy could have hit the same bug later)
-3. Re-staged everything as **regular tracked files** — 41 files in `website-netlify/`, 43 in `website/`
-4. Committed locally: `827bd8f Fix: unwind broken website-netlify submodule pointer into regular tracked files`
-5. Verified: `git ls-files --stage | grep ^160000` is **empty** — no gitlinks remain. No `.gitmodules` file exists.
+2. Deleted the nested `.git/` folders inside both `/app/website-netlify/` and `/app/website/`
+3. Re-staged everything as **regular tracked files** — 40 files in `website-netlify/`, 43 in `website/`
+4. Verified: `git ls-files --stage | grep ^160000` is **empty** — no gitlinks remain.
 
-## What YOU need to do now
+---
+
+## Error 2: Deploy succeeds but homepage returns 404 "Page not found"
+
+### What broke
+`netlify.toml` had `publish = ".next"` set manually. With `@netlify/plugin-nextjs`, you must **never** set `publish` — the plugin owns the output directory and routes SSR/static pages through Netlify Functions automatically. Setting it overrides the plugin and serves only the empty asset directory → 404 on every route.
+
+Symptom: site loads to Netlify's generic "Page not found" page on `/`.
+
+### Fix applied
+Rewrote `netlify.toml` (no `publish` line, no `framework` line — let the plugin auto-detect everything):
+
+```toml
+[build]
+  command = "yarn build"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "20"
+  NEXT_TELEMETRY_DISABLED = "1"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
+[[redirects]]
+  from = "/api/contact"
+  to = "/.netlify/functions/contact"
+  status = 200
+  force = true
+```
+
+Verified locally with `yarn build`: 7 static pages generated (`/`, `/become-a-pro`, `/contact`, `/faq`, `/_not-found`). Build completes in 16 s.
+
+### Action required
+**Re-push to GitHub** — Netlify will auto-rebuild on the new commit and serve the homepage at `/`. The same Netlify URL (`https://lucent-heliotrope-825a54.netlify.app`) will start working within 2 min of the push.
+
+---
+
+## After the next push — verify
+
+```bash
+curl -I https://lucent-heliotrope-825a54.netlify.app/
+# Expected: HTTP/2 200 (not 404)
+
+curl https://lucent-heliotrope-825a54.netlify.app/api/contact
+# Expected: {"ok":true,"endpoint":"contact","method":"POST"}
+
+curl -X POST https://lucent-heliotrope-825a54.netlify.app/api/contact \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Test","email":"t@x.com","topic":"general","message":"Hello from Netlify"}'
+# Expected: {"ok":true,"id":"msg_...","stored":false,"emailed":false}
+```
+
+If a NEW error shows up after the next deploy, paste the Netlify build log and I'll fix it.
+
+---
+
+## Quick checklist for clean Netlify + Next.js deploys
+
+- [x] No nested `.git/` folders inside the project directory
+- [x] No `publish = ".next"` in `netlify.toml`
+- [x] `@netlify/plugin-nextjs` listed in `devDependencies` AND in `netlify.toml [[plugins]]`
+- [x] `NODE_VERSION = "20"` (default Netlify Node is too old for Next.js 14 sometimes)
+- [x] Base directory set in Netlify UI if repo has the project in a subfolder
+- [x] Functions live in `netlify/functions/` (or wherever `functions` in `netlify.toml` points)
+
 
 ### Option A — Push from Emergent IDE (easiest)
 1. Click the **"Push to GitHub"** button in the top-right of this Emergent IDE
