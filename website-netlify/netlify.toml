@@ -1,0 +1,51 @@
+# Netlify build configuration
+# Netlify auto-installs @netlify/plugin-nextjs for Next.js projects.
+# This file lets us pin every setting for true one-click deploys.
+
+[build]
+  command = "yarn build"
+  publish = ".next"
+  functions = "netlify/functions"
+
+[build.environment]
+  NEXT_TELEMETRY_DISABLED = "1"
+  NODE_VERSION = "20"
+
+# Auto-installed by Netlify when it detects Next.js. Pinned here for safety.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
+# Pretty URL for the contact endpoint -> Netlify Function
+[[redirects]]
+  from = "/api/contact"
+  to = "/.netlify/functions/contact"
+  status = 200
+  force = true
+
+# Common SEO redirect: send www -> apex once the apex domain is connected.
+# Uncomment after you add maxtonautoz.com in Netlify -> Domains.
+# [[redirects]]
+#   from = "https://www.maxtonautoz.com/*"
+#   to   = "https://maxtonautoz.com/:splat"
+#   status = 301
+#   force = true
+
+# Security headers — production-grade defaults for marketing sites.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options       = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy       = "strict-origin-when-cross-origin"
+    Permissions-Policy    = "camera=(), microphone=(), geolocation=()"
+    Strict-Transport-Security = "max-age=63072000; includeSubDomains; preload"
+
+[[headers]]
+  for = "/logo.png"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/founder*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
