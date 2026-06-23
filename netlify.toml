@@ -1,0 +1,64 @@
+# Root Netlify configuration.
+#
+# The deployable Next.js 14 app lives in the `website-netlify/` subdirectory.
+# Without this file, Netlify builds from the repository root — which has no
+# Next.js app — and serves nothing, producing a 404 on the homepage.
+#
+# Setting `base` here makes the build self-contained and independent of any
+# base-directory value configured in the Netlify UI. All build paths
+# (command, functions) resolve relative to this base directory.
+#
+# IMPORTANT: when using @netlify/plugin-nextjs, do NOT set `publish`.
+# The plugin owns the output directory and routes SSR pages through Netlify
+# Functions. Setting publish manually breaks dynamic pages → 404 on /.
+
+[build]
+  base = "website-netlify"
+  # Install dependencies explicitly before building. Netlify's automatic
+  # dependency installation was not populating node_modules in the base
+  # directory, causing `next: not found` (exit 127) during `yarn build`.
+  command = "yarn install --frozen-lockfile && yarn build"
+  functions = "netlify/functions"
+
+[build.environment]
+  NEXT_TELEMETRY_DISABLED = "1"
+  NODE_VERSION = "20"
+
+# Auto-installed by Netlify, but pinned here for reproducible builds.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
+# Map the public /api/contact path to our Netlify Function.
+# 200 (rewrite) instead of 301/302 so the URL stays clean for users.
+[[redirects]]
+  from = "/api/contact"
+  to = "/.netlify/functions/contact"
+  status = 200
+  force = true
+
+# Production security headers
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options            = "DENY"
+    X-Content-Type-Options     = "nosniff"
+    Referrer-Policy            = "strict-origin-when-cross-origin"
+    Permissions-Policy         = "camera=(), microphone=(), geolocation=()"
+    Strict-Transport-Security  = "max-age=63072000; includeSubDomains; preload"
+
+# Long-cache the founder portrait + logo (immutable assets)
+[[headers]]
+  for = "/logo.png"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/founder-clean.jpg"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# Long-cache Next.js's content-hashed static chunks
+[[headers]]
+  for = "/_next/static/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

@@ -1,10 +1,15 @@
 # Netlify build configuration for Next.js 14 App Router
-# IMPORTANT: when using @netlify/plugin-nextjs, do NOT set `publish`.
-# The plugin owns the output directory and routes SSR pages through Netlify Functions.
-# Setting publish manually breaks dynamic pages and serves only static assets → 404 on /.
+# With @netlify/plugin-nextjs, `publish` must point to Next.js's output
+# directory (.next). Leaving it unset makes it default to the base directory,
+# which Netlify rejects: "publish directory cannot be the same as the base
+# directory". The plugin still owns SSR routing through Netlify Functions.
 
 [build]
-  command = "yarn build"
+  # Install dependencies explicitly before building. Netlify's automatic
+  # dependency installation was not populating node_modules in this base
+  # directory, causing `next: not found` (exit 127) during `yarn build`.
+  command = "yarn install --frozen-lockfile && yarn build"
+  publish = ".next"
   functions = "netlify/functions"
 
 [build.environment]
