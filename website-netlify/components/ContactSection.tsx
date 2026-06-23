@@ -43,9 +43,10 @@ export default function ContactSection() {
             </p>
             <div className="mt-8 space-y-4">
               {[
-                { Icon: Phone, label: "Dispatch hotline", val: "+234 800 MAX-AUTO" },
+                { Icon: Phone, label: "Dispatch hotline", val: "+234 810 996 4986" },
+                { Icon: Phone, label: "Alternate line", val: "+234 816 131 6710" },
                 { Icon: Mail, label: "General inquiries", val: "hello@maxtonautoz.com" },
-                { Icon: MapPin, label: "HQ", val: "Plot 14, Victoria Island, Lagos" },
+                { Icon: MapPin, label: "HQ", val: "Iyana Ipaja, Lagos, Nigeria" },
               ].map(({ Icon, label, val }) => (
                 <div key={label} className="flex items-start gap-4">
                   <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-navy text-white">

@@ -114,7 +114,7 @@ export default function Founder() {
                     alt="Moyosore David — Founder & CEO, Maxton Autoz"
                     fill
                     sizes="(min-width: 1024px) 480px, 90vw"
-                    className="object-cover object-[50%_15%]"
+                    className="object-cover object-[center_15%] scale-[1.15]"
                     priority={false}
                   />
                 </div>

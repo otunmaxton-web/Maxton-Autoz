@@ -57,11 +57,14 @@ export default function Footer() {
             <ul className="mt-4 space-y-3 text-sm text-white/80">
               <li className="flex items-start gap-3">
                 <MapPin size={16} className="mt-0.5 text-white/60 shrink-0" />
-                <span>Plot 14, Victoria Island, Lagos · Nigeria</span>
+                <span>Iyana Ipaja, Lagos · Nigeria</span>
               </li>
-              <li className="flex items-center gap-3">
-                <Phone size={16} className="text-white/60 shrink-0" />
-                <a href="tel:+2348000000000" className="hover:text-white">+234 800 MAX-AUTO</a>
+              <li className="flex items-start gap-3">
+                <Phone size={16} className="mt-0.5 text-white/60 shrink-0" />
+                <div className="flex flex-col gap-0.5">
+                  <a href="tel:+2348109964986" className="hover:text-white">+234 810 996 4986</a>
+                  <a href="tel:+2348161316710" className="hover:text-white">+234 816 131 6710</a>
+                </div>
               </li>
               <li className="flex items-center gap-3">
                 <Mail size={16} className="text-white/60 shrink-0" />
