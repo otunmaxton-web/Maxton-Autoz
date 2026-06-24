@@ -1,8 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { CheckCircle2, AlertCircle, ChevronRight, Calendar, MapPin, Car, Wrench, Phone } from "lucide-react";
 import { SERVICES } from "@/lib/services";
+import { useAuth } from "@/lib/authContext";
 
 type Status = "idle" | "submitting" | "success" | "error";
 
@@ -30,6 +31,17 @@ export default function BookPage() {
   const [status, setStatus] = useState<Status>("idle");
   const [errorMsg, setErrorMsg] = useState<string>("");
   const [bookingId, setBookingId] = useState<string>("");
+  const { user, fetchAuthed } = useAuth();
+
+  // Pre-fill identity fields from logged-in user.
+  useEffect(() => {
+    if (user) setForm((f) => ({
+      ...f,
+      name: f.name || user.name || "",
+      email: f.email || user.email || "",
+      phone: f.phone || user.phone || "",
+    }));
+  }, [user]);
 
   const upd = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
@@ -38,7 +50,7 @@ export default function BookPage() {
     e.preventDefault();
     setStatus("submitting"); setErrorMsg("");
     try {
-      const res = await fetch("/api/booking", {
+      const res = await fetchAuthed("/api/booking", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),

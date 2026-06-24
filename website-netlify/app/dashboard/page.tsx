@@ -1,17 +1,43 @@
 "use client";
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Calendar, Car, ClipboardList, LogOut, Shield, MapPin, ArrowRight } from "lucide-react";
 import { useAuth } from "@/lib/authContext";
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { user, isLoading, isAuthenticated, logout } = useAuth();
+  const { user, isLoading, isAuthenticated, logout, fetchAuthed } = useAuth();
+  const [counts, setCounts] = useState<{ vehicles: number; bookings: number; quotes: number } | null>(null);
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) router.replace("/login?redirect=/dashboard");
   }, [isLoading, isAuthenticated, router]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let alive = true;
+    (async () => {
+      try {
+        const [v, b, q] = await Promise.all([
+          fetchAuthed("/api/vehicles"),
+          fetchAuthed("/api/bookings/mine"),
+          fetchAuthed("/api/quotes/mine"),
+        ]);
+        const [vd, bd, qd] = await Promise.all([v.json().catch(() => ({})), b.json().catch(() => ({})), q.json().catch(() => ({}))]);
+        if (alive) {
+          setCounts({
+            vehicles: Array.isArray(vd.vehicles) ? vd.vehicles.length : 0,
+            bookings: Array.isArray(bd.bookings) ? bd.bookings.length : 0,
+            quotes: Array.isArray(qd.quotes) ? qd.quotes.length : 0,
+          });
+        }
+      } catch {
+        if (alive) setCounts({ vehicles: 0, bookings: 0, quotes: 0 });
+      }
+    })();
+    return () => { alive = false; };
+  }, [isAuthenticated, fetchAuthed]);
 
   if (isLoading || !user) {
     return (
@@ -29,7 +55,6 @@ export default function DashboardPage() {
   return (
     <section className="section bg-ink-50 min-h-[80vh]">
       <div className="container-page">
-        {/* Header */}
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
             <span className="eyebrow">• Account</span>
@@ -53,20 +78,31 @@ export default function DashboardPage() {
           <ActionCard href="/#services" Icon={Car} title="Explore services" desc="Twelve professional services available." />
         </div>
 
-        {/* Lists */}
+        {/* Stat cards */}
         <div className="mt-10 grid gap-6 lg:grid-cols-3">
-          <DashCard title="My vehicles" empty="You haven’t added a vehicle yet." cta={{ label: "Add vehicle", href: "/dashboard/vehicles" }}>
-            <Empty Icon={Car} />
-          </DashCard>
-          <DashCard title="Upcoming bookings" empty="No bookings yet. Try booking a service." cta={{ label: "View all", href: "/dashboard/bookings" }}>
-            <Empty Icon={Calendar} />
-          </DashCard>
-          <DashCard title="Quote requests" empty="No quote requests yet." cta={{ label: "Track quotes", href: "/dashboard/quotes" }}>
-            <Empty Icon={ClipboardList} />
-          </DashCard>
+          <StatCard
+            title="My vehicles"
+            count={counts?.vehicles}
+            Icon={Car}
+            empty="You haven’t added a vehicle yet."
+            cta={{ label: counts?.vehicles ? "Manage" : "Add vehicle", href: "/dashboard/vehicles" }}
+          />
+          <StatCard
+            title="Bookings"
+            count={counts?.bookings}
+            Icon={Calendar}
+            empty="No bookings yet. Try booking a service."
+            cta={{ label: counts?.bookings ? "View all" : "Book service", href: counts?.bookings ? "/dashboard/bookings" : "/book" }}
+          />
+          <StatCard
+            title="Quote requests"
+            count={counts?.quotes}
+            Icon={ClipboardList}
+            empty="No quote requests yet."
+            cta={{ label: counts?.quotes ? "Track quotes" : "Get a quote", href: counts?.quotes ? "/dashboard/quotes" : "/quote" }}
+          />
         </div>
 
-        {/* Help banner */}
         <div className="mt-10 rounded-3xl bg-navy text-white p-6 md:p-8 flex flex-wrap items-center gap-6 justify-between">
           <div>
             <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-white/70">Need help now?</div>
@@ -92,23 +128,25 @@ function ActionCard({ href, Icon, title, desc }: { href: string; Icon: React.Ele
   );
 }
 
-function DashCard({ title, empty, cta, children }: { title: string; empty: string; cta: { label: string; href: string }; children: React.ReactNode }) {
+function StatCard({ title, count, Icon, empty, cta }: { title: string; count: number | undefined; Icon: React.ElementType; empty: string; cta: { label: string; href: string } }) {
+  const loading = typeof count === "undefined";
+  const isEmpty = !loading && count === 0;
   return (
     <div className="card p-5">
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-extrabold text-navy uppercase tracking-[0.1em]">{title}</h3>
         <Link href={cta.href} className="text-[11px] font-bold text-navy underline underline-offset-2">{cta.label}</Link>
       </div>
-      <div className="mt-4">{children}</div>
-      <p className="mt-4 text-xs text-ink-500">{empty}</p>
-    </div>
-  );
-}
-
-function Empty({ Icon }: { Icon: React.ElementType }) {
-  return (
-    <div className="flex items-center justify-center h-24 rounded-2xl bg-ink-50 border border-dashed border-ink-200 text-ink-400">
-      <Icon size={28} />
+      <div className="mt-5 flex items-center gap-4">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-navy/5 text-navy"><Icon size={22} /></div>
+        <div>
+          <div className="font-display text-4xl font-black tracking-tight text-navy">{loading ? "—" : count}</div>
+          <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink-500">
+            {loading ? "Loading…" : count === 1 ? "record" : "records"}
+          </div>
+        </div>
+      </div>
+      {isEmpty && <p className="mt-4 text-xs text-ink-500">{empty}</p>}
     </div>
   );
 }

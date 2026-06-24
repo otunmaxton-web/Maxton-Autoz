@@ -1,9 +1,10 @@
 "use client";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { CheckCircle2, AlertCircle, ChevronRight, Upload, X, Camera, Wallet, Clock } from "lucide-react";
 import { SERVICES } from "@/lib/services";
+import { useAuth } from "@/lib/authContext";
 
 type Status = "idle" | "submitting" | "success" | "error";
 const MAX_PHOTOS = 4;
@@ -29,6 +30,16 @@ export default function QuotePage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [quoteId, setQuoteId] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { user, fetchAuthed } = useAuth();
+
+  useEffect(() => {
+    if (user) setForm((f) => ({
+      ...f,
+      name: f.name || user.name || "",
+      email: f.email || user.email || "",
+      phone: f.phone || user.phone || "",
+    }));
+  }, [user]);
 
   const upd = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
@@ -64,7 +75,7 @@ export default function QuotePage() {
     e.preventDefault();
     setStatus("submitting"); setErrorMsg("");
     try {
-      const res = await fetch("/api/quote", {
+      const res = await fetchAuthed("/api/quote", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...form, photos }),

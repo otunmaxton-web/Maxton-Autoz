@@ -83,6 +83,25 @@
   status = 200
   force = true
 
+# Dashboard data endpoints (auth-gated)
+[[redirects]]
+  from = "/api/vehicles"
+  to = "/.netlify/functions/vehicles"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/bookings/mine"
+  to = "/.netlify/functions/bookings-mine"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/quotes/mine"
+  to = "/.netlify/functions/quotes-mine"
+  status = 200
+  force = true
+
 # Production security headers
 [[headers]]
   for = "/*"

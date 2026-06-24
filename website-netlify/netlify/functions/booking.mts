@@ -7,6 +7,7 @@
  */
 import type { Handler, HandlerEvent } from "@netlify/functions";
 import { randomBytes } from "node:crypto";
+import { getBearerOrCookieToken, verifyAccessToken } from "./lib/auth";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CORS = {
@@ -106,8 +107,19 @@ export const handler: Handler = async (event: HandlerEvent) => {
   if (!location || location.length > 240) return json(400, { ok: false, error: "invalid_location" });
   if (notes.length > 4000) return json(400, { ok: false, error: "notes_too_long" });
 
+  // Best-effort attach user_id when a valid Bearer/cookie token is present (optional).
+  let user_id: string | undefined;
+  try {
+    const tok = getBearerOrCookieToken(event);
+    if (tok) {
+      const p = await verifyAccessToken(tok);
+      if (p?.sub) user_id = String(p.sub);
+    }
+  } catch { /* unauthenticated bookings are allowed */ }
+
   const doc = {
     booking_id: `bk_${randomBytes(5).toString("hex")}`,
+    ...(user_id ? { user_id } : {}),
     name, email, phone, service,
     vehicle_make, vehicle_model, vehicle_year,
     preferred_date, preferred_time, location, notes,

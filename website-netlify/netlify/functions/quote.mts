@@ -4,6 +4,7 @@
  */
 import type { Handler, HandlerEvent } from "@netlify/functions";
 import { randomBytes } from "node:crypto";
+import { getBearerOrCookieToken, verifyAccessToken } from "./lib/auth";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CORS = {
@@ -58,8 +59,19 @@ export const handler: Handler = async (event: HandlerEvent) => {
   if (!service) return json(400, { ok: false, error: "service_required" });
   if (description.length < 5 || description.length > 4000) return json(400, { ok: false, error: "invalid_description" });
 
+  // Optional auth: attach user_id when a valid Bearer/cookie token is present.
+  let user_id: string | undefined;
+  try {
+    const tok = getBearerOrCookieToken(event);
+    if (tok) {
+      const p = await verifyAccessToken(tok);
+      if (p?.sub) user_id = String(p.sub);
+    }
+  } catch { /* anonymous quote requests are allowed */ }
+
   const doc = {
     quote_id: `q_${randomBytes(5).toString("hex")}`,
+    ...(user_id ? { user_id } : {}),
     name, email, phone, service, vehicle, description,
     photos,
     photo_count: photos.length,
