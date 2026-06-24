@@ -83,6 +83,12 @@
   status = 200
   force = true
 
+[[redirects]]
+  from = "/api/auth/diagnose"
+  to = "/.netlify/functions/auth-diagnose"
+  status = 200
+  force = true
+
 # Dashboard data endpoints (auth-gated)
 [[redirects]]
   from = "/api/vehicles"

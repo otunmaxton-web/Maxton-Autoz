@@ -1,0 +1,68 @@
+{
+  "summary": "Full end-to-end verification of the Maxton Autoz admin auth flow (Next.js 14 + Netlify Functions + MongoDB). Both backend (12/12 pytest cases PASS) and frontend (Playwright browser flow PASS) work correctly. All requested critical scenarios verified: (1) diagnose endpoint gates with seed secret and reports ready=true with admin role=admin, (2) seed-admin is idempotent — second call returns {created:false, reset:true} and login still works after reseed with same ADMIN_SEED_PASSWORD, (3) login returns access_token + refresh_token + user.role='admin', (4) /api/auth/me with Bearer returns admin user, (5) /api/admin/stats returns counts, (6) /api/admin/logins audit log contains the just-completed admin sign-in (visible in UI table with timestamps '2s ago / 38s ago'), (7) browser login redirects to /dashboard with header switching from 'Sign in / Register' to 'Maxton / Sign out', (8) /admin overview renders ADMIN pill, USERS/BOOKINGS/QUOTES/VEHICLES stat panels, LIVE auto-refresh indicator, RECENT USERS card, and the ADMIN SIGN-INS audit log table with 4+ recent entries, (9) sidebar Overview ↔ Users navigation works and Users table shows the admin row with ADMIN role pill + Demote action, (10) visiting /login while authenticated still renders the form (no 404, no loop). No bugs found.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/website-netlify/tests/test_admin_auth.py",
+    "/app/test_reports/pytest/admin_auth_results.xml",
+    "/tmp/01_login_filled.png",
+    "/tmp/02_dashboard.png",
+    "/tmp/03_admin.png",
+    "/tmp/04_admin_users.png",
+    "/tmp/05_back_to_admin.png"
+  ],
+  "backend_tests_run": {
+    "file": "/app/website-netlify/tests/test_admin_auth.py",
+    "passed": 12,
+    "failed": 0,
+    "cases": [
+      "TestDiagnose::test_diagnose_wrong_secret_returns_401",
+      "TestDiagnose::test_diagnose_with_correct_secret_returns_ready",
+      "TestSeedIdempotent::test_seed_twice_second_is_reset",
+      "TestSeedIdempotent::test_seed_wrong_secret_401",
+      "TestSeedIdempotent::test_login_works_after_reseed",
+      "TestLogin::test_login_success_returns_tokens_and_admin_role",
+      "TestLogin::test_login_wrong_password_401",
+      "TestLogin::test_login_invalid_email_400",
+      "TestProtectedRoutes::test_me_with_bearer_returns_admin",
+      "TestProtectedRoutes::test_me_without_bearer_401",
+      "TestProtectedRoutes::test_admin_stats",
+      "TestProtectedRoutes::test_admin_logins_audit_includes_recent_login"
+    ]
+  },
+  "frontend_flow_verified": {
+    "login_page_form_renders": "PASS",
+    "login_submit_redirects_to_dashboard": "PASS (admin@maxtonautoz.com → /dashboard)",
+    "header_shows_user_name_and_sign_out": "PASS ('Maxton' + 'Sign out' in <header>)",
+    "dashboard_admin_link_visible_for_admin": "PASS ('Admin' button shown on /dashboard)",
+    "admin_overview_renders": "PASS (Users=1, Bookings=0, Quotes=0, Vehicles=0, LIVE auto-refresh, Recent Users card)",
+    "admin_signin_audit_log_visible": "PASS (ADMIN SIGN-INS table with 4+ rows of Maxton Admin / 127.0.0.1 / Chrome·X11 with relative timestamps)",
+    "sidebar_users_nav": "PASS (/admin → /admin/users shows Maxton Admin row + ADMIN role pill + Demote)",
+    "sidebar_overview_nav_back": "PASS (/admin/users → /admin returns to overview)",
+    "login_while_authenticated_no_break": "PASS (form re-renders, no 404, no redirect loop)"
+  },
+  "action_items": [],
+  "critical_code_review_comments": [
+    "auth-seed-admin.mts correctly implements idempotency: existing user → updateOne resets role='admin' + new password_hash + clears refresh_token_hash. Returns {created:false, reset:true}. Solid 'I locked myself out' lever.",
+    "auth-diagnose.mts correctly gates on x-seed-secret (header OR ?secret= query param), returns enum of env vars + Mongo connectivity + admin existence/role + actionable hint. Will surface MONGODB_URI / JWT_SECRET misconfig clearly.",
+    "auth-login.mts always writes an admin_logins audit row on successful admin sign-in (in try/catch so audit failure doesn't break login). Captures user_id, email, name, role, ip, user_agent (truncated 240ch), at:Date.",
+    "authContext.tsx handles token storage cleanly (maxton.access_token / maxton.refresh_token in localStorage), with auto-refresh on 401 and refresh in-flight dedupe. login() returns {ok, error} so the form can show a friendly authErrorMessage.",
+    "login/page.tsx wraps LoginForm in <Suspense> (required because of useSearchParams) and supports ?redirect= param defaulting to /dashboard. Eye/EyeOff toggle for password visibility. Good UX.",
+    "Header correctly conditionally renders Sign-in/Register vs Maxton/Sign-out based on AuthContext user state — verified visually in screenshots.",
+    "AdminShell sidebar uses real <Link> components — Overview and Users tabs work and update the active highlight (Overview highlighted on /admin, Users on /admin/users)."
+  ],
+  "updated_files": [
+    "/app/website-netlify/tests/test_admin_auth.py (NEW — 12 pytest cases covering diagnose/seed/login/me/admin-stats/admin-logins)"
+  ],
+  "success_rate": {"backend": "100% (12/12)", "frontend": "100% (9/9 flow steps)"},
+  "seed_data_creation": "Re-ran POST /api/auth/seed-admin during tests (idempotent, safe). No other seed data created.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Maxton Autoz website lives at /app/website-netlify (Next.js 14 App Router + Netlify Functions in /netlify/functions/*). For local testing: Next.js prod server on :4500 (proxies /api/* → :9999), Netlify functions on :9999, Mongo on :27017/maxton_autoz_test. Test creds in /app/memory/test_credentials.md (admin@maxtonautoz.com / Admin@LocalTest123!, seed secret local-seed-secret-12345). Backend tests at /app/website-netlify/tests/test_admin_auth.py — re-run with: cd /app/website-netlify && pytest tests/ -v. All admin auth flows (diagnose, idempotent seed-admin, login, /me, /admin/stats, /admin/logins audit) and admin UI navigation (login → /dashboard → /admin → /admin/users → back) are GREEN.",
+  "rca_of_issue": "No bugs reproduced. The original 'Can't log in admin' issue described by user was already fixed by main agent prior to this testing run. Verification confirms the fixes are correct: (1) seed-admin idempotency lets users always recover access by re-running seed with x-seed-secret, (2) diagnose endpoint gives clear telemetry on what is misconfigured, (3) login → audit log → admin UI render pipeline works end-to-end."
+}
