@@ -14,8 +14,8 @@ const TILES: Tile[] = [
     href: "/services/engine-diagnostics",
   },
   {
-    src: "https://images.pexels.com/photos/37350765/pexels-photo-37350765.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    alt: "Roadside tire service in Kaduna, Nigeria",
+    src: "https://images.pexels.com/photos/4489734/pexels-photo-4489734.jpeg?auto=compress&cs=tinysrgb&w=1200",
+    alt: "Professional mechanic with diagnostic tool servicing a vehicle",
     label: "Roadside assistance",
     tag: "Lagos-wide",
     href: "/services/roadside-assistance",
