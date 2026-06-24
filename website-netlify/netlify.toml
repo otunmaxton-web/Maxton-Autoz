@@ -102,6 +102,31 @@
   status = 200
   force = true
 
+# Admin endpoints (RBAC: requireAuth({admin:true}))
+[[redirects]]
+  from = "/api/admin/stats"
+  to = "/.netlify/functions/admin-stats"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/admin/users"
+  to = "/.netlify/functions/admin-users"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/admin/bookings"
+  to = "/.netlify/functions/admin-bookings"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/api/admin/quotes"
+  to = "/.netlify/functions/admin-quotes"
+  status = 200
+  force = true
+
 # Production security headers
 [[headers]]
   for = "/*"
