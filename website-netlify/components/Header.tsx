@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useState, useEffect } from "react";
-import { Menu, X } from "lucide-react";
+import { Menu, X, LayoutDashboard, LogOut } from "lucide-react";
 import Logo from "./Logo";
 import clsx from "clsx";
+import { useAuth } from "@/lib/authContext";
 
 const NAV = [
   { label: "Services", href: "/#services" },
@@ -18,6 +19,7 @@ const NAV = [
 export default function Header() {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const { user, isAuthenticated, isLoading, logout } = useAuth();
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -53,12 +55,37 @@ export default function Header() {
         </nav>
 
         <div className="hidden lg:flex items-center gap-2">
-          <Link href="/login" className="text-sm font-semibold text-white/80 hover:text-white px-3">
-            Sign in
-          </Link>
-          <Link href="/register" className="inline-flex items-center justify-center gap-2 rounded-full bg-gold px-5 py-2.5 text-[13px] font-bold text-navy transition hover:opacity-90 active:scale-[0.98]">
-            Register
-          </Link>
+          {isLoading ? (
+            <span className="text-xs text-white/40 px-3">…</span>
+          ) : isAuthenticated && user ? (
+            <>
+              <Link
+                href="/dashboard"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-white/85 hover:text-white px-3"
+              >
+                <LayoutDashboard size={14} /> {user.name.split(" ")[0]}
+              </Link>
+              <button
+                onClick={logout}
+                aria-label="Sign out"
+                className="inline-flex items-center justify-center gap-1.5 rounded-full bg-gold px-5 py-2.5 text-[13px] font-bold text-navy transition hover:opacity-90 active:scale-[0.98]"
+              >
+                <LogOut size={13} /> Sign out
+              </button>
+            </>
+          ) : (
+            <>
+              <Link href="/login" className="text-sm font-semibold text-white/80 hover:text-white px-3">
+                Sign in
+              </Link>
+              <Link
+                href="/register"
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-gold px-5 py-2.5 text-[13px] font-bold text-navy transition hover:opacity-90 active:scale-[0.98]"
+              >
+                Register
+              </Link>
+            </>
+          )}
         </div>
 
         <button
@@ -83,13 +110,40 @@ export default function Header() {
                 {n.label}
               </Link>
             ))}
-            <Link
-              href="/#download"
-              onClick={() => setOpen(false)}
-              className="mt-2 w-full inline-flex items-center justify-center rounded-full bg-white px-5 py-3.5 text-[14px] font-bold text-navy"
-            >
-              Sign up
-            </Link>
+            {isAuthenticated && user ? (
+              <>
+                <Link
+                  href="/dashboard"
+                  onClick={() => setOpen(false)}
+                  className="mt-2 w-full inline-flex items-center justify-center gap-2 rounded-full bg-white px-5 py-3.5 text-[14px] font-bold text-navy"
+                >
+                  <LayoutDashboard size={14} /> Dashboard
+                </Link>
+                <button
+                  onClick={() => { setOpen(false); logout(); }}
+                  className="mt-2 w-full inline-flex items-center justify-center gap-2 rounded-full bg-gold px-5 py-3.5 text-[14px] font-bold text-navy"
+                >
+                  <LogOut size={14} /> Sign out
+                </button>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  onClick={() => setOpen(false)}
+                  className="mt-2 w-full inline-flex items-center justify-center rounded-full border border-white/20 px-5 py-3.5 text-[14px] font-bold text-white"
+                >
+                  Sign in
+                </Link>
+                <Link
+                  href="/register"
+                  onClick={() => setOpen(false)}
+                  className="mt-2 w-full inline-flex items-center justify-center rounded-full bg-gold px-5 py-3.5 text-[14px] font-bold text-navy"
+                >
+                  Create account
+                </Link>
+              </>
+            )}
           </div>
         </div>
       )}
