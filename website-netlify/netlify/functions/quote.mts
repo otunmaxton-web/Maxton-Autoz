@@ -43,6 +43,15 @@ export const handler: Handler = async (event: HandlerEvent) => {
   const vehicle = String(p.vehicle ?? "").trim();
   const description = String(p.description ?? "").trim();
 
+  // Photos: array of data URLs (base64). Cap to 4 entries, each <= 4MB encoded.
+  const rawPhotos = Array.isArray(p.photos) ? p.photos : [];
+  const photos: string[] = [];
+  for (const ph of rawPhotos.slice(0, 4)) {
+    if (typeof ph === "string" && ph.startsWith("data:image/") && ph.length < 4_500_000) {
+      photos.push(ph);
+    }
+  }
+
   if (!name || name.length > 120) return json(400, { ok: false, error: "invalid_name" });
   if (!email || !EMAIL_RE.test(email)) return json(400, { ok: false, error: "invalid_email" });
   if (!phone || phone.length > 40) return json(400, { ok: false, error: "invalid_phone" });
@@ -52,6 +61,8 @@ export const handler: Handler = async (event: HandlerEvent) => {
   const doc = {
     quote_id: `q_${randomBytes(5).toString("hex")}`,
     name, email, phone, service, vehicle, description,
+    photos,
+    photo_count: photos.length,
     ip: (event.headers["x-forwarded-for"] || "").split(",")[0].trim().slice(0, 64),
     user_agent: (event.headers["user-agent"] || "").slice(0, 240),
     created_at: new Date().toISOString(),
@@ -59,6 +70,6 @@ export const handler: Handler = async (event: HandlerEvent) => {
     source: "website",
   };
   const stored = await persistMongo(doc);
-  console.log(`[quote] ${doc.quote_id} ${name} <${email}> service=${service} vehicle=${vehicle} stored=${stored} : ${description.slice(0,160)}`);
+  console.log(`[quote] ${doc.quote_id} ${name} <${email}> service=${service} vehicle=${vehicle} photos=${photos.length} stored=${stored} : ${description.slice(0,160)}`);
   return json(200, { ok: true, id: doc.quote_id, stored });
 };
