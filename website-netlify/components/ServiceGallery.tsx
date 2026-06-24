@@ -15,7 +15,7 @@ const TILES: Tile[] = [
   },
   {
     src: "/maxton/roadside-help.png",
-    alt: "Maxton Autoz technician in branded PPE changing a tire for a stranded motorist in Lagos",
+    alt: "Maxton Autoz roadside assistance technician in branded coveralls and hard hat helping a Lagos customer at the Lekki toll gate",
     label: "Roadside assistance",
     tag: "Lagos-wide",
     href: "/services/roadside-assistance",
