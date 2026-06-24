@@ -14,8 +14,8 @@ const TILES: Tile[] = [
     href: "/services/engine-diagnostics",
   },
   {
-    src: "https://images.pexels.com/photos/8985712/pexels-photo-8985712.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    alt: "African mechanic in blue overalls and protective gloves servicing a vehicle engine",
+    src: "https://images.pexels.com/photos/31928799/pexels-photo-31928799.jpeg?auto=compress&cs=tinysrgb&w=1200",
+    alt: "Young Nigerian mechanic in workwear servicing a vehicle outdoors",
     label: "Roadside assistance",
     tag: "Lagos-wide",
     href: "/services/roadside-assistance",
@@ -49,8 +49,8 @@ const TILES: Tile[] = [
     href: "/services/brake-service",
   },
   {
-    src: "https://images.pexels.com/photos/31928799/pexels-photo-31928799.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    alt: "Young Nigerian mechanic doing outdoor vehicle repair",
+    src: "https://images.pexels.com/photos/8985712/pexels-photo-8985712.jpeg?auto=compress&cs=tinysrgb&w=1200",
+    alt: "Mechanic in blue overalls and protective gloves inspecting a vehicle engine",
     label: "Vehicle inspection",
     tag: "50-point report",
     href: "/services/vehicle-inspection",
