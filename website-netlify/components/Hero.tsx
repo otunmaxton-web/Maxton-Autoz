@@ -13,8 +13,8 @@ const SERVICES_OPTIONS = [
   { id: "car_rental", label: "Premium car rental", eta: "Same day" },
 ];
 
-// Nigerian/African mechanics image — full-bleed Hero background.
-const HERO_BG = "https://images.unsplash.com/photo-1526583038916-f138f908476b?auto=format&fit=crop&w=2400&q=80";
+// Custom branded MAXTON AUTOZ hero photo — Nigerian technician + branded service van.
+const HERO_BG = "/maxton/hero.png";
 
 export default function Hero() {
   const [pickup, setPickup] = useState("");

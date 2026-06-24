@@ -14,8 +14,8 @@ const TILES: Tile[] = [
     href: "/services/engine-diagnostics",
   },
   {
-    src: "https://images.pexels.com/photos/31928799/pexels-photo-31928799.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    alt: "Young Nigerian mechanic in workwear servicing a vehicle outdoors",
+    src: "/maxton/roadside-help.png",
+    alt: "Maxton Autoz technician in branded PPE changing a tire for a stranded motorist in Lagos",
     label: "Roadside assistance",
     tag: "Lagos-wide",
     href: "/services/roadside-assistance",
