@@ -14,8 +14,8 @@ const TILES: Tile[] = [
     href: "/services/engine-diagnostics",
   },
   {
-    src: "https://images.pexels.com/photos/4489734/pexels-photo-4489734.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    alt: "Professional mechanic with diagnostic tool servicing a vehicle",
+    src: "https://images.pexels.com/photos/8985712/pexels-photo-8985712.jpeg?auto=compress&cs=tinysrgb&w=1200",
+    alt: "African mechanic in blue overalls and protective gloves servicing a vehicle engine",
     label: "Roadside assistance",
     tag: "Lagos-wide",
     href: "/services/roadside-assistance",
@@ -56,8 +56,8 @@ const TILES: Tile[] = [
     href: "/services/vehicle-inspection",
   },
   {
-    src: "https://images.unsplash.com/photo-1737649316494-6a32b7fda654?auto=format&fit=crop&w=1200&q=80",
-    alt: "Professional African mechanic in a workshop",
+    src: "https://images.pexels.com/photos/4489734/pexels-photo-4489734.jpeg?auto=compress&cs=tinysrgb&w=1200",
+    alt: "Professional mechanic with diagnostic tool servicing a vehicle",
     label: "Fleet maintenance",
     tag: "Corporate plans",
     href: "/services/fleet-maintenance",
