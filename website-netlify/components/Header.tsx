@@ -7,10 +7,10 @@ import clsx from "clsx";
 
 const NAV = [
   { label: "Services", href: "/#services" },
-  { label: "How it works", href: "/#how" },
-  { label: "Founder", href: "/#founder" },
-  { label: "Membership", href: "/#membership" },
-  { label: "Become a Pro", href: "/become-a-pro" },
+  { label: "Book", href: "/book" },
+  { label: "Quote", href: "/quote" },
+  { label: "Fleet", href: "/services/fleet-maintenance" },
+  { label: "About", href: "/#founder" },
   { label: "FAQ", href: "/faq" },
   { label: "Contact", href: "/contact" },
 ];
@@ -53,11 +53,11 @@ export default function Header() {
         </nav>
 
         <div className="hidden lg:flex items-center gap-2">
-          <Link href="/contact" className="text-sm font-semibold text-white/80 hover:text-white px-3">
+          <Link href="/login" className="text-sm font-semibold text-white/80 hover:text-white px-3">
             Sign in
           </Link>
-          <Link href="/#download" className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-[13px] font-bold text-navy transition hover:bg-ink-100 active:scale-[0.98]">
-            Sign up
+          <Link href="/register" className="inline-flex items-center justify-center gap-2 rounded-full bg-gold px-5 py-2.5 text-[13px] font-bold text-navy transition hover:opacity-90 active:scale-[0.98]">
+            Register
           </Link>
         </div>
 

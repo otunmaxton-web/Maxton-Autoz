@@ -4,34 +4,28 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://maxton-autoz-website-y4nh.vercel.app"),
-  title: "Maxton Autoz — Premium roadside assistance & on-demand mechanics in Nigeria",
+  metadataBase: new URL("https://maxtonautoz.com"),
+  title: "Maxton Autoz & Services — Your One-Stop Auto Solution | Lagos, Nigeria",
   description:
-    "24/7 emergency towing, mobile mechanics, battery jumps, tire changes and lockouts — dispatched in 15 minutes across Lagos. Track your rescue live.",
+    "Roadside assistance, auto repairs, vehicle inspections, diagnostics, brake service, oil change, detailing, fleet maintenance & more. Book online. Lagos & expanding across Nigeria.",
   keywords: [
-    "roadside assistance Nigeria",
-    "emergency tow Lagos",
-    "mobile mechanic Lagos",
-    "battery boost Nigeria",
-    "car rental Nigeria",
-    "Maxton Autoz",
+    "auto repair Lagos", "mechanic Nigeria", "car inspection Lagos",
+    "fleet maintenance Nigeria", "car detailing Lagos", "roadside assistance Nigeria",
+    "engine diagnostics Lagos", "Maxton Autoz",
   ],
-  alternates: {
-    canonical: "/",
-  },
+  alternates: { canonical: "/" },
   openGraph: {
-    title: "Maxton Autoz — Stranded? We're on our way.",
-    description:
-      "24/7 premium roadside rescue + on-demand mechanics. Live tracking. Verified pros. Insured payouts.",
+    title: "Maxton Autoz & Services — Your One-Stop Auto Solution",
+    description: "Book any automotive service online: repairs, inspections, detailing, fleet maintenance. Lagos, Nigeria.",
     type: "website",
-    url: "https://maxton-autoz-website-y4nh.vercel.app",
-    siteName: "Maxton Autoz",
+    url: "https://maxtonautoz.com",
+    siteName: "Maxton Autoz & Services",
     images: ["/logo.png"],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Maxton Autoz — Stranded? We're on our way.",
-    description: "Premium roadside rescue & on-demand mechanics in Nigeria.",
+    title: "Maxton Autoz & Services — Your One-Stop Auto Solution",
+    description: "Book any automotive service online. Lagos, Nigeria.",
     images: ["/logo.png"],
   },
   icons: {

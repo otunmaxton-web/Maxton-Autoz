@@ -36,16 +36,22 @@ export default function Hero() {
             </div>
 
             <h1 className="mt-6 font-display text-5xl md:text-6xl lg:text-[68px] font-black tracking-[-0.035em] leading-[0.98] text-navy">
-              Get help
+              Your one-stop
               <br />
-              anywhere
-              <br />
-              with Maxton
+              <span className="text-gold">auto solution.</span>
             </h1>
 
             <p className="mt-6 text-ink-500 text-base md:text-lg max-w-lg">
-              24/7 emergency roadside assistance, mobile mechanics, and on-demand vehicle care across Lagos. Average dispatch under 15 minutes.
+              Roadside assistance, auto repairs, vehicle inspections, diagnostics, detailing, fleet maintenance and more — book, quote, and pay online.
             </p>
+
+            <div className="mt-9 flex flex-wrap gap-3">
+              <Link href="/book" className="inline-flex items-center justify-center gap-1.5 rounded-full bg-navy px-6 py-3.5 text-[14px] font-bold text-white hover:bg-navy-deep transition">Book service</Link>
+              <Link href="/quote" className="inline-flex items-center justify-center gap-1.5 rounded-full bg-gold px-6 py-3.5 text-[14px] font-bold text-navy hover:opacity-90 transition">Get quote</Link>
+              <a href="tel:+2348109964986" className="inline-flex items-center justify-center gap-1.5 rounded-full border border-ink-200 bg-white px-6 py-3.5 text-[14px] font-bold text-navy hover:bg-ink-50 transition">
+                <Phone size={14} /> Emergency
+              </a>
+            </div>
 
             {/* Booking form (Uber-style) */}
             <div className="mt-9 max-w-md">
