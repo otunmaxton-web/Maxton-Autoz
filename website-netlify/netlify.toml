@@ -127,6 +127,12 @@
   status = 200
   force = true
 
+[[redirects]]
+  from = "/api/admin/logins"
+  to = "/.netlify/functions/admin-logins"
+  status = 200
+  force = true
+
 # Production security headers
 [[headers]]
   for = "/*"

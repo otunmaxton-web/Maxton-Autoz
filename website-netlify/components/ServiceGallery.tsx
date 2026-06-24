@@ -4,59 +4,60 @@ import { ArrowRight } from "lucide-react";
 
 type Tile = { src: string; alt: string; label: string; tag: string; href?: string };
 
+// Authentic Nigerian / African automotive workshop imagery.
 const TILES: Tile[] = [
   {
-    src: "https://images.unsplash.com/photo-1615906655593-ad0386982a0f?auto=format&fit=crop&w=1200&q=80",
-    alt: "Mechanic working on engine",
+    src: "https://images.pexels.com/photos/12555015/pexels-photo-12555015.jpeg?auto=compress&cs=tinysrgb&w=1200",
+    alt: "Nigerian mechanic working on a vehicle engine",
     label: "Engine diagnostics",
     tag: "OBD-II scan",
     href: "/services/engine-diagnostics",
   },
   {
-    src: "https://images.pexels.com/photos/7807035/pexels-photo-7807035.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    alt: "Mechanic with lug wrench changing tire",
+    src: "https://images.pexels.com/photos/37350765/pexels-photo-37350765.jpeg?auto=compress&cs=tinysrgb&w=1200",
+    alt: "Roadside tire service in Kaduna, Nigeria",
+    label: "Roadside assistance",
+    tag: "Lagos-wide",
+    href: "/services/roadside-assistance",
+  },
+  {
+    src: "https://images.pexels.com/photos/12555010/pexels-photo-12555010.jpeg?auto=compress&cs=tinysrgb&w=1200",
+    alt: "Nigerian mechanics doing wheel maintenance",
     label: "Tire service",
     tag: "Swap & balance",
     href: "/services/tire-service",
   },
   {
-    src: "https://images.pexels.com/photos/33814736/pexels-photo-33814736.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    alt: "Car on hydraulic lift in workshop",
+    src: "https://images.pexels.com/photos/12555014/pexels-photo-12555014.jpeg?auto=compress&cs=tinysrgb&w=1200",
+    alt: "Team of Nigerian mechanics working together",
     label: "Workshop service",
     tag: "Full maintenance",
     href: "/services/mobile-mechanic",
   },
   {
+    src: "https://images.pexels.com/photos/12555012/pexels-photo-12555012.jpeg?auto=compress&cs=tinysrgb&w=1200",
+    alt: "Nigerian mechanic doing outdoor engine repair",
+    label: "Mobile mechanic",
+    tag: "We come to you",
+    href: "/services/mobile-mechanic",
+  },
+  {
     src: "https://images.pexels.com/photos/36044141/pexels-photo-36044141.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    alt: "Brake disc and pad service",
+    alt: "Brake disc and pad service at auto garage",
     label: "Brake service",
     tag: "OEM parts",
     href: "/services/brake-service",
   },
   {
-    src: "https://images.pexels.com/photos/8478259/pexels-photo-8478259.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    alt: "Engine maintenance close-up",
-    label: "Oil change",
-    tag: "Premium oils",
-    href: "/services/oil-change",
-  },
-  {
-    src: "https://images.unsplash.com/photo-1625047509248-ec889cbff17f?auto=format&fit=crop&w=1200&q=80",
-    alt: "Mechanic inspecting engine bay",
+    src: "https://images.pexels.com/photos/31928799/pexels-photo-31928799.jpeg?auto=compress&cs=tinysrgb&w=1200",
+    alt: "Young Nigerian mechanic doing outdoor vehicle repair",
     label: "Vehicle inspection",
     tag: "50-point report",
     href: "/services/vehicle-inspection",
   },
   {
-    src: "https://images.pexels.com/photos/4489704/pexels-photo-4489704.jpeg?auto=compress&cs=tinysrgb&w=1200",
-    alt: "Mechanic inspecting lifted car underbody",
-    label: "Pre-purchase check",
-    tag: "Buy with confidence",
-    href: "/services/purchase-inspection",
-  },
-  {
-    src: "https://images.unsplash.com/photo-1676018366904-c083ed678e60?auto=format&fit=crop&w=1200&q=80",
-    alt: "Mechanic in workshop garage",
+    src: "https://images.unsplash.com/photo-1737649316494-6a32b7fda654?auto=format&fit=crop&w=1200&q=80",
+    alt: "Professional African mechanic in a workshop",
     label: "Fleet maintenance",
     tag: "Corporate plans",
     href: "/services/fleet-maintenance",
@@ -70,9 +71,9 @@ export default function ServiceGallery() {
         <div className="flex items-end justify-between gap-6 flex-wrap">
           <div className="max-w-2xl">
             <span className="eyebrow">• Workshop in action</span>
-            <h2 className="h2 mt-3 text-navy">Real work. Real pros.</h2>
+            <h2 className="h2 mt-3 text-navy">Nigerian pros. Real work.</h2>
             <p className="mt-4 text-ink-500 text-base md:text-lg">
-              Every job documented. Every part traceable. A glimpse of what happens when you book a service.
+              Every job documented. Every part traceable. A glimpse of what happens when you book a service with verified Nigerian technicians.
             </p>
           </div>
           <Link href="/#services" className="inline-flex items-center gap-1.5 text-sm font-bold text-navy hover:text-navy-deep">

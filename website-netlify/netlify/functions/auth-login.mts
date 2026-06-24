@@ -1,6 +1,6 @@
 import type { Handler, HandlerEvent } from "@netlify/functions";
 import {
-  authResponse, bcryptComparePassword, clearRateLimit, getDb, isValidEmail,
+  authResponse, bcryptComparePassword, clearRateLimit, getClientIp, getDb, header, isValidEmail,
   jsonResponse, methodNotAllowed, normalizeEmail, parseBody, preflightOk, publicUser,
   rateKey, rateLimit, shouldUseCookieAuth, issueTokenPair, type UserRecord,
 } from "./lib/auth";
@@ -30,6 +30,24 @@ export const handler: Handler = async (event: HandlerEvent) => {
   const tokens = await issueTokenPair(user);
   await db.collection("users").updateOne({ _id: user._id }, { $set: { refresh_token_hash: tokens.refreshTokenHash } });
   await clearRateLimit(key);
+
+  // Audit log every admin sign-in.
+  if (user.role === "admin") {
+    try {
+      await db.collection("admin_logins").insertOne({
+        user_id: user._id.toString(),
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        ip: getClientIp(event),
+        user_agent: (header(event, "user-agent") || "").slice(0, 240),
+        at: new Date(),
+      });
+    } catch (err) {
+      console.error("[auth] admin_login audit insert failed", err);
+    }
+  }
+
   console.log(`[auth] login ${email} role=${user.role}`);
   return authResponse(publicUser(user), tokens, shouldUseCookieAuth(event));
 };

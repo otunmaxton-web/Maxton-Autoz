@@ -37,7 +37,7 @@ export default function HowItWorks() {
             </p>
             <div className="mt-8 overflow-hidden rounded-3xl border border-ink-200 bg-ink-50 aspect-[4/5] max-w-md relative">
               <Image
-                src="https://images.unsplash.com/photo-1520088096110-20308c23a3cd?auto=format&fit=crop&w=900&q=80"
+                src="https://images.unsplash.com/photo-1737649316494-6a32b7fda654?auto=format&fit=crop&w=900&q=80"
                 alt="Driver calling roadside assistance"
                 fill
                 className="object-cover"
