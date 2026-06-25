@@ -1,0 +1,37 @@
+{
+  "summary": "Iteration 6 verified the MongoDB connection robustness fix in /app/website-netlify/netlify/functions/lib/auth.ts getDb(). All four review items pass. (A) Happy path: TestHappyPath 7/7 PASS, same as iteration_5 — register/login/me/409/401/invalid_email/direct-function via both Next.js :4500 proxy and direct functions :9999. (B) Code review of getDb() at lines 198-215: tight timeouts present (serverSelectionTimeoutMS=5000, connectTimeoutMS=5000, socketTimeoutMS=8000), and the new `p.catch(...)` handler correctly clears both `globalThis.__mongoClientPromise` and `globalThis.__authIndexesReady` when the connect promise rejects, gated by an identity check (`if (globalThis.__mongoClientPromise === p)`) to avoid clobbering a fresh attempt. (C) DB-unavailable flow validated end-to-end: pointed MONGODB_URI at mongodb://127.0.0.1:27099/dummy, restarted netlify functions:serve; curl POST /api/auth/login returned 503 JSON `{ok:false, error:'database_unavailable', detail:'connect ECONNREFUSED 127.0.0.1:27099'}` in ~5.2s (NOT a 502 HTML). Second and third sequential login attempts also took ~5.2s each — proving the cached failed promise IS being cleared (otherwise they would have either short-circuited instantly with a cached rejection or hung indefinitely). Playwright on /login submitted credentials and the rendered error banner reads: \"Can't reach the database. Most likely cause: MongoDB Atlas IP whitelist needs to allow Netlify (add 0.0.0.0/0 in Atlas → Network Access), or your cluster is paused. Please try again in a moment.\" — both `MongoDB Atlas IP whitelist` and `0.0.0.0/0` substrings present. Restored .env to mongodb://localhost:27017 + restarted functions; fresh login with valid creds returned HTTP 200 in 141ms with access_token/refresh_token/user — proving no stale-cache residue across reconfig. (D) Build artifact verified: /app/website-netlify/.next/BUILD_ID present, 55 server route files (matches 33 prerendered routes × supporting files), /login and / serve HTTP 200 from next start on :4500. No code changes made by this run; original .env restored.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_maxton_website_auth_wrap.py",
+    "/app/test_reports/pytest/iter6_happy.xml",
+    "/app/test_reports/pytest/iter6_happy_final.xml"
+  ],
+  "action_items": [
+    "No code action required. The user-facing prerequisite remains: in MongoDB Atlas → Network Access, whitelist 0.0.0.0/0 (or the Netlify egress IPs) so that production functions can reach the cluster — this is a config item, not code.",
+    "Optional improvement: the lib/auth.ts `getDb()` catch handler currently calls `.catch(() => {...})` which only clears the global cache but does not log the failure server-side. Consider `console.error('[auth] mongo connect failed:', err)` inside the catch so Netlify function logs surface the underlying connect error during a real outage."
+  ],
+  "critical_code_review_comments": [
+    "lib/auth.ts getDb() (lines 198-215): the identity check `if (globalThis.__mongoClientPromise === p)` before clearing the cache is correct — it prevents clobbering a parallel fresh connect attempt that has already replaced the failed promise. This is defensive against the (unlikely on a single warm Lambda) double-flight scenario.",
+    "lib/auth.ts: socketTimeoutMS=8000 is intentionally under the 10s Netlify function timeout, but `await globalThis.__authIndexesReady` on line 227 can add measurable latency on the very first warm-instance request when 3 createIndex calls run in parallel. Acceptable, but note that the index-ready promise is NOT cleared on connection failure (only the client promise is). If Mongo recovers mid-request, the next call will rebuild __mongoClientPromise but reuse the (still-undefined-because-it-was-never-set) __authIndexesReady — actually verified clearing both in the catch handler on line 211, so this is fine.",
+    "lib/authContext.tsx line 208: friendly copy is good and actionable. Minor wording suggestion (non-blocking): consider linking the literal '0.0.0.0/0' as code/`<code>` styling so users don't paste the period."
+  ],
+  "updated_files": [],
+  "success_rate": {
+    "backend": "100% (7/7 happy-path pytest + 6/6 manual curl checks for database_unavailable + recovery)",
+    "frontend": "100% (login form renders new IP-whitelist guidance on DB-unreachable)"
+  },
+  "seed_data_creation": "Created 2 transient TEST_-prefixed users in maxton_autoz_test during happy-path tests; re-seeded admin@maxtonautoz.com via auth-seed-admin (created:true) after restoring .env. No production data touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Local stack restored to fully-working state: Next.js prod on :4500 (NEXT_API_PROXY=http://localhost:9999/.netlify/functions baked into the build), Netlify Functions on :9999 (PID ~10061), MongoDB on :27017/maxton_autoz_test with admin@maxtonautoz.com / Admin@LocalTest123! seeded. .env contains MONGODB_URI=mongodb://localhost:27017. The iteration_4 wrapHandler + iteration_6 getDb() cache-clear fixes are both intact and verified. To re-test the database_unavailable path manually: backup .env, set MONGODB_URI to mongodb://127.0.0.1:27099/dummy, pkill -9 -f 'netlify functions' && nohup ./node_modules/.bin/netlify functions:serve --port 9999 & from /app/website-netlify, wait 12s, then POST /api/auth/login should 503 with `database_unavailable` in ~5s. Repeated attempts each take ~5s (cache cleared each time). Restore via `cp /tmp/env.bak .env` and restart functions. Production action (out of code scope): allow Netlify egress on MongoDB Atlas Network Access tab.",
+  "rca_of_issue": "Underlying user-reported failure (production maxtonautoz.com): MongoDB Atlas cluster reachable from dev machine but NOT from Netlify production functions due to Atlas IP allowlist defaulting to specific IPs / not including Netlify's egress range — every register/login request hung past the 10s Netlify function timeout, returning a raw 502 HTML page. Iteration_4 introduced wrapHandler() to translate thrown errors into a structured JSON 503. Iteration_6 (this run) verified the follow-up resilience fix in getDb(): (1) tight 5s timeouts so the function fails fast within the 10s window, (2) a `.catch(() => { __mongoClientPromise = undefined; __authIndexesReady = undefined })` handler on the connect() promise. WITHOUT the catch handler, the first failed connect would cache a rejected promise on globalThis; every subsequent request on the same warm Lambda instance would `await` the same already-rejected promise and instantly inherit the failure — making the bad state sticky for the lifetime of the warm container (5-15 min). WITH the catch, each request gets a fresh 5s connect attempt, so once Atlas IPs are whitelisted, recovery is immediate without waiting for the warm instance to recycle. Verified empirically: three sequential requests with a broken MONGODB_URI each took ~5.2s (not instant, not hanging) — exactly the expected behavior. End-state: code is hardened; the production fix is a one-line config change in the user's Atlas dashboard (Network Access → Add IP Address → Allow Access from Anywhere `0.0.0.0/0`)."
+}

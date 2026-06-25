@@ -192,9 +192,26 @@ export function getRefreshTokenFromRequest(event: HandlerEvent) {
 }
 
 export async function getDb(): Promise<Db> {
+  // Reuse cached client across warm-function invocations. If a prior connect
+  // attempt FAILED, clear the cached rejected promise so the next request can
+  // retry — otherwise every subsequent request would inherit the same failure.
   if (!globalThis.__mongoClientPromise) {
     const uri = env("MONGODB_URI");
-    globalThis.__mongoClientPromise = new MongoClient(uri, { maxPoolSize: 10 }).connect();
+    const p = new MongoClient(uri, {
+      maxPoolSize: 10,
+      serverSelectionTimeoutMS: 5000,  // 5s - fail fast inside the 10s Netlify timeout
+      connectTimeoutMS: 5000,
+      socketTimeoutMS: 8000,
+      retryWrites: true,
+    }).connect();
+    p.catch(() => {
+      // Drop the cache so the next caller retries with a fresh connection.
+      if (globalThis.__mongoClientPromise === p) {
+        globalThis.__mongoClientPromise = undefined;
+        globalThis.__authIndexesReady = undefined;
+      }
+    });
+    globalThis.__mongoClientPromise = p;
   }
   const client = await globalThis.__mongoClientPromise!;
   const db = client.db(process.env.MONGODB_DB || "maxton_autoz");
