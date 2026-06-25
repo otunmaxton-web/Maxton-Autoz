@@ -1,5 +1,58 @@
 # Maxton Autoz — Deploy in 5 Minutes
 
+> **⚠️ Architecture update (current):** This site now runs on **Netlify** and stores all
+> data (users, bookings, quotes, contact messages, vehicles) in the **Netlify Database**
+> (managed Postgres) via Drizzle ORM. The external MongoDB dependency has been removed —
+> **you no longer set `MONGODB_URI`.** The sections further down that mention Vercel,
+> Python, or MongoDB are legacy notes kept for history; follow this top section instead.
+
+## Authentication & database setup (Netlify)
+
+**Database** — nothing to provision. The Netlify Database is created automatically on the
+first deploy, and the schema + the default admin account are applied from
+`netlify/database/migrations/` during the deploy (Netlify runs migrations for you).
+
+**Required environment variables** (Netlify → Site settings → Environment variables) —
+these sign the JWTs and must be present and stable across deploys:
+
+| Name | Required | Notes |
+|------|----------|-------|
+| `JWT_SECRET` | **yes** | Long random string; signs access tokens |
+| `JWT_REFRESH_SECRET` | **yes** | Different long random string; signs refresh tokens |
+| `JWT_RESET_SECRET` | **yes** | Different long random string; signs password-reset tokens |
+
+**Optional environment variables:**
+
+| Name | Default | Purpose |
+|------|---------|---------|
+| `ADMIN_EMAIL` | `admin@maxtonautoz.com` | Email the diagnose/seed endpoints treat as admin |
+| `ADMIN_SEED_SECRET` | — | Enables `POST /api/auth/seed-admin` & `/api/auth/diagnose` (admin recovery) |
+| `ADMIN_SEED_PASSWORD` | — | Password used when (re)seeding the admin via that endpoint |
+| `COOKIE_SECURE` | `true` on Netlify | Set cookies as Secure; also hides error detail in responses |
+| `SENDGRID_API_KEY` / `SENDGRID_FROM_EMAIL` / `CONTACT_TO_EMAIL` | — | Email notifications for contact/booking forms |
+
+**Default admin** — after the first deploy the admin account already exists:
+
+- Email: `admin@maxtonautoz.com`
+- Password: `TempPassword123!`
+- The account is flagged **must-change-password**, so the first sign-in is redirected to
+  `/change-password` before any admin page is reachable.
+
+**Health check** — with `ADMIN_SEED_SECRET` set, you can verify everything end-to-end:
+
+```bash
+curl -s "https://<your-site>/api/auth/diagnose" -H "x-seed-secret: <ADMIN_SEED_SECRET>"
+```
+
+It reports which env vars are present, whether the database is reachable, and whether the
+admin account exists with the correct role.
+
+---
+
+<details>
+<summary>Legacy notes (Vercel / Python / MongoDB — no longer used)</summary>
+
+
 > **Important:** every command below runs on **YOUR computer**, not inside Emergent. I cannot run them for you because I don't have access to your GitHub, Vercel, or DNS accounts.
 
 The Next.js project at `/app/website` is **already** git-initialised, lint-clean, and Vercel-ready. The contact form is wired to a self-contained **Python serverless function** (`api/contact.py`), so the website runs entirely on Vercel — **no separate backend host required.**
@@ -165,3 +218,5 @@ If step 3 returns `502` or `internal_error`, check **Vercel → Project → Logs
 - **Contact form returns 502** → `BACKEND_URL` env var is not set, or is pointing at a URL that isn't reachable from Vercel.
 
 Send me the specific error and I'll help diagnose. The site itself is production-ready — these last steps are purely an account/network thing only you can do.
+
+</details>

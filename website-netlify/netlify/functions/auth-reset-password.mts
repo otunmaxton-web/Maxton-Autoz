@@ -1,10 +1,11 @@
 import type { Handler, HandlerEvent } from "@netlify/functions";
 import {
-  bcryptHashPassword, getDb, jsonResponse, methodNotAllowed, parseBody, preflightOk,
-  type UserRecord, verifyResetToken,
+  bcryptHashPassword, db, schema, getUserByEmail, jsonResponse, methodNotAllowed, parseBody,
+  preflightOk, verifyResetToken, eq,
 } from "./lib/auth";
+import { wrapHandler } from "./lib/wrap";
 
-export const handler: Handler = async (event: HandlerEvent) => {
+const inner: Handler = async (event: HandlerEvent) => {
   if (event.httpMethod === "OPTIONS") return preflightOk();
   if (event.httpMethod !== "POST") return methodNotAllowed();
 
@@ -19,18 +20,19 @@ export const handler: Handler = async (event: HandlerEvent) => {
   try {
     const payload = await verifyResetToken(token);
     const email = String(payload.email || "");
-    const db = await getDb();
-    const users = db.collection<UserRecord>("users");
-    const user = await users.findOne({ email });
+    const user = await getUserByEmail(email);
     if (!user) return jsonResponse(400, { ok: false, error: "invalid_reset" });
     const password_hash = await bcryptHashPassword(newPassword);
-    await users.updateOne(
-      { _id: user._id },
-      { $set: { password_hash, refresh_token_hash: null } },
-    );
+    // Reset password, clear the forced-change flag, and revoke existing sessions.
+    await db
+      .update(schema.users)
+      .set({ passwordHash: password_hash, refreshTokenHash: null, mustChangePassword: false })
+      .where(eq(schema.users.id, user.id));
     console.log(`[auth] password_reset_complete email=${email}`);
     return jsonResponse(200, { ok: true, message: "Password updated. Please sign in." });
   } catch {
     return jsonResponse(400, { ok: false, error: "invalid_reset" });
   }
 };
+
+export const handler = wrapHandler(inner);

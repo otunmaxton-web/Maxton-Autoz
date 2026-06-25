@@ -1,12 +1,14 @@
 "use client";
 /**
  * Client-side auth context.
- *  - Stores access + refresh tokens in localStorage (bearer mode).
- *  - Auto-refreshes when /api/auth/me returns 401.
- *  - Exposes user, isLoading, isAuthenticated, login, register, logout, refresh.
+ *  - Stores access + refresh tokens in localStorage ("Remember me") or
+ *    sessionStorage (session-only) in bearer mode.
+ *  - Auto-refreshes when an authed request returns 401.
+ *  - Exposes user, isLoading, isAuthenticated, login, register, logout, refresh,
+ *    changePassword, fetchAuthed.
  *
- * Server endpoints used (Netlify Functions):
- *  POST /api/auth/login, /api/auth/register, /api/auth/refresh
+ * Server endpoints used (Netlify Functions, backed by Netlify Database):
+ *  POST /api/auth/login, /api/auth/register, /api/auth/refresh, /api/auth/change-password
  *  GET  /api/auth/me
  */
 import * as React from "react";
@@ -18,15 +20,26 @@ export type PublicUser = {
   role: "user" | "admin";
   name: string;
   phone: string;
+  must_change_password?: boolean;
   created_at: string;
+};
+
+export type RegisterPayload = {
+  name?: string;
+  first_name?: string;
+  last_name?: string;
+  email: string;
+  password: string;
+  phone: string;
 };
 
 export type AuthState = {
   user: PublicUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
-  register: (payload: { name: string; email: string; password: string; phone: string }) => Promise<{ ok: boolean; error?: string }>;
+  login: (email: string, password: string, remember?: boolean) => Promise<{ ok: boolean; error?: string; user?: PublicUser }>;
+  register: (payload: RegisterPayload, remember?: boolean) => Promise<{ ok: boolean; error?: string; user?: PublicUser }>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => void;
   refresh: () => Promise<boolean>;
   fetchAuthed: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -37,15 +50,35 @@ const REFRESH_KEY = "maxton.refresh_token";
 
 const AuthCtx = createContext<AuthState | null>(null);
 
+/** Read a key from whichever store currently holds it (local takes priority). */
 function readStorage(key: string) {
   if (typeof window === "undefined") return null;
-  try { return window.localStorage.getItem(key); } catch { return null; }
+  try {
+    return window.localStorage.getItem(key) ?? window.sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
 }
-function writeStorage(key: string, value: string | null) {
+
+/** Is the session currently "remembered" (persisted to localStorage)? */
+function isRemembered() {
+  if (typeof window === "undefined") return true;
+  try {
+    return window.localStorage.getItem(REFRESH_KEY) !== null;
+  } catch {
+    return true;
+  }
+}
+
+/** Write (or clear when value is null) a key into the chosen store, clearing the other. */
+function writeStorage(key: string, value: string | null, remember: boolean) {
   if (typeof window === "undefined") return;
   try {
-    if (value === null) window.localStorage.removeItem(key);
-    else window.localStorage.setItem(key, value);
+    window.localStorage.removeItem(key);
+    window.sessionStorage.removeItem(key);
+    if (value !== null) {
+      (remember ? window.localStorage : window.sessionStorage).setItem(key, value);
+    }
   } catch {}
 }
 
@@ -55,15 +88,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Refresh in-flight dedupe.
   const refreshInFlight = useRef<Promise<boolean> | null>(null);
 
-  const setTokens = useCallback((access: string | null, refresh: string | null) => {
-    writeStorage(ACCESS_KEY, access);
-    writeStorage(REFRESH_KEY, refresh);
+  const setTokens = useCallback((access: string | null, refresh: string | null, remember?: boolean) => {
+    const persist = remember ?? isRemembered();
+    writeStorage(ACCESS_KEY, access, persist);
+    writeStorage(REFRESH_KEY, refresh, persist);
   }, []);
 
   const refresh = useCallback(async (): Promise<boolean> => {
     if (refreshInFlight.current) return refreshInFlight.current;
     const refreshToken = readStorage(REFRESH_KEY);
     if (!refreshToken) return false;
+    const remember = isRemembered();
     const p = (async () => {
       try {
         const res = await fetch("/api/auth/refresh", {
@@ -73,15 +108,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
         const data = await res.json().catch(() => ({} as Record<string, unknown>));
         if (!res.ok || !data.ok) {
-          setTokens(null, null);
+          setTokens(null, null, remember);
           setUser(null);
           return false;
         }
-        setTokens(String(data.access_token), String(data.refresh_token));
+        setTokens(String(data.access_token), String(data.refresh_token), remember);
         if (data.user) setUser(data.user as PublicUser);
         return true;
       } catch {
-        setTokens(null, null);
+        setTokens(null, null, remember);
         setUser(null);
         return false;
       } finally {
@@ -126,7 +161,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => { loadMe(); }, [loadMe]);
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (email: string, password: string, remember = true) => {
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
@@ -135,15 +170,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
       const data = await res.json().catch(() => ({} as Record<string, unknown>));
       if (!res.ok || !data.ok) return { ok: false, error: String(data.error || "login_failed") };
-      setTokens(String(data.access_token), String(data.refresh_token));
-      setUser(data.user as PublicUser);
-      return { ok: true };
+      setTokens(String(data.access_token), String(data.refresh_token), remember);
+      const u = data.user as PublicUser;
+      setUser(u);
+      return { ok: true, user: u };
     } catch {
       return { ok: false, error: "network_error" };
     }
   }, [setTokens]);
 
-  const register = useCallback(async (payload: { name: string; email: string; password: string; phone: string }) => {
+  const register = useCallback(async (payload: RegisterPayload, remember = true) => {
     try {
       const res = await fetch("/api/auth/register", {
         method: "POST",
@@ -152,13 +188,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
       const data = await res.json().catch(() => ({} as Record<string, unknown>));
       if (!res.ok || !data.ok) return { ok: false, error: String(data.error || "register_failed") };
-      setTokens(String(data.access_token), String(data.refresh_token));
-      setUser(data.user as PublicUser);
-      return { ok: true };
+      setTokens(String(data.access_token), String(data.refresh_token), remember);
+      const u = data.user as PublicUser;
+      setUser(u);
+      return { ok: true, user: u };
     } catch {
       return { ok: false, error: "network_error" };
     }
   }, [setTokens]);
+
+  const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
+    try {
+      const res = await fetchAuthed("/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+      });
+      const data = await res.json().catch(() => ({} as Record<string, unknown>));
+      if (!res.ok || !data.ok) return { ok: false, error: String(data.error || "change_failed") };
+      // Server rotated tokens + cleared the must-change flag; sync local state.
+      if (data.access_token && data.refresh_token) setTokens(String(data.access_token), String(data.refresh_token));
+      if (data.user) setUser(data.user as PublicUser);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "network_error" };
+    }
+  }, [fetchAuthed, setTokens]);
 
   const logout = useCallback(() => {
     setTokens(null, null);
@@ -168,8 +223,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<AuthState>(() => ({
     user, isLoading,
     isAuthenticated: !!user,
-    login, register, logout, refresh, fetchAuthed,
-  }), [user, isLoading, login, register, logout, refresh, fetchAuthed]);
+    login, register, changePassword, logout, refresh, fetchAuthed,
+  }), [user, isLoading, login, register, changePassword, logout, refresh, fetchAuthed]);
 
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
 }
@@ -189,6 +244,8 @@ export function authErrorMessage(code: string) {
     case "invalid_name": return "Please enter your full name.";
     case "password_too_weak": return "Password must be 8–72 characters.";
     case "password_required": return "Please enter your password.";
+    case "password_mismatch": return "Passwords do not match.";
+    case "password_unchanged": return "Your new password must be different from the current one.";
     case "email_in_use": return "That email is already registered. Try signing in.";
     case "rate_limited": return "Too many attempts. Please wait a few minutes and try again.";
     case "refresh_required":
@@ -203,7 +260,7 @@ export function authErrorMessage(code: string) {
     case "email_required": return "Please enter your email.";
     case "reset_token_required": return "Reset link is missing. Request a new one.";
     case "service_misconfigured":
-      return "The site isn’t fully configured yet (database connection missing). Please contact support and ask them to set MONGODB_URI on Netlify.";
+      return "The site isn’t fully configured yet. Please contact support — an authentication secret is missing on the server.";
     case "database_unavailable":
       return "Can’t reach the database. Most likely cause: MongoDB Atlas IP whitelist needs to allow Netlify (add 0.0.0.0/0 in Atlas → Network Access), or your cluster is paused. Please try again in a moment.";
     case "internal_error":

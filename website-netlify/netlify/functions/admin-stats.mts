@@ -2,47 +2,59 @@
  * Admin: stats overview. GET /api/admin/stats
  */
 import type { Handler, HandlerEvent } from "@netlify/functions";
-import { getDb, jsonResponse, methodNotAllowed, preflightOk, requireAuth } from "./lib/auth";
+import { desc, eq, sql } from "drizzle-orm";
+import { db, schema, jsonResponse, methodNotAllowed, preflightOk, requireAuth } from "./lib/auth";
+import { wrapHandler } from "./lib/wrap";
 
-export const handler: Handler = async (event: HandlerEvent) => {
+async function count(table: any, where?: any): Promise<number> {
+  const q = db.select({ c: sql<number>`count(*)::int` }).from(table);
+  const rows = where ? await q.where(where) : await q;
+  return Number(rows[0]?.c ?? 0);
+}
+
+const inner: Handler = async (event: HandlerEvent) => {
   if (event.httpMethod === "OPTIONS") return preflightOk();
   if (event.httpMethod !== "GET") return methodNotAllowed();
 
   const auth = await requireAuth(event, { admin: true });
   if ("error" in auth) return auth.error;
 
-  const db = await getDb();
   const [users, bookings, quotes, vehicles, pendingBookings, newQuotes] = await Promise.all([
-    db.collection("users").countDocuments({}),
-    db.collection("bookings").countDocuments({}),
-    db.collection("quote_requests").countDocuments({}),
-    db.collection("vehicles").countDocuments({}),
-    db.collection("bookings").countDocuments({ status: "pending" }),
-    db.collection("quote_requests").countDocuments({ status: "new" }),
+    count(schema.users),
+    count(schema.bookings),
+    count(schema.quoteRequests),
+    count(schema.vehicles),
+    count(schema.bookings, eq(schema.bookings.status, "pending")),
+    count(schema.quoteRequests, eq(schema.quoteRequests.status, "new")),
   ]);
 
-  // Recent activity (last 5 of each)
   const [recentBookings, recentQuotes, recentUsers] = await Promise.all([
-    db.collection("bookings").find({}).sort({ created_at: -1 }).limit(5).toArray(),
-    db.collection("quote_requests").find({}).sort({ created_at: -1 }).limit(5).toArray(),
-    db.collection("users").find({}).sort({ created_at: -1 }).limit(5).project({ password_hash: 0, refresh_token_hash: 0 }).toArray(),
+    db.select().from(schema.bookings).orderBy(desc(schema.bookings.createdAt)).limit(5),
+    db.select().from(schema.quoteRequests).orderBy(desc(schema.quoteRequests.createdAt)).limit(5),
+    db.select({
+      id: schema.users.id, name: schema.users.name, email: schema.users.email,
+      role: schema.users.role, createdAt: schema.users.createdAt,
+    }).from(schema.users).orderBy(desc(schema.users.createdAt)).limit(5),
   ]);
 
   return jsonResponse(200, {
     ok: true,
     counts: { users, bookings, quotes, vehicles, pending_bookings: pendingBookings, new_quotes: newQuotes },
     recent: {
-      bookings: recentBookings.map((b: any) => ({
-        id: b.booking_id || String(b._id), name: b.name, email: b.email, service: b.service,
-        status: b.status, created_at: b.created_at,
+      bookings: recentBookings.map((b) => ({
+        id: b.bookingId || String(b.id), name: b.name, email: b.email, service: b.service,
+        status: b.status, created_at: new Date(b.createdAt).toISOString(),
       })),
-      quotes: recentQuotes.map((q: any) => ({
-        id: q.quote_id || String(q._id), name: q.name, email: q.email, service: q.service,
-        status: q.status, created_at: q.created_at,
+      quotes: recentQuotes.map((q) => ({
+        id: q.quoteId || String(q.id), name: q.name, email: q.email, service: q.service,
+        status: q.status, created_at: new Date(q.createdAt).toISOString(),
       })),
-      users: recentUsers.map((u: any) => ({
-        id: String(u._id), name: u.name, email: u.email, role: u.role, created_at: u.created_at,
+      users: recentUsers.map((u) => ({
+        id: String(u.id), name: u.name, email: u.email, role: u.role,
+        created_at: new Date(u.createdAt).toISOString(),
       })),
     },
   });
 };
+
+export const handler = wrapHandler(inner);

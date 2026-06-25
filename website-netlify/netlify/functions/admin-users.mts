@@ -5,63 +5,66 @@
  *   DELETE /api/admin/users?id=xx -> remove user
  */
 import type { Handler, HandlerEvent } from "@netlify/functions";
-import { ObjectId } from "mongodb";
-import { CORS, getDb, jsonResponse, parseBody, preflightOk, requireAuth } from "./lib/auth";
+import { desc, eq, ilike, or } from "drizzle-orm";
+import { CORS, db, schema, jsonResponse, parseBody, preflightOk, requireAuth } from "./lib/auth";
+import { wrapHandler } from "./lib/wrap";
 
-export const handler: Handler = async (event: HandlerEvent) => {
+function idParam(event: HandlerEvent): number | null {
+  const n = Number(event.queryStringParameters?.id || "");
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+const inner: Handler = async (event: HandlerEvent) => {
   if (event.httpMethod === "OPTIONS") return preflightOk();
   const auth = await requireAuth(event, { admin: true });
   if ("error" in auth) return auth.error;
 
-  const db = await getDb();
-  const users = db.collection("users");
-
   if (event.httpMethod === "GET") {
-    const q = (event.queryStringParameters?.q || "").trim().toLowerCase();
-    const filter = q
-      ? { $or: [{ email: { $regex: q, $options: "i" } }, { name: { $regex: q, $options: "i" } }] }
-      : {};
-    const docs = await users.find(filter).sort({ created_at: -1 }).limit(200)
-      .project({ password_hash: 0, refresh_token_hash: 0 }).toArray();
+    const q = (event.queryStringParameters?.q || "").trim();
+    const rows = await db.select({
+      id: schema.users.id, email: schema.users.email, name: schema.users.name,
+      phone: schema.users.phone, role: schema.users.role, createdAt: schema.users.createdAt,
+    }).from(schema.users)
+      .where(q ? or(ilike(schema.users.email, `%${q}%`), ilike(schema.users.name, `%${q}%`)) : undefined)
+      .orderBy(desc(schema.users.createdAt))
+      .limit(200);
     return jsonResponse(200, {
       ok: true,
-      users: docs.map((u: any) => ({
-        id: String(u._id), email: u.email, name: u.name, phone: u.phone,
-        role: u.role, created_at: u.created_at,
+      users: rows.map((u) => ({
+        id: String(u.id), email: u.email, name: u.name, phone: u.phone,
+        role: u.role, created_at: new Date(u.createdAt).toISOString(),
       })),
     });
   }
 
   if (event.httpMethod === "PATCH" || event.httpMethod === "PUT") {
-    const id = event.queryStringParameters?.id || "";
-    if (!ObjectId.isValid(id)) return jsonResponse(400, { ok: false, error: "invalid_id" });
+    const id = idParam(event);
+    if (!id) return jsonResponse(400, { ok: false, error: "invalid_id" });
     const body = parseBody<{ role?: string }>(event) || {};
     const role = String(body.role || "").trim();
     if (role !== "user" && role !== "admin") return jsonResponse(400, { ok: false, error: "invalid_role" });
-    // Prevent demoting self if you'd be the last admin? Keep simple: just allow.
-    if (id === auth.user._id.toString() && role !== "admin") {
+    if (id === auth.user.id && role !== "admin") {
       return jsonResponse(400, { ok: false, error: "cannot_demote_self" });
     }
-    const r = await users.findOneAndUpdate(
-      { _id: new ObjectId(id) },
-      { $set: { role } },
-      { returnDocument: "after", projection: { password_hash: 0, refresh_token_hash: 0 } },
-    );
-    if (!r) return jsonResponse(404, { ok: false, error: "not_found" });
+    const rows = await db.update(schema.users).set({ role }).where(eq(schema.users.id, id)).returning();
+    if (!rows.length) return jsonResponse(404, { ok: false, error: "not_found" });
+    const r = rows[0];
     return jsonResponse(200, {
       ok: true,
-      user: { id: String(r._id), email: r.email, name: r.name, phone: r.phone, role: r.role, created_at: r.created_at },
+      user: { id: String(r.id), email: r.email, name: r.name, phone: r.phone, role: r.role, created_at: new Date(r.createdAt).toISOString() },
     });
   }
 
   if (event.httpMethod === "DELETE") {
-    const id = event.queryStringParameters?.id || "";
-    if (!ObjectId.isValid(id)) return jsonResponse(400, { ok: false, error: "invalid_id" });
-    if (id === auth.user._id.toString()) return jsonResponse(400, { ok: false, error: "cannot_delete_self" });
-    const r = await users.deleteOne({ _id: new ObjectId(id) });
-    if (!r.deletedCount) return jsonResponse(404, { ok: false, error: "not_found" });
-    return jsonResponse(200, { ok: true, deleted: id });
+    const id = idParam(event);
+    if (!id) return jsonResponse(400, { ok: false, error: "invalid_id" });
+    if (id === auth.user.id) return jsonResponse(400, { ok: false, error: "cannot_delete_self" });
+    const rows = await db.delete(schema.users).where(eq(schema.users.id, id)).returning({ id: schema.users.id });
+    if (!rows.length) return jsonResponse(404, { ok: false, error: "not_found" });
+    return jsonResponse(200, { ok: true, deleted: String(id) });
   }
 
   return { statusCode: 405, headers: CORS, body: JSON.stringify({ ok: false, error: "method_not_allowed" }) };
 };
+
+export const handler = wrapHandler(inner);
