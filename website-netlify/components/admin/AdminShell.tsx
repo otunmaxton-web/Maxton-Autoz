@@ -20,6 +20,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   useEffect(() => {
     if (isLoading) return;
     if (!isAuthenticated) { router.replace(`/login?redirect=${encodeURIComponent(pathname || "/admin")}`); return; }
+    if (user && user.must_change_password) { router.replace("/change-password?forced=1"); return; }
     if (user && user.role !== "admin") router.replace("/dashboard");
   }, [isLoading, isAuthenticated, user, pathname, router]);
 

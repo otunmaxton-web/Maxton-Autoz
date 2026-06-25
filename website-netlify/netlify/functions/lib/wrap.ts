@@ -14,10 +14,11 @@ function classify(err: unknown): { status: number; error: string; detail?: strin
   if (/^Missing env var:/.test(msg)) {
     return { status: 503, error: "service_misconfigured", detail: msg };
   }
-  if (/MongoNetworkError|ECONNREFUSED|ENOTFOUND|server selection timed out/i.test(msg)) {
+  if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|Connection terminated|too many connections|server selection timed out/i.test(msg)) {
     return { status: 503, error: "database_unavailable", detail: msg };
   }
-  if (/E11000 duplicate key/.test(msg)) {
+  // Postgres unique-violation (SQLSTATE 23505) or legacy Mongo dup key.
+  if (/duplicate key value|23505|E11000 duplicate key/.test(msg)) {
     return { status: 409, error: "duplicate" };
   }
   return { status: 500, error: "internal_error", detail: msg.slice(0, 200) };

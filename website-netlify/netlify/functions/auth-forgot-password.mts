@@ -3,8 +3,9 @@ import {
   clearRateLimit, getUserByEmail, jsonResponse, methodNotAllowed,
   normalizeEmail, parseBody, preflightOk, rateKey, rateLimit, issueResetToken,
 } from "./lib/auth";
+import { wrapHandler } from "./lib/wrap";
 
-export const handler: Handler = async (event: HandlerEvent) => {
+const inner: Handler = async (event: HandlerEvent) => {
   if (event.httpMethod === "OPTIONS") return preflightOk();
   if (event.httpMethod !== "POST") return methodNotAllowed();
 
@@ -28,3 +29,5 @@ export const handler: Handler = async (event: HandlerEvent) => {
   // Always return success to avoid email enumeration.
   return jsonResponse(200, { ok: true, message: "If an account exists, a reset link has been issued." });
 };
+
+export const handler = wrapHandler(inner);

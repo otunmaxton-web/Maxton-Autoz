@@ -8,7 +8,7 @@ import { useAuth, authErrorMessage } from "@/lib/authContext";
 export default function RegisterPage() {
   const router = useRouter();
   const { register } = useAuth();
-  const [form, setForm] = useState({ name: "", email: "", phone: "", password: "" });
+  const [form, setForm] = useState({ firstName: "", lastName: "", email: "", phone: "", password: "", confirm: "" });
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -16,8 +16,15 @@ export default function RegisterPage() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (form.password.length < 8) { setErr(authErrorMessage("password_too_weak")); return; }
+    if (form.password !== form.confirm) { setErr(authErrorMessage("password_mismatch")); return; }
     setBusy(true); setErr("");
-    const r = await register(form);
+    const r = await register({
+      first_name: form.firstName,
+      last_name: form.lastName,
+      email: form.email,
+      phone: form.phone,
+      password: form.password,
+    });
     setBusy(false);
     if (!r.ok) { setErr(authErrorMessage(r.error || "")); return; }
     router.replace("/dashboard");
@@ -31,9 +38,14 @@ export default function RegisterPage() {
           <h1 className="h2 mt-2 text-navy">Join Maxton.</h1>
           <p className="mt-2 text-sm text-ink-500">Book services, track quotes, and manage your vehicles in one place.</p>
           <form onSubmit={onSubmit} className="mt-7 space-y-4">
-            <Field label="Full name" required>
-              <input required maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="John Adeyemi" className={inputCls} />
-            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="First name" required>
+                <input required maxLength={60} value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} placeholder="John" className={inputCls} />
+              </Field>
+              <Field label="Last name" required>
+                <input required maxLength={60} value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} placeholder="Adeyemi" className={inputCls} />
+              </Field>
+            </div>
             <Field label="Email" required>
               <input required type="email" autoComplete="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="you@example.com" className={inputCls} />
             </Field>
@@ -50,6 +62,11 @@ export default function RegisterPage() {
                   {show ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
+            </Field>
+            <Field label="Confirm password" required>
+              <input required minLength={8} type={show ? "text" : "password"} autoComplete="new-password"
+                value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })}
+                placeholder="••••••••" className={inputCls} />
             </Field>
             {err && (
               <div className="flex items-start gap-2 rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">

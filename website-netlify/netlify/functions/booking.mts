@@ -1,19 +1,19 @@
 /**
  * Netlify serverless function: POST /api/booking
- * Receives service-booking requests from /book page.
+ * Receives service-booking requests from the /book page.
  *
- * Persists to MongoDB collection 'bookings' if MONGODB_URI is configured.
- * Sends a notification email via SendGrid if SENDGRID_API_KEY + SENDGRID_FROM_EMAIL set.
+ * Persists to the Netlify Database (bookings table) and, if SendGrid is
+ * configured, emails a notification.
  */
 import type { Handler, HandlerEvent } from "@netlify/functions";
 import { randomBytes } from "node:crypto";
-import { getBearerOrCookieToken, verifyAccessToken } from "./lib/auth";
+import { db, schema, getBearerOrCookieToken, verifyAccessToken } from "./lib/auth";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization",
 };
 const json = (s: number, b: Record<string, unknown>) => ({
   statusCode: s,
@@ -21,19 +21,12 @@ const json = (s: number, b: Record<string, unknown>) => ({
   body: JSON.stringify(b),
 });
 
-async function persistMongo(doc: Record<string, unknown>): Promise<boolean> {
-  const uri = process.env.MONGODB_URI;
-  if (!uri) return false;
+async function persist(doc: typeof schema.bookings.$inferInsert): Promise<boolean> {
   try {
-    const { MongoClient } = await import("mongodb");
-    const dbName = process.env.MONGODB_DB || "maxton_autoz";
-    const client = new MongoClient(uri, { serverSelectionTimeoutMS: 4000 });
-    await client.connect();
-    await client.db(dbName).collection("bookings").insertOne(doc);
-    await client.close();
+    await db.insert(schema.bookings).values(doc);
     return true;
   } catch (err) {
-    console.error("[booking] mongo failed:", err);
+    console.error("[booking] db insert failed:", err);
     return false;
   }
 }
@@ -108,33 +101,38 @@ export const handler: Handler = async (event: HandlerEvent) => {
   if (notes.length > 4000) return json(400, { ok: false, error: "notes_too_long" });
 
   // Best-effort attach user_id when a valid Bearer/cookie token is present (optional).
-  let user_id: string | undefined;
+  let user_id: string | null = null;
   try {
     const tok = getBearerOrCookieToken(event);
     if (tok) {
-      const p = await verifyAccessToken(tok);
-      if (p?.sub) user_id = String(p.sub);
+      const pl = await verifyAccessToken(tok);
+      if (pl?.sub) user_id = String(pl.sub);
     }
   } catch { /* unauthenticated bookings are allowed */ }
 
+  const booking_id = `bk_${randomBytes(5).toString("hex")}`;
   const doc = {
-    booking_id: `bk_${randomBytes(5).toString("hex")}`,
-    ...(user_id ? { user_id } : {}),
+    bookingId: booking_id,
+    userId: user_id,
     name, email, phone, service,
-    vehicle_make, vehicle_model, vehicle_year,
-    preferred_date, preferred_time, location, notes,
+    vehicleMake: vehicle_make, vehicleModel: vehicle_model, vehicleYear: vehicle_year,
+    preferredDate: preferred_date, preferredTime: preferred_time, location, notes,
     ip: (event.headers["x-forwarded-for"] || "").split(",")[0].trim().slice(0, 64),
-    user_agent: (event.headers["user-agent"] || "").slice(0, 240),
-    created_at: new Date().toISOString(),
+    userAgent: (event.headers["user-agent"] || "").slice(0, 240),
     status: "pending",
     source: "website",
   };
 
-  const [stored, emailed] = await Promise.all([persistMongo(doc), notifyEmail(doc)]);
+  const emailDoc = {
+    booking_id, name, email, phone, service,
+    vehicle_make, vehicle_model, vehicle_year, preferred_date, preferred_time, location, notes,
+  };
+  const [stored, emailed] = await Promise.all([persist(doc), notifyEmail(emailDoc)]);
   console.log(
-    `[booking] ${doc.booking_id} ${name} <${email}> service=${service} ` +
+    `[booking] ${booking_id} ${name} <${email}> service=${service} ` +
     `vehicle=${vehicle_make}/${vehicle_model}/${vehicle_year} when=${preferred_date} ${preferred_time} ` +
-    `loc=${location.slice(0,80)} stored=${stored} emailed=${emailed}`,
+    `loc=${location.slice(0, 80)} stored=${stored} emailed=${emailed}`,
   );
-  return json(200, { ok: true, id: doc.booking_id, stored, emailed });
+  if (!stored) return json(503, { ok: false, error: "database_unavailable" });
+  return json(200, { ok: true, id: booking_id, stored, emailed });
 };

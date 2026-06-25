@@ -2,33 +2,38 @@
  * GET /api/quotes/mine -- auth-gated list of quote requests owned by current user.
  */
 import type { Handler, HandlerEvent } from "@netlify/functions";
-import { getDb, jsonResponse, methodNotAllowed, preflightOk, requireAuth } from "./lib/auth";
+import { and, desc, eq, isNull, or } from "drizzle-orm";
+import { db, schema, jsonResponse, methodNotAllowed, preflightOk, requireAuth } from "./lib/auth";
+import { wrapHandler } from "./lib/wrap";
 
-export const handler: Handler = async (event: HandlerEvent) => {
+const inner: Handler = async (event: HandlerEvent) => {
   if (event.httpMethod === "OPTIONS") return preflightOk();
   if (event.httpMethod !== "GET") return methodNotAllowed();
 
   const auth = await requireAuth(event);
   if ("error" in auth) return auth.error;
-  const userId = auth.user._id.toString();
+  const userId = String(auth.user.id);
 
-  const db = await getDb();
-  const docs = await db.collection("quote_requests")
-    .find({ $or: [{ user_id: userId }, { email: auth.user.email, user_id: { $exists: false } }] })
-    .sort({ created_at: -1 })
-    .limit(100)
-    .toArray();
+  const rows = await db.select().from(schema.quoteRequests)
+    .where(or(
+      eq(schema.quoteRequests.userId, userId),
+      and(eq(schema.quoteRequests.email, auth.user.email), isNull(schema.quoteRequests.userId)),
+    ))
+    .orderBy(desc(schema.quoteRequests.createdAt))
+    .limit(100);
 
-  const quotes = docs.map((d: any) => ({
-    id: d.quote_id || String(d._id),
+  const quotes = rows.map((d) => ({
+    id: d.quoteId || String(d.id),
     service: d.service,
     vehicle: d.vehicle,
     description: d.description,
-    photo_count: typeof d.photo_count === "number" ? d.photo_count : (Array.isArray(d.photos) ? d.photos.length : 0),
+    photo_count: d.photoCount ?? (Array.isArray(d.photos) ? d.photos.length : 0),
     status: d.status || "new",
-    created_at: d.created_at,
-    is_owned: d.user_id === userId,
+    created_at: new Date(d.createdAt).toISOString(),
+    is_owned: d.userId === userId,
   }));
 
   return jsonResponse(200, { ok: true, quotes });
 };
+
+export const handler = wrapHandler(inner);

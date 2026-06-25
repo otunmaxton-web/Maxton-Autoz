@@ -12,6 +12,7 @@ function LoginForm() {
   const { login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [remember, setRemember] = useState(true);
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -19,9 +20,11 @@ function LoginForm() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setErr("");
-    const r = await login(email, password);
+    const r = await login(email, password, remember);
     setBusy(false);
     if (!r.ok) { setErr(authErrorMessage(r.error || "")); return; }
+    // Force the password change on first sign-in (e.g. the seeded admin).
+    if (r.user?.must_change_password) { router.replace("/change-password?forced=1"); return; }
     router.replace(redirect);
   }
 
@@ -41,6 +44,14 @@ function LoginForm() {
           </button>
         </div>
       </Field>
+      <div className="flex items-center justify-between">
+        <label className="flex items-center gap-2 cursor-pointer select-none">
+          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)}
+            className="h-4 w-4 rounded border-ink-300 text-navy focus:ring-navy" />
+          <span className="text-[13px] font-semibold text-ink-600">Remember me</span>
+        </label>
+        <Link href="/forgot-password" className="text-[13px] font-bold text-navy underline underline-offset-2">Forgot password?</Link>
+      </div>
       {err && (
         <div className="flex items-start gap-2 rounded-xl bg-rose-50 border border-rose-200 p-3 text-sm text-rose-700">
           <AlertCircle size={16} className="shrink-0 mt-0.5" /><span>{err}</span>

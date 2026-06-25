@@ -11,8 +11,10 @@ export default function DashboardPage() {
   const [counts, setCounts] = useState<{ vehicles: number; bookings: number; quotes: number } | null>(null);
 
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) router.replace("/login?redirect=/dashboard");
-  }, [isLoading, isAuthenticated, router]);
+    if (isLoading) return;
+    if (!isAuthenticated) { router.replace("/login?redirect=/dashboard"); return; }
+    if (user?.must_change_password) router.replace("/change-password?forced=1");
+  }, [isLoading, isAuthenticated, user, router]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
