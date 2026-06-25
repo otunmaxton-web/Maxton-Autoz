@@ -11,11 +11,10 @@ const nextConfig = {
   // `next dev` / `next start` can exercise the API. In production on Netlify,
   // `netlify.toml` redirects handle this — these rewrites are a no-op there.
   async rewrites() {
-    if (process.env.NEXT_PUBLIC_API_PROXY) {
-      const upstream = process.env.NEXT_PUBLIC_API_PROXY.replace(/\/$/, "");
+    const upstream = (process.env.NEXT_API_PROXY || process.env.NEXT_PUBLIC_API_PROXY || "").replace(/\/$/, "");
+    if (upstream) {
       return [
         { source: "/api/auth/:fn", destination: `${upstream}/auth-:fn` },
-        // /api/auth/seed-admin -> auth-seed-admin (already matched above as :fn=seed-admin)
         { source: "/api/admin/:fn", destination: `${upstream}/admin-:fn` },
         { source: "/api/bookings/mine", destination: `${upstream}/bookings-mine` },
         { source: "/api/quotes/mine", destination: `${upstream}/quotes-mine` },

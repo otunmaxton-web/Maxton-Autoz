@@ -4,8 +4,9 @@ import {
   jsonResponse, methodNotAllowed, normalizeEmail, parseBody, preflightOk, publicUser,
   rateKey, rateLimit, shouldUseCookieAuth, issueTokenPair,
 } from "./lib/auth";
+import { wrapHandler } from "./lib/wrap";
 
-export const handler: Handler = async (event: HandlerEvent) => {
+const inner: Handler = async (event: HandlerEvent) => {
   if (event.httpMethod === "OPTIONS") return preflightOk();
   if (event.httpMethod !== "POST") return methodNotAllowed();
 
@@ -40,3 +41,5 @@ export const handler: Handler = async (event: HandlerEvent) => {
   console.log(`[auth] register ${email} -> ${insert.insertedId}`);
   return authResponse(publicUser(user), tokens, shouldUseCookieAuth(event));
 };
+
+export const handler = wrapHandler(inner);

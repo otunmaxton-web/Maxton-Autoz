@@ -202,6 +202,12 @@ export function authErrorMessage(code: string) {
     case "invalid_reset": return "This reset link is invalid or has expired. Request a new one.";
     case "email_required": return "Please enter your email.";
     case "reset_token_required": return "Reset link is missing. Request a new one.";
+    case "service_misconfigured":
+      return "The site isn’t fully configured yet (database connection missing). Please contact support and ask them to set MONGODB_URI on Netlify.";
+    case "database_unavailable":
+      return "We can’t reach the database right now. Please try again in a moment.";
+    case "internal_error":
+      return "An unexpected error occurred on our side. Please try again, and tell support if it persists.";
     default: return "Something went wrong. Please try again.";
   }
 }

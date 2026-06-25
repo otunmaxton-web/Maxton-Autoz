@@ -1,0 +1,36 @@
+{
+  "summary": "Verified the wrapHandler bug-fix for the 'Can't create account / something went wrong' production issue on maxtonautoz.com. Backend: 10/10 pytest tests pass in /app/backend/tests/test_maxton_website_auth_wrap.py covering (A) happy path register/login/me/409/401/invalid_email/direct-function and (B) graceful 503 service_misconfigured when MONGODB_URI is missing (both direct to functions:9999 and through the Next.js /api proxy on :4500). Frontend: browser flow confirmed — happy path redirects to /dashboard showing 'Welcome, Browser.'; with env vars stripped, the register form shows the new friendly message 'The site isn't fully configured yet (database connection missing). Please contact support and ask them to set MONGODB_URI on Netlify.' (NOT the generic 'Something went wrong'). Validation errors (invalid_email, password_too_weak, email_in_use) still bubble through with their original status codes — wrapper does not mask expected errors. Local stack restored to working state at end of run.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_maxton_website_auth_wrap.py",
+    "/app/test_reports/pytest/maxton_wrap_results.xml"
+  ],
+  "action_items": [
+    "Production fix for the original user-reported bug: set MONGODB_URI (and JWT_SECRET, JWT_REFRESH_SECRET, ADMIN_SEED_SECRET) in Netlify site env vars for maxtonautoz.com — wrapHandler now degrades gracefully but registration still cannot succeed until the DB is configured.",
+    "Optional: extend wrapHandler to the rest of the auth surface (auth-me, auth-refresh, auth-logout, auth-reset-request, auth-reset-confirm, auth-seed-admin, auth-diagnose) so they also return clean JSON on env/DB failures.",
+    "Optional: forward correlation id (e.g. event.headers['x-nf-request-id']) into the wrapped error body to make production support easier."
+  ],
+  "critical_code_review_comments": [
+    "wrap.ts: classify() exposes the raw exception message in `detail` whenever COOKIE_SECURE !== 'true'. This is fine for local + the 'Missing env var' case but in production with COOKIE_SECURE=true the user gets only `{ok:false,error:internal_error}` with no detail — consider always returning the short error code so frontends can map it consistently (already the case) and logging a request id.",
+    "auth-register.mts / auth-login.mts: the `inner` is typed as Netlify v1 Handler but exported via `.mts` (v2 API entrypoint). It works because wrapHandler invokes with `(event, ctx, () => undefined)`, but mixing v1 and v2 types is fragile — consider standardising on one API.",
+    "wrap.ts duplicate-key path returns `{error:'duplicate'}` without `detail`, but auth-register.mts already returns 409 `email_in_use` before hitting the DB unique index, so this branch is effectively dead unless the pre-check race-loses. Low risk."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_maxton_website_auth_wrap.py (new — pytest suite, 10 tests)"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "Each test class creates its own TEST_-prefixed users in the local maxton_autoz_test DB. No global seed needed.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Local stack layout: Next.js prod on :4500 (NEXT_API_PROXY=http://localhost:9999/.netlify/functions), Netlify Functions on :9999, MongoDB on :27017/maxton_autoz_test. The pytest suite at /app/backend/tests/test_maxton_website_auth_wrap.py is self-contained — it kills/restarts netlify functions:serve to simulate the missing-env case and restores .env in teardown. If you re-run it and it appears to hang at the setup step, check /tmp/nf_noenv.log and `pkill -9 -f 'netlify functions'` then restart serve manually from /app/website-netlify.",
+  "rca_of_issue": "Original user report: production register form on https://maxtonautoz.com/register showed 'Something went wrong. Please try again.' Root cause was MONGODB_URI not configured on Netlify -> getDb() threw 'Missing env var: MONGODB_URI' -> Netlify Lambda runtime emitted a raw 502 HTML page -> frontend's `await res.json()` failed -> authErrorMessage fell to the default branch. The fix (verified here) is a wrapHandler around auth-register.mts and auth-login.mts that classifies the thrown error and returns a 503 JSON `{ok:false,error:service_misconfigured,detail:'Missing env var: MONGODB_URI'}`. The frontend authErrorMessage now maps `service_misconfigured` -> 'The site isn't fully configured yet ...'. Production fix still requires setting MONGODB_URI on Netlify; the wrapper only ensures the user sees an actionable message instead of a generic one."
+}
