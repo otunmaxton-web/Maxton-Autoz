@@ -1,19 +1,28 @@
 /**
  * Shared auth helper for all /api/auth/* Netlify functions.
+ *
+ * Persistence: Netlify Database (managed Postgres) via Drizzle ORM. Previously
+ * this used an external MongoDB instance; that dependency has been removed in
+ * favour of the platform-native database (see db/schema.ts).
+ *
  * Patterns used:
- *  - Cached MongoClient on globalThis (warm function reuses)
  *  - bcryptjs (no native compile) for password hashes
- *  - jose for HS256 JWT signing
- *  - sha256 hash of refresh token persisted server-side for rotation
- *  - MongoDB-backed rate-limit (auth_attempts collection w/ TTL on expires_at)
+ *  - jose for HS256 JWT signing (access / refresh / reset)
+ *  - sha256 hash of refresh token persisted server-side for rotation + reuse detection
+ *  - Postgres-backed rate-limit (auth_attempts table, expiry checked in code)
  */
 import type { HandlerEvent, HandlerResponse } from "@netlify/functions";
 import bcrypt from "bcryptjs";
-import { MongoClient, ObjectId, type Db } from "mongodb";
 import { SignJWT, jwtVerify } from "jose";
 import { createHash, randomUUID } from "node:crypto";
+import { and, eq, sql } from "drizzle-orm";
+import { db } from "../../../db/index.js";
+import { users, authAttempts } from "../../../db/schema.js";
 
 export type Role = "user" | "admin";
+
+/** A row from the users table (Drizzle inferred). */
+export type UserRecord = typeof users.$inferSelect;
 
 export type PublicUser = {
   id: string;
@@ -21,34 +30,9 @@ export type PublicUser = {
   role: Role;
   name: string;
   phone: string;
+  must_change_password: boolean;
   created_at: string;
 };
-
-export type UserRecord = {
-  _id: ObjectId;
-  email: string;
-  password_hash: string;
-  role: Role;
-  name: string;
-  phone: string;
-  created_at: Date;
-  refresh_token_hash: string | null;
-};
-
-type AttemptRecord = {
-  key: string;
-  count: number;
-  window_start: Date;
-  expires_at: Date;
-  updated_at: Date;
-};
-
-declare global {
-  // eslint-disable-next-line no-var
-  var __mongoClientPromise: Promise<MongoClient> | undefined;
-  // eslint-disable-next-line no-var
-  var __authIndexesReady: Promise<void> | undefined;
-}
 
 const te = new TextEncoder();
 
@@ -96,7 +80,7 @@ export function sha256Hex(value: string) {
 
 export const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization, x-auth-mode, x-seed-secret",
 };
 
@@ -131,16 +115,15 @@ export function preflightOk() {
   return { statusCode: 204, headers: CORS, body: "" };
 }
 
-export function publicUser(
-  u: Pick<UserRecord, "_id" | "email" | "role" | "name" | "phone" | "created_at">,
-): PublicUser {
+export function publicUser(u: UserRecord): PublicUser {
   return {
-    id: u._id.toString(),
+    id: String(u.id),
     email: u.email,
-    role: u.role,
+    role: (u.role as Role) ?? "user",
     name: u.name,
     phone: u.phone,
-    created_at: u.created_at.toISOString(),
+    must_change_password: !!u.mustChangePassword,
+    created_at: (u.createdAt instanceof Date ? u.createdAt : new Date(u.createdAt)).toISOString(),
   };
 }
 
@@ -191,35 +174,20 @@ export function getRefreshTokenFromRequest(event: HandlerEvent) {
   return getCookie(event, "refresh_token");
 }
 
-export async function getDb(): Promise<Db> {
-  if (!globalThis.__mongoClientPromise) {
-    const uri = env("MONGODB_URI");
-    globalThis.__mongoClientPromise = new MongoClient(uri, { maxPoolSize: 10 }).connect();
-  }
-  const client = await globalThis.__mongoClientPromise!;
-  const db = client.db(process.env.MONGODB_DB || "maxton_autoz");
-  if (!globalThis.__authIndexesReady) {
-    globalThis.__authIndexesReady = Promise.all([
-      db.collection("users").createIndex({ email: 1 }, { unique: true }),
-      db.collection("auth_attempts").createIndex({ key: 1 }, { unique: true }),
-      db.collection("auth_attempts").createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 }),
-    ]).then(() => undefined).catch((err) => {
-      console.error("[auth] index create failed:", err);
-    });
-  }
-  await globalThis.__authIndexesReady;
-  return db;
+/** Re-export the shared Drizzle client + schema so data functions reuse one pool. */
+export { db } from "../../../db/index.js";
+export * as schema from "../../../db/schema.js";
+
+export async function getUserByEmail(email: string): Promise<UserRecord | null> {
+  const rows = await db.select().from(users).where(eq(users.email, normalizeEmail(email))).limit(1);
+  return rows[0] ?? null;
 }
 
-export async function getUserByEmail(email: string) {
-  const db = await getDb();
-  return db.collection<UserRecord>("users").findOne({ email: normalizeEmail(email) });
-}
-
-export async function getUserById(id: string) {
-  if (!ObjectId.isValid(id)) return null;
-  const db = await getDb();
-  return db.collection<UserRecord>("users").findOne({ _id: new ObjectId(id) });
+export async function getUserById(id: string | number): Promise<UserRecord | null> {
+  const numId = typeof id === "number" ? id : Number(id);
+  if (!Number.isInteger(numId) || numId <= 0) return null;
+  const rows = await db.select().from(users).where(eq(users.id, numId)).limit(1);
+  return rows[0] ?? null;
 }
 
 export async function bcryptHashPassword(password: string) {
@@ -243,25 +211,24 @@ async function signJwt(secret: string, payload: Record<string, unknown>, expSeco
     .sign(te.encode(secret));
 }
 
-export async function issueAccessToken(
-  u: Pick<UserRecord, "_id" | "email" | "role" | "name" | "phone">,
-) {
+/** Minimal shape every token issuer needs. */
+type TokenUser = { id: number; email: string; role: string; name?: string; phone?: string };
+
+export async function issueAccessToken(u: TokenUser) {
   const ttl = Number(process.env.JWT_ACCESS_TTL_SECONDS ?? "900");
   return signJwt(
     env("JWT_SECRET"),
-    { typ: "access", sub: u._id.toString(), email: u.email, role: u.role, name: u.name, phone: u.phone },
+    { typ: "access", sub: String(u.id), email: u.email, role: u.role, name: u.name ?? "", phone: u.phone ?? "" },
     Math.floor(Date.now() / 1000) + ttl,
   );
 }
 
-export async function issueRefreshToken(
-  u: Pick<UserRecord, "_id" | "email" | "role">,
-) {
+export async function issueRefreshToken(u: TokenUser) {
   const ttl = Number(process.env.JWT_REFRESH_TTL_SECONDS ?? "2592000");
   const jti = randomUUID();
   return signJwt(
     env("JWT_REFRESH_SECRET"),
-    { typ: "refresh", sub: u._id.toString(), email: u.email, role: u.role, jti },
+    { typ: "refresh", sub: String(u.id), email: u.email, role: u.role, jti },
     Math.floor(Date.now() / 1000) + ttl,
   );
 }
@@ -293,9 +260,7 @@ export async function verifyResetToken(token: string) {
   return payload;
 }
 
-export async function issueTokenPair(
-  u: Pick<UserRecord, "_id" | "email" | "role" | "name" | "phone">,
-) {
+export async function issueTokenPair(u: TokenUser) {
   const [accessToken, refreshToken] = await Promise.all([issueAccessToken(u), issueRefreshToken(u)]);
   return { accessToken, refreshToken, refreshTokenHash: sha256Hex(refreshToken) };
 }
@@ -305,39 +270,35 @@ export function rateKey(event: HandlerEvent, email: string, action: string) {
 }
 
 export async function rateLimit(key: string, limit: number, windowSeconds: number) {
-  const db = await getDb();
-  const col = db.collection<AttemptRecord>("auth_attempts");
   const now = new Date();
-  const existing = await col.findOne({ key });
-  if (!existing || existing.expires_at.getTime() <= now.getTime()) {
-    await col.updateOne(
-      { key },
-      {
-        $set: {
-          key,
-          count: 1,
-          window_start: now,
-          expires_at: new Date(now.getTime() + windowSeconds * 1000),
-          updated_at: now,
-        },
-      },
-      { upsert: true },
-    );
+  const rows = await db.select().from(authAttempts).where(eq(authAttempts.key, key)).limit(1);
+  const existing = rows[0];
+  if (!existing || existing.expiresAt.getTime() <= now.getTime()) {
+    const expiresAt = new Date(now.getTime() + windowSeconds * 1000);
+    await db
+      .insert(authAttempts)
+      .values({ key, count: 1, windowStart: now, expiresAt, updatedAt: now })
+      .onConflictDoUpdate({
+        target: authAttempts.key,
+        set: { count: 1, windowStart: now, expiresAt, updatedAt: now },
+      });
     return { ok: true as const, remaining: limit - 1 };
   }
   if (existing.count >= limit) {
     return {
       ok: false as const,
-      retryAfterSeconds: Math.max(1, Math.ceil((existing.expires_at.getTime() - now.getTime()) / 1000)),
+      retryAfterSeconds: Math.max(1, Math.ceil((existing.expiresAt.getTime() - now.getTime()) / 1000)),
     };
   }
-  await col.updateOne({ key }, { $inc: { count: 1 }, $set: { updated_at: now } });
+  await db
+    .update(authAttempts)
+    .set({ count: sql`${authAttempts.count} + 1`, updatedAt: now })
+    .where(eq(authAttempts.key, key));
   return { ok: true as const, remaining: limit - existing.count - 1 };
 }
 
 export async function clearRateLimit(key: string) {
-  const db = await getDb();
-  await db.collection("auth_attempts").deleteOne({ key });
+  await db.delete(authAttempts).where(eq(authAttempts.key, key));
 }
 
 export function authResponse(
@@ -380,3 +341,10 @@ export async function requireAuth(event: HandlerEvent, opts: { admin?: boolean }
     return { error: jsonResponse(401, { ok: false, error: "unauthenticated" }) };
   }
 }
+
+/** Persist the rotated refresh-token hash (or null to revoke) for a user. */
+export async function setRefreshTokenHash(userId: number, hash: string | null) {
+  await db.update(users).set({ refreshTokenHash: hash }).where(eq(users.id, userId));
+}
+
+export { and, eq, sql };

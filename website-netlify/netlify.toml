@@ -63,6 +63,12 @@
   force = true
 
 [[redirects]]
+  from = "/api/auth/change-password"
+  to = "/.netlify/functions/auth-change-password"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/api/auth/me"
   to = "/.netlify/functions/auth-me"
   status = 200

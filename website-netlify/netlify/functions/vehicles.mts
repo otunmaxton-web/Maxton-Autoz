@@ -6,29 +6,19 @@
  *   DELETE /api/vehicles?id=<id>    -> delete vehicle
  */
 import type { Handler, HandlerEvent } from "@netlify/functions";
-import { ObjectId } from "mongodb";
-import { CORS, getDb, jsonResponse, parseBody, preflightOk, requireAuth } from "./lib/auth";
+import { and, desc, eq } from "drizzle-orm";
+import { CORS, db, schema, jsonResponse, parseBody, preflightOk, requireAuth } from "./lib/auth";
+import { wrapHandler } from "./lib/wrap";
 
-type VehicleDoc = {
-  _id?: ObjectId;
-  user_id: string;
-  make: string;
-  model: string;
-  year: string;
-  plate: string;
-  color: string;
-  notes: string;
-  created_at: Date;
-  updated_at: Date;
-};
+type VehicleRow = typeof schema.vehicles.$inferSelect;
 
-function publicVehicle(v: VehicleDoc & { _id: ObjectId }) {
+function publicVehicle(v: VehicleRow) {
   return {
-    id: v._id.toString(),
+    id: String(v.id),
     make: v.make, model: v.model, year: v.year,
     plate: v.plate, color: v.color, notes: v.notes,
-    created_at: v.created_at.toISOString(),
-    updated_at: v.updated_at.toISOString(),
+    created_at: new Date(v.createdAt).toISOString(),
+    updated_at: new Date(v.updatedAt).toISOString(),
   };
 }
 
@@ -39,21 +29,25 @@ function clean(p: any, field: string, max: number, required = false): string | n
   return v;
 }
 
-export const handler: Handler = async (event: HandlerEvent) => {
+function idParam(event: HandlerEvent): number | null {
+  const raw = event.queryStringParameters?.id || "";
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+const inner: Handler = async (event: HandlerEvent) => {
   if (event.httpMethod === "OPTIONS") return preflightOk();
 
   const auth = await requireAuth(event);
   if ("error" in auth) return auth.error;
-  const userId = auth.user._id.toString();
-  const db = await getDb();
-  const col = db.collection<VehicleDoc>("vehicles");
-
-  // Ensure index for fast listing by owner (idempotent).
-  await col.createIndex({ user_id: 1, created_at: -1 }).catch(() => {});
+  const userId = String(auth.user.id);
 
   if (event.httpMethod === "GET") {
-    const docs = await col.find({ user_id: userId }).sort({ created_at: -1 }).limit(100).toArray();
-    return jsonResponse(200, { ok: true, vehicles: docs.map((d) => publicVehicle(d as VehicleDoc & { _id: ObjectId })) });
+    const rows = await db.select().from(schema.vehicles)
+      .where(eq(schema.vehicles.userId, userId))
+      .orderBy(desc(schema.vehicles.createdAt))
+      .limit(100);
+    return jsonResponse(200, { ok: true, vehicles: rows.map(publicVehicle) });
   }
 
   if (event.httpMethod === "POST") {
@@ -67,17 +61,17 @@ export const handler: Handler = async (event: HandlerEvent) => {
     if (!make || !model) return jsonResponse(400, { ok: false, error: "make_and_model_required" });
     if (year && !/^\d{4}$/.test(year)) return jsonResponse(400, { ok: false, error: "invalid_year" });
 
-    const now = new Date();
-    const doc: VehicleDoc = { user_id: userId, make, model, year, plate, color, notes, created_at: now, updated_at: now };
-    const r = await col.insertOne(doc);
-    return jsonResponse(201, { ok: true, vehicle: publicVehicle({ ...doc, _id: r.insertedId }) });
+    const rows = await db.insert(schema.vehicles)
+      .values({ userId, make, model, year, plate, color, notes })
+      .returning();
+    return jsonResponse(201, { ok: true, vehicle: publicVehicle(rows[0]) });
   }
 
   if (event.httpMethod === "PUT" || event.httpMethod === "PATCH") {
-    const id = event.queryStringParameters?.id || "";
-    if (!ObjectId.isValid(id)) return jsonResponse(400, { ok: false, error: "invalid_id" });
+    const id = idParam(event);
+    if (!id) return jsonResponse(400, { ok: false, error: "invalid_id" });
     const body = parseBody<Record<string, unknown>>(event) || {};
-    const update: Partial<VehicleDoc> = { updated_at: new Date() };
+    const update: Partial<VehicleRow> = { updatedAt: new Date() };
     const make = clean(body, "make", 60);
     const model = clean(body, "model", 60);
     const year = clean(body, "year", 4);
@@ -94,22 +88,25 @@ export const handler: Handler = async (event: HandlerEvent) => {
     if (color !== null) update.color = color;
     if (notes !== null) update.notes = notes;
 
-    const r = await col.findOneAndUpdate(
-      { _id: new ObjectId(id), user_id: userId },
-      { $set: update },
-      { returnDocument: "after" },
-    );
-    if (!r) return jsonResponse(404, { ok: false, error: "not_found" });
-    return jsonResponse(200, { ok: true, vehicle: publicVehicle(r as VehicleDoc & { _id: ObjectId }) });
+    const rows = await db.update(schema.vehicles)
+      .set(update)
+      .where(and(eq(schema.vehicles.id, id), eq(schema.vehicles.userId, userId)))
+      .returning();
+    if (!rows.length) return jsonResponse(404, { ok: false, error: "not_found" });
+    return jsonResponse(200, { ok: true, vehicle: publicVehicle(rows[0]) });
   }
 
   if (event.httpMethod === "DELETE") {
-    const id = event.queryStringParameters?.id || "";
-    if (!ObjectId.isValid(id)) return jsonResponse(400, { ok: false, error: "invalid_id" });
-    const r = await col.deleteOne({ _id: new ObjectId(id), user_id: userId });
-    if (!r.deletedCount) return jsonResponse(404, { ok: false, error: "not_found" });
-    return jsonResponse(200, { ok: true, deleted: id });
+    const id = idParam(event);
+    if (!id) return jsonResponse(400, { ok: false, error: "invalid_id" });
+    const rows = await db.delete(schema.vehicles)
+      .where(and(eq(schema.vehicles.id, id), eq(schema.vehicles.userId, userId)))
+      .returning({ id: schema.vehicles.id });
+    if (!rows.length) return jsonResponse(404, { ok: false, error: "not_found" });
+    return jsonResponse(200, { ok: true, deleted: String(id) });
   }
 
   return { statusCode: 405, headers: CORS, body: JSON.stringify({ ok: false, error: "method_not_allowed" }) };
 };
+
+export const handler = wrapHandler(inner);

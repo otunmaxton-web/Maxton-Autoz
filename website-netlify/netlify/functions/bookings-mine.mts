@@ -2,36 +2,41 @@
  * GET /api/bookings/mine -- auth-gated list of bookings owned by current user.
  */
 import type { Handler, HandlerEvent } from "@netlify/functions";
-import { getDb, jsonResponse, methodNotAllowed, preflightOk, requireAuth } from "./lib/auth";
+import { and, desc, eq, isNull, or } from "drizzle-orm";
+import { db, schema, jsonResponse, methodNotAllowed, preflightOk, requireAuth } from "./lib/auth";
+import { wrapHandler } from "./lib/wrap";
 
-export const handler: Handler = async (event: HandlerEvent) => {
+const inner: Handler = async (event: HandlerEvent) => {
   if (event.httpMethod === "OPTIONS") return preflightOk();
   if (event.httpMethod !== "GET") return methodNotAllowed();
 
   const auth = await requireAuth(event);
   if ("error" in auth) return auth.error;
-  const userId = auth.user._id.toString();
+  const userId = String(auth.user.id);
 
-  const db = await getDb();
-  // Match by user_id (modern bookings) OR fall back to matching email for guest bookings the user has since claimed.
-  const docs = await db.collection("bookings")
-    .find({ $or: [{ user_id: userId }, { email: auth.user.email, user_id: { $exists: false } }] })
-    .sort({ created_at: -1 })
-    .limit(100)
-    .toArray();
+  // Match by user_id (modern bookings) OR by email for guest bookings the user can claim.
+  const rows = await db.select().from(schema.bookings)
+    .where(or(
+      eq(schema.bookings.userId, userId),
+      and(eq(schema.bookings.email, auth.user.email), isNull(schema.bookings.userId)),
+    ))
+    .orderBy(desc(schema.bookings.createdAt))
+    .limit(100);
 
-  const bookings = docs.map((d: any) => ({
-    id: d.booking_id || String(d._id),
+  const bookings = rows.map((d) => ({
+    id: d.bookingId || String(d.id),
     service: d.service,
-    vehicle: `${d.vehicle_make || ""} ${d.vehicle_model || ""} ${d.vehicle_year || ""}`.trim(),
-    preferred_date: d.preferred_date,
-    preferred_time: d.preferred_time,
+    vehicle: `${d.vehicleMake || ""} ${d.vehicleModel || ""} ${d.vehicleYear || ""}`.trim(),
+    preferred_date: d.preferredDate,
+    preferred_time: d.preferredTime,
     location: d.location,
     notes: d.notes,
     status: d.status || "pending",
-    created_at: d.created_at,
-    is_owned: d.user_id === userId,
+    created_at: new Date(d.createdAt).toISOString(),
+    is_owned: d.userId === userId,
   }));
 
   return jsonResponse(200, { ok: true, bookings });
 };
+
+export const handler = wrapHandler(inner);

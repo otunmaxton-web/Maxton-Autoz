@@ -1,15 +1,14 @@
 /**
  * GET /api/auth/diagnose -- system health check for the auth subsystem.
- * Gated by ADMIN_SEED_SECRET (same shared secret used to seed admin) so it can't
- * be probed publicly.
+ * Gated by ADMIN_SEED_SECRET so it can't be probed publicly.
  *
  *   curl -s "<site>/api/auth/diagnose" -H "x-seed-secret: <ADMIN_SEED_SECRET>"
  *
  * Returns a JSON object enumerating which env vars are present, whether the
- * MongoDB connection succeeds, and whether the admin account currently exists.
+ * Netlify Database connection succeeds, and whether the admin account exists.
  */
 import type { Handler, HandlerEvent } from "@netlify/functions";
-import { CORS, env, getDb, header, jsonResponse, methodNotAllowed, preflightOk } from "./lib/auth";
+import { CORS, db, schema, env, header, jsonResponse, methodNotAllowed, preflightOk, eq, sql } from "./lib/auth";
 
 function has(name: string): boolean {
   return Boolean(process.env[name] && String(process.env[name]).length > 0);
@@ -30,57 +29,53 @@ export const handler: Handler = async (event: HandlerEvent) => {
   }
 
   const env_checks = {
-    MONGODB_URI: has("MONGODB_URI"),
-    MONGODB_DB: has("MONGODB_DB"),
     JWT_SECRET: has("JWT_SECRET"),
     JWT_REFRESH_SECRET: has("JWT_REFRESH_SECRET"),
     JWT_RESET_SECRET: has("JWT_RESET_SECRET"),
+    NETLIFY_DATABASE_URL: has("NETLIFY_DATABASE_URL"),
     ADMIN_SEED_SECRET: has("ADMIN_SEED_SECRET"),
     ADMIN_SEED_PASSWORD: has("ADMIN_SEED_PASSWORD"),
     ADMIN_EMAIL: has("ADMIN_EMAIL"),
   };
   const missing = Object.entries(env_checks).filter(([, v]) => !v).map(([k]) => k);
 
-  let mongo_ok = false;
+  let db_ok = false;
   let admin_exists = false;
   let admin_role: string | null = null;
+  let admin_must_change = false;
   let total_users = 0;
-  let mongo_error: string | null = null;
+  let db_error: string | null = null;
 
-  if (env_checks.MONGODB_URI) {
-    try {
-      const db = await getDb();
-      mongo_ok = true;
-      total_users = await db.collection("users").countDocuments({});
-      const adminEmail = (process.env.ADMIN_EMAIL || "admin@maxtonautoz.com").toLowerCase();
-      const adminDoc = await db.collection("users").findOne({ email: adminEmail });
-      if (adminDoc) {
-        admin_exists = true;
-        admin_role = String(adminDoc.role || "user");
-      }
-    } catch (err: any) {
-      mongo_error = String(err?.message || err).slice(0, 240);
+  const adminEmail = (process.env.ADMIN_EMAIL || "admin@maxtonautoz.com").toLowerCase();
+  try {
+    const countRows = await db.select({ c: sql<number>`count(*)::int` }).from(schema.users);
+    total_users = Number(countRows[0]?.c ?? 0);
+    db_ok = true;
+    const rows = await db.select().from(schema.users).where(eq(schema.users.email, adminEmail)).limit(1);
+    if (rows[0]) {
+      admin_exists = true;
+      admin_role = String(rows[0].role || "user");
+      admin_must_change = !!rows[0].mustChangePassword;
     }
+  } catch (err: any) {
+    db_error = String(err?.message || err).slice(0, 240);
   }
 
   const ready = (
-    env_checks.MONGODB_URI &&
     env_checks.JWT_SECRET &&
     env_checks.JWT_REFRESH_SECRET &&
-    mongo_ok &&
+    db_ok &&
     admin_exists &&
     admin_role === "admin"
   );
 
-  const hint = !env_checks.MONGODB_URI
-    ? "Set MONGODB_URI on Netlify."
-    : !mongo_ok
-      ? `Mongo connection failed: ${mongo_error}`
-      : !admin_exists
-        ? "Run POST /api/auth/seed-admin with the same x-seed-secret to create the admin account."
-        : admin_role !== "admin"
-          ? `User exists but role='${admin_role}'. Re-run /api/auth/seed-admin to promote.`
-          : "All systems go. Sign in at /login.";
+  const hint = !db_ok
+    ? `Database connection failed: ${db_error}. Has a deploy been published so the database is provisioned and migrated?`
+    : !admin_exists
+      ? "Admin not found. The initial migration seeds it; re-deploy or POST /api/auth/seed-admin."
+      : admin_role !== "admin"
+        ? `User exists but role='${admin_role}'. Re-run /api/auth/seed-admin to promote.`
+        : "All systems go. Sign in at /login.";
 
   return {
     statusCode: 200,
@@ -88,8 +83,8 @@ export const handler: Handler = async (event: HandlerEvent) => {
     body: JSON.stringify({
       ok: true, ready,
       env_checks, missing,
-      mongo: { connected: mongo_ok, error: mongo_error, total_users },
-      admin: { email: (process.env.ADMIN_EMAIL || "admin@maxtonautoz.com").toLowerCase(), exists: admin_exists, role: admin_role },
+      database: { connected: db_ok, error: db_error, total_users },
+      admin: { email: adminEmail, exists: admin_exists, role: admin_role, must_change_password: admin_must_change },
       hint,
     }, null, 2),
   };

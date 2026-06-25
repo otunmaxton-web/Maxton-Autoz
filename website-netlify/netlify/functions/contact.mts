@@ -1,22 +1,20 @@
 /**
  * Netlify serverless function: POST /api/contact (mapped via netlify.toml redirect)
  *
- * Mirrors the Vercel Python function:
  *   - Validates payload
- *   - Persists to MongoDB if MONGODB_URI set (collection: contact_messages)
+ *   - Persists to the Netlify Database (contact_messages table)
  *   - Sends email via SendGrid if SENDGRID_API_KEY + SENDGRID_FROM_EMAIL set
  *   - Always logs to Netlify Function logs
  *   - Returns { ok, id, stored, emailed }
  *
- * Environment variables (Netlify -> Site settings -> Environment variables):
- *   MONGODB_URI           optional   mongodb:// or mongodb+srv:// URI
- *   MONGODB_DB            optional   default "maxton_autoz"
- *   SENDGRID_API_KEY      optional   SG.xxx
- *   SENDGRID_FROM_EMAIL   optional   verified sender, e.g. noreply@maxtonautoz.com
- *   CONTACT_TO_EMAIL      optional   inbox (default hello@maxtonautoz.com)
+ * Optional environment variables (Netlify -> Site settings -> Environment variables):
+ *   SENDGRID_API_KEY      SG.xxx
+ *   SENDGRID_FROM_EMAIL   verified sender, e.g. noreply@maxtonautoz.com
+ *   CONTACT_TO_EMAIL      inbox (default hello@maxtonautoz.com)
  */
 import type { Handler, HandlerEvent } from "@netlify/functions";
 import { randomBytes } from "node:crypto";
+import { db, schema } from "./lib/auth";
 
 const VALID_TOPICS = new Set(["general", "fleet", "press", "partner", "support"]);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -60,25 +58,17 @@ function validate(payload: unknown): { ok: true; data: Cleaned } | { ok: false; 
   return { ok: true, data: { name, email, phone, topic, message } };
 }
 
-async function persistMongo(doc: Record<string, unknown>): Promise<boolean> {
-  const uri = process.env.MONGODB_URI;
-  if (!uri) return false;
+async function persist(doc: typeof schema.contactMessages.$inferInsert): Promise<boolean> {
   try {
-    // Lazy import so cold-start stays fast when no DB is configured.
-    const { MongoClient } = await import("mongodb");
-    const dbName = process.env.MONGODB_DB || "maxton_autoz";
-    const client = new MongoClient(uri, { serverSelectionTimeoutMS: 4000 });
-    await client.connect();
-    await client.db(dbName).collection("contact_messages").insertOne(doc);
-    await client.close();
+    await db.insert(schema.contactMessages).values(doc);
     return true;
   } catch (err) {
-    console.error("[contact] mongo insert failed:", err);
+    console.error("[contact] db insert failed:", err);
     return false;
   }
 }
 
-async function sendSendgrid(doc: Record<string, unknown> & Cleaned): Promise<boolean> {
+async function sendSendgrid(doc: Cleaned & { contact_id: string }): Promise<boolean> {
   const apiKey = process.env.SENDGRID_API_KEY;
   const sender = process.env.SENDGRID_FROM_EMAIL;
   if (!apiKey || !sender) return false;
@@ -128,21 +118,21 @@ export const handler: Handler = async (event: HandlerEvent) => {
   const v = validate(payload);
   if (!v.ok) return json(400, { ok: false, error: v.error });
 
+  const contact_id = `msg_${randomBytes(5).toString("hex")}`;
   const doc = {
-    contact_id: `msg_${randomBytes(5).toString("hex")}`,
+    contactId: contact_id,
     ...v.data,
     ip: (event.headers["x-forwarded-for"] || "").split(",")[0].trim().slice(0, 64),
-    user_agent: (event.headers["user-agent"] || "").slice(0, 240),
-    created_at: new Date().toISOString(),
+    userAgent: (event.headers["user-agent"] || "").slice(0, 240),
     status: "new",
     source: "website",
   };
 
-  const [stored, emailed] = await Promise.all([persistMongo(doc), sendSendgrid(doc)]);
+  const [stored, emailed] = await Promise.all([persist(doc), sendSendgrid({ ...v.data, contact_id })]);
   console.log(
     `[contact] ${doc.topic} from ${doc.name} <${doc.email}> ` +
     `phone=${doc.phone || "-"} stored=${stored} emailed=${emailed} : ${doc.message.slice(0, 140)}`,
   );
 
-  return json(200, { ok: true, id: doc.contact_id, stored, emailed });
+  return json(200, { ok: true, id: contact_id, stored, emailed });
 };
