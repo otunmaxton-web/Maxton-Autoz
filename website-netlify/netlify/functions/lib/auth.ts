@@ -36,10 +36,35 @@ export type PublicUser = {
 
 const te = new TextEncoder();
 
+/**
+ * Resolve an env var, with optional alias fallbacks. The first env var name
+ * that resolves to a non-empty string wins. Throws a friendly `Missing env var`
+ * error (caught by wrapHandler -> 503 JSON) if none of them are set.
+ *
+ * Convention used by the JWT helpers below:
+ *  - JWT_SECRET / AUTH_SECRET / NEXTAUTH_SECRET   (any one works for access JWT)
+ *  - JWT_REFRESH_SECRET                            (refresh JWT — falls back to AUTH_SECRET + "/refresh")
+ *  - JWT_RESET_SECRET                              (reset JWT  — falls back to AUTH_SECRET + "/reset")
+ */
 export function env(name: string, fallback?: string): string {
   const v = process.env[name] ?? fallback;
   if (!v) throw new Error(`Missing env var: ${name}`);
   return v;
+}
+
+/** Resolve from a list of env var names; throw if none set. */
+export function envAny(names: string[], fallback?: string): string {
+  for (const n of names) {
+    const v = process.env[n];
+    if (v) return v;
+  }
+  if (fallback) return fallback;
+  throw new Error(`Missing env var: any of ${names.join(", ")}`);
+}
+
+/** Master secret that several JWT signing keys derive from. */
+function authSecret(): string {
+  return envAny(["JWT_SECRET", "AUTH_SECRET", "NEXTAUTH_SECRET"]);
 }
 
 export function normalizeEmail(email: string) {
@@ -217,7 +242,7 @@ type TokenUser = { id: number; email: string; role: string; name?: string; phone
 export async function issueAccessToken(u: TokenUser) {
   const ttl = Number(process.env.JWT_ACCESS_TTL_SECONDS ?? "900");
   return signJwt(
-    env("JWT_SECRET"),
+    authSecret(),
     { typ: "access", sub: String(u.id), email: u.email, role: u.role, name: u.name ?? "", phone: u.phone ?? "" },
     Math.floor(Date.now() / 1000) + ttl,
   );
@@ -227,7 +252,7 @@ export async function issueRefreshToken(u: TokenUser) {
   const ttl = Number(process.env.JWT_REFRESH_TTL_SECONDS ?? "2592000");
   const jti = randomUUID();
   return signJwt(
-    env("JWT_REFRESH_SECRET"),
+    envAny(["JWT_REFRESH_SECRET"], authSecret() + "/refresh"),
     { typ: "refresh", sub: String(u.id), email: u.email, role: u.role, jti },
     Math.floor(Date.now() / 1000) + ttl,
   );
@@ -236,26 +261,26 @@ export async function issueRefreshToken(u: TokenUser) {
 export async function issueResetToken(email: string) {
   const ttl = Number(process.env.JWT_RESET_TTL_SECONDS ?? "900");
   return signJwt(
-    env("JWT_RESET_SECRET"),
+    envAny(["JWT_RESET_SECRET"], authSecret() + "/reset"),
     { typ: "reset_password", email: normalizeEmail(email) },
     Math.floor(Date.now() / 1000) + ttl,
   );
 }
 
 export async function verifyAccessToken(token: string) {
-  const { payload } = await jwtVerify(token, te.encode(env("JWT_SECRET")));
+  const { payload } = await jwtVerify(token, te.encode(authSecret()));
   if (payload.typ !== "access") throw new Error("Invalid access token");
   return payload;
 }
 
 export async function verifyRefreshToken(token: string) {
-  const { payload } = await jwtVerify(token, te.encode(env("JWT_REFRESH_SECRET")));
+  const { payload } = await jwtVerify(token, te.encode(envAny(["JWT_REFRESH_SECRET"], authSecret() + "/refresh")));
   if (payload.typ !== "refresh") throw new Error("Invalid refresh token");
   return payload;
 }
 
 export async function verifyResetToken(token: string) {
-  const { payload } = await jwtVerify(token, te.encode(env("JWT_RESET_SECRET")));
+  const { payload } = await jwtVerify(token, te.encode(envAny(["JWT_RESET_SECRET"], authSecret() + "/reset")));
   if (payload.typ !== "reset_password") throw new Error("Invalid reset token");
   return payload;
 }

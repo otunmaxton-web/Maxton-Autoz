@@ -1,0 +1,82 @@
+{
+  "pass": 19,
+  "fail": 0,
+  "tests": [
+    {
+      "name": "envAny exported",
+      "ok": true
+    },
+    {
+      "name": "envAny resolves first non-empty",
+      "ok": true
+    },
+    {
+      "name": "envAny falls back when provided",
+      "ok": true
+    },
+    {
+      "name": "envAny throws with friendly message when none set",
+      "ok": true
+    },
+    {
+      "name": "JWT_SECRET: issueAccessToken returns string",
+      "ok": true
+    },
+    {
+      "name": "JWT_SECRET: verifyAccessToken payload matches",
+      "ok": true
+    },
+    {
+      "name": "AUTH_SECRET: issueAccessToken returns string",
+      "ok": true
+    },
+    {
+      "name": "AUTH_SECRET: verifyAccessToken payload matches",
+      "ok": true
+    },
+    {
+      "name": "NEXTAUTH_SECRET: issueAccessToken returns string",
+      "ok": true
+    },
+    {
+      "name": "NEXTAUTH_SECRET: verifyAccessToken payload matches",
+      "ok": true
+    },
+    {
+      "name": "issueAccessToken throws when no secret set",
+      "ok": true
+    },
+    {
+      "name": "throw message lists all three names",
+      "ok": true
+    },
+    {
+      "name": "issueRefreshToken returns JWT",
+      "ok": true
+    },
+    {
+      "name": "verifyRefreshToken roundtrip OK (derived secret)",
+      "ok": true
+    },
+    {
+      "name": "refresh token cannot be verified as access token",
+      "ok": true
+    },
+    {
+      "name": "issueResetToken returns JWT",
+      "ok": true
+    },
+    {
+      "name": "verifyResetToken roundtrip OK",
+      "ok": true
+    },
+    {
+      "name": "explicit JWT_REFRESH_SECRET roundtrips",
+      "ok": true
+    },
+    {
+      "name": "derived-secret token rejected once explicit JWT_REFRESH_SECRET is set",
+      "ok": true
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "summary": "Iteration 9 backend verification — auth-secret env-var aliasing. Confirmed envAny() + authSecret() helpers exist with correct signatures; all 6 JWT issue/verify functions now route through authSecret() (no remaining direct env('JWT_SECRET') calls outside the intentional one in auth-diagnose.mts). Wrote two Node test scripts (25 assertions total, ALL PASS): (1) tests/auth_secret_alias.test.mjs verifies JWT_SECRET, AUTH_SECRET, NEXTAUTH_SECRET each unlock issueAccessToken+verifyAccessToken on its own; envAny throws 'Missing env var: any of JWT_SECRET, AUTH_SECRET, NEXTAUTH_SECRET' when none set; issueRefreshToken/issueResetToken work on AUTH_SECRET alone via derived secrets; explicit JWT_REFRESH_SECRET overrides the derived fallback; refresh tokens cannot be verified as access tokens (secrets are truly distinct). (2) tests/wrap_jwt_missing.test.mjs invokes wrapHandler around an issueAccessToken handler — returns HTTP 503 with error='service_misconfigured' and detail mentioning all three env var names, and detail is suppressed when COOKIE_SECURE=true. yarn build exits 0. Live netlify functions:serve POST /auth-register with no secrets set returns 503 service_misconfigured (DB-missing message hits first because rate-limit reads DB before signing, but wrapHandler classifies it identically — the user-visible 'friendly' path is intact).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {
+        "endpoint": "GET /.netlify/functions/auth-diagnose",
+        "issue": "env_checks only reports JWT_SECRET status; does not surface AUTH_SECRET / NEXTAUTH_SECRET. If the user configures ONLY AUTH_SECRET on Netlify, diagnose will say JWT_SECRET=false even though auth works. Cosmetic — does not affect runtime — but worth updating to show all three (e.g. JWT_SECRET_OR_ALIAS: any of the three present). Reference: /app/website-netlify/netlify/functions/auth-diagnose.mts:32"
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/website-netlify/tests/auth_secret_alias.test.mjs",
+    "/app/website-netlify/tests/wrap_jwt_missing.test.mjs",
+    "/app/test_reports/pytest/iter9_auth_alias.json",
+    "/app/test_reports/pytest/iter9_wrap_secret.json"
+  ],
+  "action_items": [
+    "(Optional, low-priority) Update auth-diagnose.mts env_checks to reflect the new aliases — show whether ANY of [JWT_SECRET, AUTH_SECRET, NEXTAUTH_SECRET] is set, so the diagnostic endpoint doesn't confuse the user who sets only AUTH_SECRET.",
+    "No code fix required for the user's reported issue — once they set AUTH_SECRET on Netlify dashboard the 'service_misconfigured' message will disappear and auth will work."
+  ],
+  "critical_code_review_comments": [
+    "envAny() correctly returns the first non-empty env var and falls back to provided default before throwing — exactly the contract requested.",
+    "authSecret() resolves [JWT_SECRET, AUTH_SECRET, NEXTAUTH_SECRET] with no fallback, so it throws cleanly if all three are missing — wrapHandler then surfaces this as 503 service_misconfigured.",
+    "issueRefreshToken / verifyRefreshToken / issueResetToken / verifyResetToken correctly use envAny([refreshOrResetVar], authSecret()+'/refresh'|'/reset') so a single AUTH_SECRET unlocks everything, while explicit refresh/reset secrets still override the derived value (verified by test F).",
+    "Refresh secret is provably distinct from access secret (refresh token cannot be verified by verifyAccessToken) — derived suffixes work as intended.",
+    "Lazy db Proxy in /app/website-netlify/db/index.ts means importing auth.ts never touches Postgres until a query is dispatched, so the JWT helpers can run in environments without NETLIFY_DB_URL (also verified by the test bundle).",
+    "Note (not a bug): auth-diagnose.mts still references env('JWT_SECRET') for its env_checks map. This is intentional per the review request but cosmetically inaccurate for users who set AUTH_SECRET only."
+  ],
+  "updated_files": [
+    "/app/website-netlify/tests/auth_secret_alias.test.mjs",
+    "/app/website-netlify/tests/wrap_jwt_missing.test.mjs"
+  ],
+  "success_rate": {
+    "backend": "100% (25/25 assertions across two suites)",
+    "frontend": "n/a (backend-only iteration)"
+  },
+  "seed_data_creation": "None — tests are pure-JWT and do not touch the database.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Iteration 9 is green. Two Node test scripts under /app/website-netlify/tests/ can be re-run any time with `node tests/auth_secret_alias.test.mjs && node tests/wrap_jwt_missing.test.mjs`. They use esbuild (already a dependency) to bundle auth.ts/wrap.ts with package-level externals, so they require no Postgres. The user only needs to set AUTH_SECRET=<random> on Netlify dashboard — JWT_REFRESH_SECRET / JWT_RESET_SECRET are optional. The only follow-up nit is updating auth-diagnose.mts to show all three alias names in env_checks; nothing functional remains.",
+  "rca_of_issue": "Original report: 'service_misconfigured — authentication secret is missing' on maxtonautoz.com. RCA: JWT_SECRET env var was unset on the Netlify deployment, env('JWT_SECRET') threw inside issueAccessToken, wrapHandler classified the 'Missing env var:' message and returned HTTP 503 service_misconfigured (correct behavior). Fix delivered in this iteration: accept JWT_SECRET / AUTH_SECRET / NEXTAUTH_SECRET interchangeably via envAny() so the user can set any one of these standard names. Verified end-to-end: when only AUTH_SECRET is set, all token issue/verify flows succeed; when none of the three are set, the friendly 503 message now lists all three names in the detail field."
+}
