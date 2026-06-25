@@ -1,9 +1,15 @@
 /**
  * Drizzle client backed by the Netlify Database (managed Postgres).
  *
- * Lazy-initialised so that a missing `NETLIFY_DB_URL` env var becomes a
+ * Lazy-initialised so that a missing connection string env var becomes a
  * runtime error inside the handler (caught by `wrapHandler` -> friendly
  * 503 JSON) instead of a module-import crash that bubbles up as a raw 502.
+ *
+ * IMPORTANT: Netlify Database (the 2026 native primitive) injects the
+ * connection string as `NETLIFY_DATABASE_URL`, NOT `NETLIFY_DB_URL`.
+ * However the `drizzle-orm/netlify-db` driver (and `@netlify/database`)
+ * only auto-reads `NETLIFY_DB_URL`. To bridge both, we resolve the URL
+ * ourselves and pass it explicitly via the `connection` config option.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 import { drizzle } from "drizzle-orm/netlify-db";
@@ -15,17 +21,39 @@ import * as schema from "./schema.js";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _client: any = null;
 
+/**
+ * Resolve the Postgres connection string from any of the env vars Netlify
+ * (or a user-managed Neon/Postgres instance) might inject. Order of precedence:
+ *   1. NETLIFY_DB_URL                 -- legacy / drizzle-orm netlify-db default
+ *   2. NETLIFY_DATABASE_URL           -- 2026 native Netlify Database (GA)
+ *   3. NETLIFY_DATABASE_URL_UNPOOLED  -- unpooled fallback
+ *   4. DATABASE_URL                   -- generic external Postgres
+ */
+export function resolveDatabaseUrl(): string {
+  return (
+    process.env.NETLIFY_DB_URL ||
+    process.env.NETLIFY_DATABASE_URL ||
+    process.env.NETLIFY_DATABASE_URL_UNPOOLED ||
+    process.env.DATABASE_URL ||
+    ""
+  );
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function getClient(): any {
   if (_client) return _client;
-  if (!process.env.NETLIFY_DB_URL && !process.env.NETLIFY_DATABASE_URL) {
+  const connectionString = resolveDatabaseUrl();
+  if (!connectionString) {
     throw new Error(
-      "Missing env var: NETLIFY_DB_URL (or NETLIFY_DATABASE_URL). " +
+      "Missing env var: NETLIFY_DATABASE_URL (or NETLIFY_DB_URL). " +
       "Provision a Netlify Database (Netlify Dashboard \u2192 Site \u2192 Database) " +
-      "or set NETLIFY_DB_URL to a Postgres connection string.",
+      "or set NETLIFY_DATABASE_URL to a Postgres connection string.",
     );
   }
-  _client = drizzle({ schema });
+  // Pass connection string explicitly so the driver does NOT depend on
+  // `process.env.NETLIFY_DB_URL` being set (Netlify's native DB primitive
+  // exports `NETLIFY_DATABASE_URL`, not `NETLIFY_DB_URL`).
+  _client = drizzle({ connection: connectionString, schema });
   return _client;
 }
 

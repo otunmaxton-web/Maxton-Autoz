@@ -29,10 +29,10 @@ export const handler: Handler = async (event: HandlerEvent) => {
   }
 
   const env_checks = {
-    JWT_SECRET: has("JWT_SECRET"),
+    JWT_SECRET: has("JWT_SECRET") || has("AUTH_SECRET") || has("NEXTAUTH_SECRET"),
     JWT_REFRESH_SECRET: has("JWT_REFRESH_SECRET"),
     JWT_RESET_SECRET: has("JWT_RESET_SECRET"),
-    NETLIFY_DATABASE_URL: has("NETLIFY_DATABASE_URL"),
+    NETLIFY_DATABASE_URL: has("NETLIFY_DATABASE_URL") || has("NETLIFY_DB_URL"),
     ADMIN_SEED_SECRET: has("ADMIN_SEED_SECRET"),
     ADMIN_SEED_PASSWORD: has("ADMIN_SEED_PASSWORD"),
     ADMIN_EMAIL: has("ADMIN_EMAIL"),
