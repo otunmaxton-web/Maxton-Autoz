@@ -1,0 +1,33 @@
+{
+  "summary": "Verified Netlify build fix (yarn install --frozen-lockfile -> yarn install --network-timeout 100000) across both netlify.toml files. (A) Simulated production build from /app/website-netlify with rm -rf node_modules .next && yarn install --network-timeout 100000 && yarn build — install completed (Done in 19.91s), next build succeeded (Done in 16.61s), 33/33 static pages generated, exit 0. (B) yarn check --integrity returns 'success Folder in sync' exit 0. (C) node_modules/.bin/next start -p 4500 served the built artifact; curl /login -> HTTP 200 and curl / -> HTTP 200. (D) Regression on iteration_4 wrap.ts: direct call to /.netlify/functions/auth-register returned 200 with {ok:true, access_token, refresh_token, user{...}} confirming wrapHandler still intact; then rebuilt with NEXT_API_PROXY set, started netlify functions:serve on :9999 + next start on :4500, and TestHappyPath suite (7/7 tests) PASSED including register/login/me/duplicate-409/wrong-password-401/invalid-email-400/direct-function. grep for 'frozen-lockfile' in both netlify.toml files only matches inside an explanatory comment in website-netlify/netlify.toml — actual build.command in both files uses the new tolerant install. No code/logic changes made. All test processes cleaned up.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_maxton_website_auth_wrap.py",
+    "/tmp/netlify_build.log",
+    "/tmp/rebuild.log"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "netlify.toml files now correctly drop --frozen-lockfile; the comment block on lines 11-13 of website-netlify/netlify.toml documents the rationale so future readers don't re-introduce the failing flag.",
+    "yarn.lock is in sync with package.json (yarn check --integrity passes), so the new install command will not need to mutate the lockfile on Netlify either — clean install, fast cache hit."
+  ],
+  "updated_files": [],
+  "success_rate": {
+    "backend": "100%",
+    "frontend": "N/A (build-only verification per request)"
+  },
+  "seed_data_creation": "Created 2 transient TEST_ users in MongoDB (maxton_autoz_test DB) during register/login tests; both prefixed with TEST_ for trivial cleanup. No production data touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Build-fix verification only. Both netlify.toml files now use 'yarn install --network-timeout 100000 && yarn build' (no --frozen-lockfile). yarn.lock is synced with package.json. To replicate locally: cd /app/website-netlify && rm -rf node_modules .next && yarn install --network-timeout 100000 && yarn build (expect 33 prerendered routes, exit 0, ~37s total). The iteration_4 wrap.ts fix is preserved; happy-path register/login/me all return 200 through both direct functions:9999 and the Next.js :4500 proxy when built with NEXT_API_PROXY env var. Note: Next.js rewrites in next.config.mjs are baked into routes-manifest.json at build time, so testing the proxy requires NEXT_API_PROXY set during 'yarn build', not just during 'next start'. Production Netlify deploys never need this — netlify.toml redirects handle /api/* in prod.",
+  "rca_of_issue": "Original failure: Netlify build aborted at 'yarn install --frozen-lockfile' (exit 1) because new deps added during the session (bcryptjs, jose, react-leaflet, leaflet, netlify-cli, @types/leaflet, @types/bcryptjs) plus a parallel yarn-bot PR on GitHub drove package.json and yarn.lock out of sync; --frozen-lockfile refuses to reconcile and aborts. Fix: both netlify.toml files changed from 'yarn install --frozen-lockfile && yarn build' to 'yarn install --network-timeout 100000 && yarn build', letting yarn update the lockfile in CI when drift occurs. Verified: A) clean install+build works, B) lockfile already in sync, C) built artifact serves HTTP 200, D) wrap.ts (iter4 fix) regression-free, 7/7 happy-path tests pass."
+}

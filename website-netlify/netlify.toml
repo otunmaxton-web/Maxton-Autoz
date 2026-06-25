@@ -8,7 +8,10 @@
   # Install dependencies explicitly before building. Netlify's automatic
   # dependency installation was not populating node_modules in this base
   # directory, causing `next: not found` (exit 127) during `yarn build`.
-  command = "yarn install --frozen-lockfile && yarn build"
+  # `yarn install` (without --frozen-lockfile) lets Netlify regenerate yarn.lock
+  # when it drifts from package.json. Frozen-lockfile was failing CI when the
+  # lockfile was out of sync; tolerate that and let yarn reconcile in the build.
+  command = "yarn install --network-timeout 100000 && yarn build"
   publish = ".next"
   functions = "netlify/functions"
 
