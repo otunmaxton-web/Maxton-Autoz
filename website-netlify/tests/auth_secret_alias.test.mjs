@@ -18,6 +18,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // Place bundle inside the website-netlify tree so Node resolves drizzle-orm
 // etc. from the project's node_modules.
 const here = dirname(fileURLToPath(import.meta.url));
+// Resolve project paths relative to this file so the test runs regardless of
+// where the repo is checked out (e.g. /app or /opt/build/repo).
+const projectRoot = dirname(here); // website-netlify/
+const repoRoot = dirname(projectRoot);
+const authEntry = join(projectRoot, "netlify/functions/lib/auth.ts");
+const reportDir = join(repoRoot, "test_reports/pytest");
 const tmp = join(here, ".tmp-bundle");
 mkdirSync(tmp, { recursive: true });
 const outFile = join(tmp, "auth.bundle.mjs");
@@ -45,7 +51,7 @@ async function main() {
   // The db module is included but only invoked lazily on attribute access, so it
   // never runs during these tests.
   await build({
-    entryPoints: ["/app/website-netlify/netlify/functions/lib/auth.ts"],
+    entryPoints: [authEntry],
     outfile: outFile,
     bundle: true,
     platform: "node",
@@ -192,8 +198,9 @@ async function main() {
   rmSync(tmp, { recursive: true, force: true });
 
   // JUnit-ish summary for the test report.
+  mkdirSync(reportDir, { recursive: true });
   writeFileSync(
-    "/app/test_reports/pytest/iter9_auth_alias.json",
+    join(reportDir, "iter9_auth_alias.json"),
     JSON.stringify({ pass, fail, tests: results }, null, 2),
   );
   process.exit(fail === 0 ? 0 : 1);

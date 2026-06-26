@@ -9,17 +9,40 @@
 import type { Handler, HandlerEvent, HandlerResponse } from "@netlify/functions";
 import { CORS } from "./auth";
 
+function errorText(err: unknown): string {
+  // Drizzle wraps the underlying Postgres/neon error: `err.message` is just
+  // "Failed query: ..." while the real SQLSTATE / "permission denied" text
+  // lives on `err.cause`. Walk the cause chain so classify() sees all of it.
+  const parts: string[] = [];
+  let cur: unknown = err;
+  let depth = 0;
+  while (cur && depth < 6) {
+    const e = cur as { message?: string; cause?: unknown; code?: string };
+    if (e.message) parts.push(e.message);
+    if (e.code) parts.push(String(e.code));
+    cur = e.cause;
+    depth += 1;
+  }
+  return parts.join(" | ") || String(err);
+}
+
 function classify(err: unknown): { status: number; error: string; detail?: string } {
-  const msg = String((err as { message?: string })?.message ?? err);
+  const msg = errorText(err);
   if (/^Missing env var:/.test(msg)) {
     return { status: 503, error: "service_misconfigured", detail: msg };
   }
   if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|Connection terminated|too many connections|server selection timed out/i.test(msg)) {
     return { status: 503, error: "database_unavailable", detail: msg };
   }
-  // Postgres unique-violation (SQLSTATE 23505) or legacy Mongo dup key.
-  if (/duplicate key value|23505|E11000 duplicate key/.test(msg)) {
+  // Postgres unique-violation (SQLSTATE 23505).
+  if (/duplicate key value|23505/.test(msg)) {
     return { status: 409, error: "duplicate" };
+  }
+  // Read-only role / insufficient privilege (SQLSTATE 42501). Surfaces clearly
+  // when the app is connected with a read-only database role instead of the
+  // read-write Netlify Database connection string (NETLIFY_DATABASE_URL).
+  if (/permission denied|42501|read-only|cannot execute .* in a read-only/i.test(msg)) {
+    return { status: 503, error: "database_unavailable", detail: msg };
   }
   return { status: 500, error: "internal_error", detail: msg.slice(0, 200) };
 }

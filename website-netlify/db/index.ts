@@ -24,19 +24,35 @@ let _client: any = null;
 /**
  * Resolve the Postgres connection string from any of the env vars Netlify
  * (or a user-managed Neon/Postgres instance) might inject. Order of precedence:
- *   1. NETLIFY_DB_URL                 -- legacy / drizzle-orm netlify-db default
- *   2. NETLIFY_DATABASE_URL           -- 2026 native Netlify Database (GA)
- *   3. NETLIFY_DATABASE_URL_UNPOOLED  -- unpooled fallback
+ *   1. NETLIFY_DATABASE_URL           -- 2026 native Netlify Database (GA)
+ *   2. NETLIFY_DATABASE_URL_UNPOOLED  -- unpooled fallback
+ *   3. NETLIFY_DB_URL                 -- legacy / drizzle-orm netlify-db default
  *   4. DATABASE_URL                   -- generic external Postgres
+ *
+ * IMPORTANT: we return the first *valid-looking* URL, not merely the first one
+ * that is set. `netlify dev` injects a local stub for `NETLIFY_DB_URL`
+ * (e.g. `postgres://localhost:5432/...`, no `user:pass@host`) that the Neon
+ * driver rejects with "connection string format ... should be postgresql://
+ * user:password@host.tld/dbname". Skipping over a credential-less stub lets a
+ * real connection string in another variable win instead of being shadowed.
  */
+const VALID_PG_URL = /^postgres(ql)?:\/\/[^@\s/]+@[^\s/]+/i;
+
 export function resolveDatabaseUrl(): string {
-  return (
-    process.env.NETLIFY_DB_URL ||
-    process.env.NETLIFY_DATABASE_URL ||
-    process.env.NETLIFY_DATABASE_URL_UNPOOLED ||
-    process.env.DATABASE_URL ||
-    ""
-  );
+  const candidates = [
+    process.env.NETLIFY_DATABASE_URL,
+    process.env.NETLIFY_DATABASE_URL_UNPOOLED,
+    process.env.NETLIFY_DB_URL,
+    process.env.DATABASE_URL,
+  ].filter((v): v is string => !!v);
+
+  // Prefer a fully-formed URL (with credentials + host) over a local stub.
+  const valid = candidates.find((v) => VALID_PG_URL.test(v));
+  if (valid) return valid;
+
+  // No well-formed URL found: return the first set value (if any) so the
+  // driver surfaces a precise format error rather than a generic "missing".
+  return candidates[0] ?? "";
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
