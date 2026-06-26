@@ -130,30 +130,50 @@ function getClient(): any {
     ssl: /\bsslmode=require\b/i.test(connectionString)
       ? { rejectUnauthorized: false }
       : undefined,
+    // Conservative defaults tuned for Netlify classic Lambda (concurrent invocations
+    // share a single pool per cold-start). 5 connections covers typical bursts;
+    // most Neon free tiers cap at 50 concurrent connections.
     max: 5,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
+    // Server-side statement timeout: kill any query running >8s. Prevents a
+    // runaway query from holding the connection past the Lambda's 10s budget.
+    statement_timeout: 8_000,
+    query_timeout: 8_000,
   });
   _pool.on("error", (err) => console.error("[auth-db] pool error:", err));
   _client = drizzle({ client: _pool, schema });
   return _client;
 }
 
-/** Run `SELECT 1` against the pool. Returns ok=true or the raw pg error. */
-export async function selfTest(): Promise<{ ok: true; ms: number; selected: ReturnType<typeof selectedDbEnv> } | { ok: false; error: string; code?: string; selected: ReturnType<typeof selectedDbEnv> }> {
+/** Cached SELECT 1 result (5 second TTL) so /api/db-preflight and other ops
+ * endpoints don't hammer the database on every poll. */
+let _lastTest: { at: number; result: Awaited<ReturnType<typeof runSelfTest>> } | null = null;
+const SELF_TEST_TTL_MS = 5_000;
+
+async function runSelfTest(): Promise<{ ok: true; ms: number; selected: ReturnType<typeof selectedDbEnv> } | { ok: false; error: string; code?: string; selected: ReturnType<typeof selectedDbEnv> }> {
   const selected = selectedDbEnv();
   if (!selected) return { ok: false, error: "no_database_url_env_var_set", selected };
   const t0 = Date.now();
   try {
-    // Force pool creation through getClient, then run raw SQL via pg client.
     getClient();
     if (!_pool) throw new Error("pool not initialized");
-    const r = await _pool.query("SELECT 1 AS ok");
+    await _pool.query("SELECT 1 AS ok");
     return { ok: true, ms: Date.now() - t0, selected };
   } catch (err) {
     const e = err as { message?: string; code?: string };
     return { ok: false, error: e.message ?? String(err), code: e.code, selected };
   }
+}
+
+/** Run `SELECT 1` against the pool, cached for 5 seconds. */
+export async function selfTest(): Promise<Awaited<ReturnType<typeof runSelfTest>>> {
+  if (_lastTest && Date.now() - _lastTest.at < SELF_TEST_TTL_MS) {
+    return _lastTest.result;
+  }
+  const result = await runSelfTest();
+  _lastTest = { at: Date.now(), result };
+  return result;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -214,9 +214,16 @@ function getClient() {
   _pool = new pg.Pool({
     connectionString,
     ssl: /\bsslmode=require\b/i.test(connectionString) ? { rejectUnauthorized: false } : void 0,
+    // Conservative defaults tuned for Netlify classic Lambda (concurrent invocations
+    // share a single pool per cold-start). 5 connections covers typical bursts;
+    // most Neon free tiers cap at 50 concurrent connections.
     max: 5,
     idleTimeoutMillis: 3e4,
-    connectionTimeoutMillis: 1e4
+    connectionTimeoutMillis: 1e4,
+    // Server-side statement timeout: kill any query running >8s. Prevents a
+    // runaway query from holding the connection past the Lambda's 10s budget.
+    statement_timeout: 8e3,
+    query_timeout: 8e3
   });
   _pool.on("error", (err) => console.error("[auth-db] pool error:", err));
   _client = drizzle({ client: _pool, schema: schema_exports });
