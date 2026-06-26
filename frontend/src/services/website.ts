@@ -1,0 +1,188 @@
+/**
+ * Website API client — the single source of truth for auth + business data.
+ *
+ * Hits maxtonautoz.com Netlify Functions over HTTPS using Bearer JWT.
+ * Handles automatic refresh-token rotation on 401.
+ *
+ * Mobile app niche features (GPS Matrix mock, Stripe test payments, analytics
+ * event tracking) continue to use the legacy FastAPI client in src/api.ts.
+ */
+import axios, { AxiosError, AxiosInstance, AxiosRequestConfig } from "axios";
+import { storage } from "@/src/utils/storage";
+
+// Resolution order:
+//   EXPO_PUBLIC_WEBSITE_API   — explicit override (.env)
+//   maxtonautoz.com           — production fallback
+const WEBSITE_BASE = process.env.EXPO_PUBLIC_WEBSITE_API || "https://maxtonautoz.com";
+
+const ACCESS_KEY = "website_access_token";
+const REFRESH_KEY = "website_refresh_token";
+
+/* ───── token storage ───── */
+
+export async function getAccessToken(): Promise<string> {
+  return (await storage.secureGet(ACCESS_KEY, "")) as string;
+}
+export async function getRefreshToken(): Promise<string> {
+  return (await storage.secureGet(REFRESH_KEY, "")) as string;
+}
+export async function setTokens(access: string, refresh: string): Promise<void> {
+  await storage.secureSet(ACCESS_KEY, access);
+  await storage.secureSet(REFRESH_KEY, refresh);
+}
+export async function clearTokens(): Promise<void> {
+  await storage.secureRemove(ACCESS_KEY);
+  await storage.secureRemove(REFRESH_KEY);
+}
+
+/* ───── axios instance ───── */
+
+export const websiteApi: AxiosInstance = axios.create({
+  baseURL: `${WEBSITE_BASE}/api`,
+  timeout: 20_000,
+  headers: { "Content-Type": "application/json", Accept: "application/json" },
+});
+
+// Attach Bearer on every request.
+websiteApi.interceptors.request.use(async (cfg) => {
+  const token = await getAccessToken();
+  if (token) {
+    cfg.headers = cfg.headers || {};
+    (cfg.headers as Record<string, string>)["Authorization"] = `Bearer ${token}`;
+  }
+  return cfg;
+});
+
+// Auto-refresh on 401. Single in-flight refresh to avoid stampede.
+let _refreshing: Promise<string | null> | null = null;
+
+async function refreshAccess(): Promise<string | null> {
+  const refresh = await getRefreshToken();
+  if (!refresh) return null;
+  if (_refreshing) return _refreshing;
+  _refreshing = (async () => {
+    try {
+      const r = await axios.post(
+        `${WEBSITE_BASE}/api/auth/refresh`,
+        { refresh_token: refresh },
+        { timeout: 15_000, headers: { "Content-Type": "application/json" } },
+      );
+      const access = r.data?.access_token as string | undefined;
+      const newRefresh = (r.data?.refresh_token as string | undefined) || refresh;
+      if (!access) return null;
+      await setTokens(access, newRefresh);
+      return access;
+    } catch {
+      await clearTokens();
+      return null;
+    } finally {
+      _refreshing = null;
+    }
+  })();
+  return _refreshing;
+}
+
+websiteApi.interceptors.response.use(
+  (r) => r,
+  async (err: AxiosError) => {
+    const original = err.config as AxiosRequestConfig & { _retried?: boolean };
+    if (err.response?.status === 401 && !original?._retried) {
+      const refreshed = await refreshAccess();
+      if (refreshed && original) {
+        original._retried = true;
+        original.headers = original.headers || {};
+        (original.headers as Record<string, string>)["Authorization"] = `Bearer ${refreshed}`;
+        return websiteApi.request(original);
+      }
+    }
+    return Promise.reject(err);
+  },
+);
+
+/* ───── shared types (mirror website JWT payload) ───── */
+
+export type WebUser = {
+  id: string;
+  email: string;
+  role: "user" | "admin" | "mechanic";
+  name: string;
+  phone: string;
+  must_change_password: boolean;
+  created_at: string;
+};
+
+export type AuthResponse = {
+  ok: true;
+  token_type: "Bearer";
+  user: WebUser;
+  auth_mode: "bearer";
+  access_token: string;
+  refresh_token: string;
+};
+
+/* ───── endpoint helpers ───── */
+
+export const Auth = {
+  async login(email: string, password: string): Promise<AuthResponse> {
+    const r = await websiteApi.post<AuthResponse>("/auth/login", { email, password });
+    return r.data;
+  },
+  async register(input: { name: string; email: string; password: string; phone?: string }): Promise<AuthResponse> {
+    const r = await websiteApi.post<AuthResponse>("/auth/register", input);
+    return r.data;
+  },
+  async me(): Promise<WebUser> {
+    const r = await websiteApi.get<{ ok: boolean; user: WebUser }>("/auth/me");
+    return r.data.user;
+  },
+  async forgotPassword(email: string): Promise<void> {
+    await websiteApi.post("/auth/forgot-password", { email });
+  },
+  async resetPassword(token: string, new_password: string): Promise<void> {
+    await websiteApi.post("/auth/reset-password", { token, new_password });
+  },
+  async changePassword(current_password: string, new_password: string): Promise<void> {
+    await websiteApi.post("/auth/change-password", { current_password, new_password });
+  },
+};
+
+export const Vehicles = {
+  list: () => websiteApi.get<{ ok: boolean; vehicles: Vehicle[] }>("/vehicles").then((r) => r.data.vehicles),
+  create: (v: VehicleInput) => websiteApi.post<{ ok: boolean; vehicle: Vehicle }>("/vehicles", v).then((r) => r.data.vehicle),
+  update: (id: string, v: VehicleInput) =>
+    websiteApi.put<{ ok: boolean; vehicle: Vehicle }>(`/vehicles?id=${encodeURIComponent(id)}`, v).then((r) => r.data.vehicle),
+  remove: (id: string) => websiteApi.delete(`/vehicles?id=${encodeURIComponent(id)}`).then(() => undefined),
+};
+
+export const Bookings = {
+  mine: () => websiteApi.get<{ ok: boolean; bookings: Booking[] }>("/bookings/mine").then((r) => r.data.bookings),
+  create: (b: BookingInput) =>
+    websiteApi.post<{ ok: boolean; booking: Booking }>("/bookings", b).then((r) => r.data.booking),
+};
+
+export const Quotes = {
+  mine: () => websiteApi.get<{ ok: boolean; quotes: Quote[] }>("/quotes/mine").then((r) => r.data.quotes),
+  create: (q: QuoteInput) =>
+    websiteApi.post<{ ok: boolean; quote: Quote }>("/quotes", q).then((r) => r.data.quote),
+};
+
+/* ───── shared business types ───── */
+
+export type Vehicle = {
+  id: string; make: string; model: string; year: string; plate: string;
+  color: string; notes: string; created_at: string; updated_at: string;
+};
+export type VehicleInput = Omit<Vehicle, "id" | "created_at" | "updated_at">;
+
+export type Booking = {
+  id: string; service: string; vehicle: string; preferred_date: string;
+  preferred_time: string; location: string; notes: string; status: string;
+  created_at: string; is_owned: boolean;
+};
+export type BookingInput = Omit<Booking, "id" | "status" | "created_at" | "is_owned">;
+
+export type Quote = {
+  id: string; service: string; vehicle: string; description: string;
+  photo_count: number; status: string; created_at: string; is_owned: boolean;
+};
+export type QuoteInput = Omit<Quote, "id" | "status" | "created_at" | "is_owned" | "photo_count">;

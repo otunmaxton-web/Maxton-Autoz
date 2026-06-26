@@ -1,26 +1,41 @@
+/**
+ * AuthContext \u2014 single source of truth for the mobile app's identity.
+ *
+ * As of 2026-Q2 unification, this client authenticates against the WEBSITE
+ * backend (maxtonautoz.com Netlify Functions + Postgres) so the same user
+ * sees the same data on web and mobile.
+ *
+ * The legacy FastAPI Google-session login is kept as a stub for back-compat
+ * but no longer functional \u2014 if you want Google sign-in on mobile, wire it
+ * through the website's auth flow.
+ */
 import { createContext, useContext, useEffect, useState, ReactNode, useCallback } from "react";
-import { storage } from "@/src/utils/storage";
-import { api, setToken } from "@/src/api";
+import { Auth, clearTokens, getAccessToken, setTokens, type WebUser } from "@/src/services/website";
 import { track, FirebaseEvents } from "@/src/analytics";
+
+// We keep the legacy "customer" / "provider" role naming where mobile UI
+// already branches on it. Map the website's "user/admin/mechanic" -> mobile shape.
+type LocalRole = "customer" | "provider";
 
 type User = {
   user_id: string;
   email: string;
   name: string;
-  role: "customer" | "provider";
+  role: LocalRole;
   phone?: string;
   picture?: string;
   online?: boolean;
   rating?: number;
   is_admin?: boolean;
+  must_change_password?: boolean;
 };
 
 type AuthCtx = {
   user: User | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (data: { email: string; password: string; name: string; phone?: string; role: "customer" | "provider" }) => Promise<void>;
-  signInGoogle: (sessionId: string, role: "customer" | "provider") => Promise<User>;
+  signUp: (data: { email: string; password: string; name: string; phone?: string; role: LocalRole }) => Promise<void>;
+  signInGoogle: (sessionId: string, role: LocalRole) => Promise<User>;
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
 };
@@ -32,20 +47,33 @@ export const useAuth = () => {
   return c;
 };
 
+function mapWebUser(w: WebUser): User {
+  // Website roles -> mobile roles. Admin maps to provider for now since admin
+  // logs into the *web* admin dashboard, not the mobile customer surface.
+  const role: LocalRole = w.role === "user" ? "customer" : "provider";
+  return {
+    user_id: String(w.id),
+    email: w.email,
+    name: w.name,
+    role,
+    phone: w.phone,
+    is_admin: w.role === "admin",
+    must_change_password: w.must_change_password,
+  };
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
   const bootstrap = useCallback(async () => {
-    const token = await storage.secureGet("auth_token", "");
-    if (token) {
-      setToken(token as string);
+    const access = await getAccessToken();
+    if (access) {
       try {
-        const res = await api.get("/auth/me-secure");
-        setUser(res.data.user);
+        const me = await Auth.me();
+        setUser(mapWebUser(me));
       } catch {
-        await storage.secureRemove("auth_token");
-        setToken("");
+        await clearTokens();
       }
     }
     setLoading(false);
@@ -54,41 +82,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => { bootstrap(); }, [bootstrap]);
 
   const signIn = async (email: string, password: string) => {
-    const res = await api.post("/auth/login", { email, password });
-    await storage.secureSet("auth_token", res.data.token);
-    setToken(res.data.token);
-    setUser(res.data.user);
-    track(FirebaseEvents.LOGIN, { method: "email", role: res.data.user.role });
+    const res = await Auth.login(email, password);
+    await setTokens(res.access_token, res.refresh_token);
+    setUser(mapWebUser(res.user));
+    track(FirebaseEvents.LOGIN, { method: "email", role: res.user.role });
   };
-  const signUp = async (data: any) => {
-    const res = await api.post("/auth/register", data);
-    await storage.secureSet("auth_token", res.data.token);
-    setToken(res.data.token);
-    setUser(res.data.user);
-    track(FirebaseEvents.SIGNUP, { method: "email", role: res.data.user.role });
+
+  const signUp = async (data: { email: string; password: string; name: string; phone?: string; role: LocalRole }) => {
+    const res = await Auth.register({
+      name: data.name,
+      email: data.email,
+      password: data.password,
+      phone: data.phone,
+    });
+    await setTokens(res.access_token, res.refresh_token);
+    setUser(mapWebUser(res.user));
+    track(FirebaseEvents.SIGNUP, { method: "email", role: data.role });
   };
-  const signInGoogle = async (sessionId: string, role: "customer" | "provider") => {
-    const res = await api.post("/auth/google/session", { session_id: sessionId, role });
-    await storage.secureSet("auth_token", res.data.token);
-    setToken(res.data.token);
-    setUser(res.data.user);
-    track(FirebaseEvents.LOGIN, { method: "google", role });
-    return res.data.user as User;
+
+  // Google sign-in is intentionally not implemented against the website yet.
+  // Kept exported to satisfy callers; throws clearly so we never silently fail.
+  const signInGoogle = async (_sessionId: string, _role: LocalRole): Promise<User> => {
+    throw new Error("Google sign-in on mobile is temporarily disabled. Sign in with email/password.");
   };
-  const signInBiometric = async (): Promise<User> => {
-    throw new Error("Biometric sign-in is disabled.");
-  };
-  void signInBiometric; // kept exported off — unused for now
+
   const signOut = async () => {
-    await storage.secureRemove("auth_token");
-    setToken("");
+    await clearTokens();
     setUser(null);
   };
+
   const refresh = async () => {
     try {
-      const res = await api.get("/auth/me-secure");
-      setUser(res.data.user);
-    } catch {}
+      const me = await Auth.me();
+      setUser(mapWebUser(me));
+    } catch { /* swallow \u2014 caller can detect via user state */ }
   };
 
   return (
