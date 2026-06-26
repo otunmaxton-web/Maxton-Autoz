@@ -44,7 +44,7 @@ function classify(err: unknown): { status: number; error: string; detail?: strin
   if (/permission denied|42501|read-only|cannot execute .* in a read-only/i.test(msg)) {
     return { status: 503, error: "database_unavailable", detail: msg };
   }
-  return { status: 500, error: "internal_error", detail: msg.slice(0, 200) };
+  return { status: 500, error: "internal_error", detail: msg.slice(0, 600) };
 }
 
 export function wrapHandler(inner: Handler): Handler {
