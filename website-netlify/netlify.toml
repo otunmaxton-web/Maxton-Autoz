@@ -98,6 +98,13 @@
   status = 200
   force = true
 
+# Public DB-preflight (safe to expose: only returns env var NAMES + host + SQLSTATE)
+[[redirects]]
+  from = "/api/db-preflight"
+  to = "/.netlify/functions/db-preflight"
+  status = 200
+  force = true
+
 # Dashboard data endpoints (auth-gated)
 [[redirects]]
   from = "/api/vehicles"

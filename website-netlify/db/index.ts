@@ -47,6 +47,17 @@ let _pool: pg.Pool | null = null;
  */
 const VALID_PG_URL = /^postgres(ql)?:\/\/[^@\s/]+@[^\s/]+/i;
 
+/** Env var names we will probe, in priority order. Used both for resolution
+ * AND for the public preflight endpoint (env var NAMES are not secrets). */
+export const DB_URL_ENV_NAMES = [
+  "NETLIFY_DATABASE_URL",
+  "NETLIFY_DATABASE_URL_UNPOOLED",
+  "NETLIFY_DB_URL",
+  "POSTGRES_URL",
+  "PG_CONNECTION_STRING",
+  "DATABASE_URL",
+];
+
 function readRuntimeEnv(name: string): string | undefined {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const netlifyEnv = (globalThis as any).Netlify?.env;
@@ -54,20 +65,48 @@ function readRuntimeEnv(name: string): string | undefined {
   return (fromNetlify ?? process.env[name])?.trim();
 }
 
-export function resolveDatabaseUrl(): string {
-  const candidates = [
-    readRuntimeEnv("NETLIFY_DATABASE_URL"),
-    readRuntimeEnv("NETLIFY_DATABASE_URL_UNPOOLED"),
-    readRuntimeEnv("NETLIFY_DB_URL"),
-    readRuntimeEnv("DATABASE_URL"),
-  ].filter((v): v is string => !!v);
+/** Safe debug snapshot of every candidate var: which are set, valid, where they
+ * came from, and the host portion only (host is not a secret; user:pass is). */
+export type EnvProbe = { name: string; present: boolean; valid: boolean; source: "Netlify.env" | "process.env" | null; host: string | null; length: number };
 
-  // Prefer a fully-formed URL (with credentials + host) over a local stub.
+export function probeDbEnv(): EnvProbe[] {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const netlifyEnv = (globalThis as any).Netlify?.env;
+  return DB_URL_ENV_NAMES.map((name) => {
+    const fromNetlify = typeof netlifyEnv?.get === "function" ? netlifyEnv.get(name) : undefined;
+    const fromProcess = process.env[name];
+    const raw = (fromNetlify ?? fromProcess)?.trim() ?? "";
+    let host: string | null = null;
+    if (raw) {
+      try { host = new URL(raw).host || null; } catch { /* malformed */ }
+    }
+    return {
+      name,
+      present: !!raw,
+      valid: VALID_PG_URL.test(raw),
+      source: fromNetlify ? "Netlify.env" : (fromProcess ? "process.env" : null),
+      host,
+      length: raw.length,
+    };
+  });
+}
+
+/** Selected var (name + safe metadata) — what `resolveDatabaseUrl` actually picked. */
+export function selectedDbEnv(): { name: string; host: string | null; database: string | null } | null {
+  const probes = probeDbEnv();
+  const winner = probes.find((p) => p.valid) ?? probes.find((p) => p.present);
+  if (!winner) return null;
+  const raw = readRuntimeEnv(winner.name) ?? "";
+  let host: string | null = null;
+  let database: string | null = null;
+  try { const u = new URL(raw); host = u.host || null; database = (u.pathname || "/").replace(/^\//, "") || null; } catch { /* */ }
+  return { name: winner.name, host, database };
+}
+
+export function resolveDatabaseUrl(): string {
+  const candidates = DB_URL_ENV_NAMES.map(readRuntimeEnv).filter((v): v is string => !!v);
   const valid = candidates.find((v) => VALID_PG_URL.test(v));
   if (valid) return valid;
-
-  // No well-formed URL found: return the first set value (if any) so the
-  // driver surfaces a precise format error rather than a generic "missing".
   return candidates[0] ?? "";
 }
 
@@ -76,18 +115,18 @@ function getClient(): any {
   if (_client) return _client;
   const connectionString = resolveDatabaseUrl();
   if (!connectionString) {
+    const probe = probeDbEnv().map((p) => `${p.name}=${p.present ? "SET" : "absent"}`).join(", ");
     throw new Error(
-      "Missing env var: NETLIFY_DATABASE_URL (or NETLIFY_DB_URL). " +
-      "Provision a Netlify Database (Netlify Dashboard \u2192 Site \u2192 Database) " +
-      "or set NETLIFY_DATABASE_URL to a Postgres connection string.",
+      `Missing env var: any of ${DB_URL_ENV_NAMES.join(", ")}. ` +
+      `Probe at runtime -> [${probe}]. ` +
+      `Provision a Netlify Database (Netlify Dashboard \u2192 Site \u2192 Database) ` +
+      `and ensure the connection string is set in Site configuration -> Environment variables.`,
     );
   }
-  // node-postgres Pool over TCP. Netlify Functions are long-running enough that
-  // a single Pool per cold-start works. We let the platform reap idle conns.
+  const sel = selectedDbEnv();
+  console.log(`[auth-db] selected env=${sel?.name} host=${sel?.host} database=${sel?.database} length=${connectionString.length}`);
   _pool = new pg.Pool({
     connectionString,
-    // Neon / Netlify Database require SSL. Setting rejectUnauthorized=false
-    // lets us trust the platform-managed cert without bundling the Neon CA.
     ssl: /\bsslmode=require\b/i.test(connectionString)
       ? { rejectUnauthorized: false }
       : undefined,
@@ -95,8 +134,26 @@ function getClient(): any {
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
   });
+  _pool.on("error", (err) => console.error("[auth-db] pool error:", err));
   _client = drizzle({ client: _pool, schema });
   return _client;
+}
+
+/** Run `SELECT 1` against the pool. Returns ok=true or the raw pg error. */
+export async function selfTest(): Promise<{ ok: true; ms: number; selected: ReturnType<typeof selectedDbEnv> } | { ok: false; error: string; code?: string; selected: ReturnType<typeof selectedDbEnv> }> {
+  const selected = selectedDbEnv();
+  if (!selected) return { ok: false, error: "no_database_url_env_var_set", selected };
+  const t0 = Date.now();
+  try {
+    // Force pool creation through getClient, then run raw SQL via pg client.
+    getClient();
+    if (!_pool) throw new Error("pool not initialized");
+    const r = await _pool.query("SELECT 1 AS ok");
+    return { ok: true, ms: Date.now() - t0, selected };
+  } catch (err) {
+    const e = err as { message?: string; code?: string };
+    return { ok: false, error: e.message ?? String(err), code: e.code, selected };
+  }
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

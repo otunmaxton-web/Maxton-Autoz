@@ -143,18 +143,59 @@ var contactMessages = pgTable("contact_messages", {
 var _client = null;
 var _pool = null;
 var VALID_PG_URL = /^postgres(ql)?:\/\/[^@\s/]+@[^\s/]+/i;
+var DB_URL_ENV_NAMES = [
+  "NETLIFY_DATABASE_URL",
+  "NETLIFY_DATABASE_URL_UNPOOLED",
+  "NETLIFY_DB_URL",
+  "POSTGRES_URL",
+  "PG_CONNECTION_STRING",
+  "DATABASE_URL"
+];
 function readRuntimeEnv(name) {
   const netlifyEnv = globalThis.Netlify?.env;
   const fromNetlify = typeof netlifyEnv?.get === "function" ? netlifyEnv.get(name) : void 0;
   return (fromNetlify ?? process.env[name])?.trim();
 }
+function probeDbEnv() {
+  const netlifyEnv = globalThis.Netlify?.env;
+  return DB_URL_ENV_NAMES.map((name) => {
+    const fromNetlify = typeof netlifyEnv?.get === "function" ? netlifyEnv.get(name) : void 0;
+    const fromProcess = process.env[name];
+    const raw = (fromNetlify ?? fromProcess)?.trim() ?? "";
+    let host = null;
+    if (raw) {
+      try {
+        host = new URL(raw).host || null;
+      } catch {
+      }
+    }
+    return {
+      name,
+      present: !!raw,
+      valid: VALID_PG_URL.test(raw),
+      source: fromNetlify ? "Netlify.env" : fromProcess ? "process.env" : null,
+      host,
+      length: raw.length
+    };
+  });
+}
+function selectedDbEnv() {
+  const probes = probeDbEnv();
+  const winner = probes.find((p) => p.valid) ?? probes.find((p) => p.present);
+  if (!winner) return null;
+  const raw = readRuntimeEnv(winner.name) ?? "";
+  let host = null;
+  let database = null;
+  try {
+    const u = new URL(raw);
+    host = u.host || null;
+    database = (u.pathname || "/").replace(/^\//, "") || null;
+  } catch {
+  }
+  return { name: winner.name, host, database };
+}
 function resolveDatabaseUrl() {
-  const candidates = [
-    readRuntimeEnv("NETLIFY_DATABASE_URL"),
-    readRuntimeEnv("NETLIFY_DATABASE_URL_UNPOOLED"),
-    readRuntimeEnv("NETLIFY_DB_URL"),
-    readRuntimeEnv("DATABASE_URL")
-  ].filter((v) => !!v);
+  const candidates = DB_URL_ENV_NAMES.map(readRuntimeEnv).filter((v) => !!v);
   const valid = candidates.find((v) => VALID_PG_URL.test(v));
   if (valid) return valid;
   return candidates[0] ?? "";
@@ -163,19 +204,21 @@ function getClient() {
   if (_client) return _client;
   const connectionString = resolveDatabaseUrl();
   if (!connectionString) {
+    const probe = probeDbEnv().map((p) => `${p.name}=${p.present ? "SET" : "absent"}`).join(", ");
     throw new Error(
-      "Missing env var: NETLIFY_DATABASE_URL (or NETLIFY_DB_URL). Provision a Netlify Database (Netlify Dashboard \u2192 Site \u2192 Database) or set NETLIFY_DATABASE_URL to a Postgres connection string."
+      `Missing env var: any of ${DB_URL_ENV_NAMES.join(", ")}. Probe at runtime -> [${probe}]. Provision a Netlify Database (Netlify Dashboard \u2192 Site \u2192 Database) and ensure the connection string is set in Site configuration -> Environment variables.`
     );
   }
+  const sel = selectedDbEnv();
+  console.log(`[auth-db] selected env=${sel?.name} host=${sel?.host} database=${sel?.database} length=${connectionString.length}`);
   _pool = new pg.Pool({
     connectionString,
-    // Neon / Netlify Database require SSL. Setting rejectUnauthorized=false
-    // lets us trust the platform-managed cert without bundling the Neon CA.
     ssl: /\bsslmode=require\b/i.test(connectionString) ? { rejectUnauthorized: false } : void 0,
     max: 5,
     idleTimeoutMillis: 3e4,
     connectionTimeoutMillis: 1e4
   });
+  _pool.on("error", (err) => console.error("[auth-db] pool error:", err));
   _client = drizzle({ client: _pool, schema: schema_exports });
   return _client;
 }
