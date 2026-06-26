@@ -57,7 +57,7 @@ async function main() {
     platform: "node",
     format: "esm",
     target: "node20",
-    external: ["@netlify/database", "drizzle-orm", "drizzle-orm/*"],
+    external: ["@netlify/database", "drizzle-orm", "drizzle-orm/*", "pg"],
     logLevel: "error",
   });
 
