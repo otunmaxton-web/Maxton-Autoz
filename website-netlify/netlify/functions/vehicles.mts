@@ -17,6 +17,11 @@ function publicVehicle(v: VehicleRow) {
     id: String(v.id),
     make: v.make, model: v.model, year: v.year,
     plate: v.plate, color: v.color, notes: v.notes,
+    // 2026-Q2 unification: expose numeric mirror + kobo default so the mobile
+    // emergency-rescue dispatch flow can read prices without re-parsing strings.
+    year_int: v.yearInt ?? (v.year ? parseInt(v.year, 10) || null : null),
+    kobo_price_default: v.koboPriceDefault ?? null,
+    legacy_fastapi_id: v.legacyFastapiId ?? null,
     created_at: new Date(v.createdAt).toISOString(),
     updated_at: new Date(v.updatedAt).toISOString(),
   };
@@ -61,8 +66,17 @@ const inner: Handler = async (event: HandlerEvent) => {
     if (!make || !model) return jsonResponse(400, { ok: false, error: "make_and_model_required" });
     if (year && !/^\d{4}$/.test(year)) return jsonResponse(400, { ok: false, error: "invalid_year" });
 
+    // 2026-Q2 unification: optional mobile-bridge fields
+    const legacyId = typeof body.legacy_fastapi_id === "number" ? body.legacy_fastapi_id : null;
+    const koboPrice = typeof body.kobo_price_default === "number" ? body.kobo_price_default : null;
+    const yearInt = year ? parseInt(year, 10) : (typeof body.year_int === "number" ? body.year_int : null);
+
     const rows = await db.insert(schema.vehicles)
-      .values({ userId, make, model, year, plate, color, notes })
+      .values({ userId, make, model, year, plate, color, notes,
+        legacyFastapiId: legacyId,
+        koboPriceDefault: koboPrice,
+        yearInt,
+      })
       .returning();
     return jsonResponse(201, { ok: true, vehicle: publicVehicle(rows[0]) });
   }

@@ -17,12 +17,13 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { api, colors } from "@/src/api";
 
-// NOTE: Vehicles intentionally stay on the FastAPI backend for now. The mobile
-// emergency-rescue booking flow references vehicles by FastAPI's numeric
-// vehicle_id and embeds them into the rescue dispatch logic. Migrating to the
-// website's vehicles table requires either backfilling those IDs or expanding
-// the website's bookings schema to embed full vehicle details (Phase 2.5 work).
-// Auth has already moved to the website (single source of truth for identity).
+// 2026-Q2 unification status:
+//  - Website backend `/api/vehicles` now accepts the bridge fields
+//    (legacy_fastapi_id, year_int, kobo_price_default) - see vehicles.mts.
+//  - Mobile cutover deferred: the emergency-rescue booking flow references
+//    FastAPI vehicle_ids and a clean cutover requires either dual-write
+//    plumbing or porting POST /bookings to Postgres with embedded vehicle
+//    details. Until then, mobile vehicles + bookings stay on FastAPI.
 type Vehicle = {
   vehicle_id: string;
   year: number;

@@ -171,8 +171,19 @@ export const Quotes = {
 export type Vehicle = {
   id: string; make: string; model: string; year: string; plate: string;
   color: string; notes: string; created_at: string; updated_at: string;
+  /** Numeric mirror of `year` (added Phase 2.5). */
+  year_int: number | null;
+  /** Default price (kobo) hint for emergency-rescue flow. */
+  kobo_price_default: number | null;
+  /** Legacy FastAPI vehicle ID, present only on bridged rows. */
+  legacy_fastapi_id: number | null;
 };
-export type VehicleInput = Omit<Vehicle, "id" | "created_at" | "updated_at">;
+export type VehicleInput = Omit<Vehicle, "id" | "created_at" | "updated_at" | "year_int" | "kobo_price_default" | "legacy_fastapi_id"> & {
+  /** Optional bridge for cutover from FastAPI. */
+  legacy_fastapi_id?: number;
+  /** Optional default price (kobo). */
+  kobo_price_default?: number;
+};
 
 export type Booking = {
   id: string; service: string; vehicle: string; preferred_date: string;

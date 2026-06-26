@@ -20,11 +20,13 @@ __export(schema_exports, {
   authAttempts: () => authAttempts,
   bookings: () => bookings,
   contactMessages: () => contactMessages,
+  jobs: () => jobs,
+  mechanics: () => mechanics,
   quoteRequests: () => quoteRequests,
   users: () => users,
   vehicles: () => vehicles
 });
-import { pgTable, serial, text, integer, boolean, jsonb, timestamp, index } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, bigint, boolean, jsonb, numeric, timestamp, index } from "drizzle-orm/pg-core";
 var users = pgTable(
   "users",
   {
@@ -69,10 +71,22 @@ var vehicles = pgTable(
     plate: text().notNull().default(""),
     color: text().notNull().default(""),
     notes: text().notNull().default(""),
+    // 2026-Q2 unification: links to the FastAPI emergency-rescue vehicle row
+    // so the mobile app can write here while still referencing legacy IDs.
+    // Null for vehicles created via the web UI.
+    legacyFastapiId: integer("legacy_fastapi_id"),
+    // Numeric mirror of `year` so the mobile app's rescue dispatch logic
+    // can do arithmetic without parsing TEXT every time.
+    yearInt: integer("year_int"),
+    // Default price hint (kobo) the mobile rescue flow can pre-fill from.
+    koboPriceDefault: bigint("kobo_price_default", { mode: "number" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
   },
-  (t) => ({ byOwner: index("vehicles_owner_idx").on(t.userId, t.createdAt) })
+  (t) => ({
+    byOwner: index("vehicles_owner_idx").on(t.userId, t.createdAt),
+    byLegacy: index("vehicles_legacy_idx").on(t.legacyFastapiId)
+  })
 );
 var bookings = pgTable(
   "bookings",
@@ -95,10 +109,22 @@ var bookings = pgTable(
     userAgent: text("user_agent").notNull().default(""),
     status: text().notNull().default("pending"),
     source: text().notNull().default("website"),
+    // 2026-Q2 unification fields (mobile emergency-rescue flow + future
+    // Paystack invoices). Optional so existing website rows remain valid.
+    subServiceId: text("sub_service_id"),
+    lat: numeric({ precision: 10, scale: 7 }),
+    lng: numeric({ precision: 10, scale: 7 }),
+    address: text(),
+    priceKobo: bigint("price_kobo", { mode: "number" }),
+    providerId: integer("provider_id"),
+    providerName: text("provider_name"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
   },
-  (t) => ({ byCreated: index("bookings_created_idx").on(t.createdAt) })
+  (t) => ({
+    byCreated: index("bookings_created_idx").on(t.createdAt),
+    byProvider: index("bookings_provider_idx").on(t.providerId, t.status)
+  })
 );
 var quoteRequests = pgTable(
   "quote_requests",
@@ -138,6 +164,53 @@ var contactMessages = pgTable("contact_messages", {
   source: text().notNull().default("website"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
 });
+var mechanics = pgTable(
+  "mechanics",
+  {
+    id: serial().primaryKey(),
+    // FK to users.id. We keep it loose (no DB constraint) because Drizzle
+    // serial primary keys interact poorly with Netlify Database's pooled
+    // connection during migrations; enforced at the application layer.
+    userId: integer("user_id").notNull(),
+    status: text().notNull().default("pending"),
+    // pending | approved | suspended
+    online: boolean().notNull().default(false),
+    lat: numeric({ precision: 10, scale: 7 }),
+    lng: numeric({ precision: 10, scale: 7 }),
+    rating: numeric({ precision: 3, scale: 2 }),
+    specialties: jsonb().$type().notNull().default([]),
+    docs: jsonb().$type().notNull().default({}),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => ({
+    byUser: index("mechanics_user_idx").on(t.userId),
+    byStatus: index("mechanics_status_idx").on(t.status, t.online)
+  })
+);
+var jobs = pgTable(
+  "jobs",
+  {
+    id: serial().primaryKey(),
+    bookingId: integer("booking_id").notNull(),
+    mechanicId: integer("mechanic_id").notNull(),
+    status: text().notNull().default("offered"),
+    // offered | accepted | declined | en_route | started | completed | cancelled
+    offeredAt: timestamp("offered_at", { withTimezone: true }).notNull().defaultNow(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancelReason: text("cancel_reason"),
+    pricePaidKobo: bigint("price_paid_kobo", { mode: "number" }),
+    notes: text().notNull().default("")
+  },
+  (t) => ({
+    byMechanic: index("jobs_mechanic_idx").on(t.mechanicId, t.status),
+    byBooking: index("jobs_booking_idx").on(t.bookingId)
+  })
+);
 
 // db/index.ts
 var _client = null;
