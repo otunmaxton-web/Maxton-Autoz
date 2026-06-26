@@ -5,6 +5,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { api, colors, formatPrice } from "@/src/api";
 
+// NOTE: Bookings stay on the FastAPI backend for now. The mobile app's
+// emergency-rescue booking flow needs sub_service_id, GPS, kobo pricing and
+// provider assignment which the website's lighter `bookings` schema doesn't
+// model yet. Vehicles + Auth already moved to the website (single source).
 type Booking = { booking_id: string; service_name: string; service_id?: string; status: string; price?: number; created_at?: string; provider_name?: string };
 
 function statusTone(s: string) {

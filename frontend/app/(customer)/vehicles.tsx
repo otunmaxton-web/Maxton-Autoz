@@ -17,6 +17,12 @@ import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { api, colors } from "@/src/api";
 
+// NOTE: Vehicles intentionally stay on the FastAPI backend for now. The mobile
+// emergency-rescue booking flow references vehicles by FastAPI's numeric
+// vehicle_id and embeds them into the rescue dispatch logic. Migrating to the
+// website's vehicles table requires either backfilling those IDs or expanding
+// the website's bookings schema to embed full vehicle details (Phase 2.5 work).
+// Auth has already moved to the website (single source of truth for identity).
 type Vehicle = {
   vehicle_id: string;
   year: number;
