@@ -56,8 +56,15 @@ export function wrapHandler(inner: Handler): Handler {
       const c = classify(err);
       console.error(`[auth] uncaught ${c.error}:`, err);
       const body: Record<string, unknown> = { ok: false, error: c.error };
-      // Only expose detail in non-prod (when COOKIE_SECURE isn't true).
-      if (process.env.COOKIE_SECURE !== "true" && c.detail) body.detail = c.detail;
+      // Always expose detail for missing env vars (the var NAME is not a secret,
+      // and operators need to know which one is missing to fix the deploy).
+      // Other errors only expose detail in non-prod (when COOKIE_SECURE!=true).
+      if (c.detail) {
+        const exposeAlways = c.error === "service_misconfigured";
+        if (exposeAlways || process.env.COOKIE_SECURE !== "true") {
+          body.detail = c.detail;
+        }
+      }
       const res: HandlerResponse = {
         statusCode: c.status,
         headers: { "Content-Type": "application/json", ...CORS },

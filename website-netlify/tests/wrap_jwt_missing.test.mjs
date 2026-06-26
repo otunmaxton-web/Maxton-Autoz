@@ -78,13 +78,19 @@ async function main() {
     `actual detail: ${body.detail}`,
   );
 
-  // COOKIE_SECURE=true should suppress detail leakage in production.
-  console.log("\n[wrapHandler] COOKIE_SECURE=true -> detail omitted");
+  // COOKIE_SECURE=true used to suppress detail leakage for all errors. We now
+  // intentionally always expose detail for "service_misconfigured" since the
+  // variable NAME (not value) is required for operators to fix a broken deploy.
+  console.log("\n[wrapHandler] COOKIE_SECURE=true -> service_misconfigured detail still exposed");
   process.env.COOKIE_SECURE = "true";
   const res2 = await handler(event, {}, () => undefined);
   const body2 = JSON.parse(res2.body);
   assert("prod: status still 503", res2.statusCode === 503);
-  assert("prod: detail withheld", body2.detail === undefined, `leaked: ${body2.detail}`);
+  assert(
+    "prod: service_misconfigured detail still surfaces var names",
+    typeof body2.detail === "string" && /JWT_SECRET/.test(body2.detail),
+    `actual: ${body2.detail}`,
+  );
   delete process.env.COOKIE_SECURE;
 
   console.log(`\n=== Result: ${pass} passed, ${fail} failed ===`);
