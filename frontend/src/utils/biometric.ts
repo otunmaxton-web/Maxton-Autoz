@@ -1,7 +1,7 @@
 import * as LocalAuthentication from "expo-local-authentication";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
-import { api } from "@/src/api";
+import { Auth, setTokens } from "@/src/services/website";
 
 const CRED_KEY = "@maxton:biometric-creds";
 const ENABLED_KEY = "@maxton:biometric-enabled";
@@ -86,6 +86,8 @@ export async function biometricLogin(promptLabel = "Sign in to Maxton Autoz"): P
   const raw = await SecureStore.getItemAsync(CRED_KEY);
   if (!raw) throw new Error("No saved credentials. Sign in once with email & password.");
   const { email, password } = JSON.parse(raw);
-  const r = await api.post("/auth/login", { email, password });
-  return r.data;
+  // Unified auth: uses the same website JWT as a normal email/password login.
+  const res = await Auth.login(email, password);
+  await setTokens(res.access_token, res.refresh_token);
+  return { user: res.user, access_token: res.access_token, refresh_token: res.refresh_token };
 }
