@@ -56,11 +56,13 @@ export function wrapHandler(inner: Handler): Handler {
       const c = classify(err);
       console.error(`[auth] uncaught ${c.error}:`, err);
       const body: Record<string, unknown> = { ok: false, error: c.error };
-      // Always expose detail for missing env vars (the var NAME is not a secret,
-      // and operators need to know which one is missing to fix the deploy).
-      // Other errors only expose detail in non-prod (when COOKIE_SECURE!=true).
+      // Always expose detail for missing env vars and database errors -- operators
+      // need the diagnostic to fix a broken deploy, and the detail strings here
+      // never contain credential VALUES (only var names / error codes / SQL state).
       if (c.detail) {
-        const exposeAlways = c.error === "service_misconfigured";
+        const exposeAlways = c.error === "service_misconfigured"
+          || c.error === "database_unavailable"
+          || c.error === "internal_error";
         if (exposeAlways || process.env.COOKIE_SECURE !== "true") {
           body.detail = c.detail;
         }
