@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { ClipboardList, Camera, AlertCircle, ChevronLeft } from "lucide-react";
 import { useAuth, authErrorMessage } from "@/lib/authContext";
+import { SkeletonList, EmptyState } from "@/components/ui/States";
 
 type Quote = {
   id: string;
@@ -71,14 +72,14 @@ export default function QuotesPage() {
 
         <div className="mt-8 space-y-3">
           {loading ? (
-            <p className="text-sm text-ink-500">Loading quotes…</p>
+            <SkeletonList count={3} />
           ) : quotes.length === 0 ? (
-            <div className="card p-8 text-center">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-navy/5 text-navy"><ClipboardList size={28} /></div>
-              <h3 className="h3 mt-4 text-navy">No quotes yet.</h3>
-              <p className="mt-2 text-sm text-ink-500">Request a quote with photos and we&rsquo;ll send you transparent pricing.</p>
-              <Link href="/quote" className="btn-primary inline-flex mt-5">Get your first quote</Link>
-            </div>
+            <EmptyState
+              icon={<ClipboardList size={32} />}
+              title="No quotes yet."
+              description="Request a quote with photos and we'll send you transparent pricing."
+              action={<Link href="/quote" className="btn-primary inline-flex">Get your first quote</Link>}
+            />
           ) : (
             quotes.map((q) => (
               <div key={q.id} className="card p-5">

@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Calendar, MapPin, AlertCircle, ChevronLeft, Clock } from "lucide-react";
 import { useAuth, authErrorMessage } from "@/lib/authContext";
+import { SkeletonList, EmptyState } from "@/components/ui/States";
 
 type Booking = {
   id: string;
@@ -73,14 +74,14 @@ export default function BookingsPage() {
 
         <div className="mt-8 space-y-3">
           {loading ? (
-            <p className="text-sm text-ink-500">Loading bookings…</p>
+            <SkeletonList count={3} />
           ) : bookings.length === 0 ? (
-            <div className="card p-8 text-center">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-navy/5 text-navy"><Calendar size={28} /></div>
-              <h3 className="h3 mt-4 text-navy">No bookings yet.</h3>
-              <p className="mt-2 text-sm text-ink-500">When you book a service, it&rsquo;ll show up here with live status updates.</p>
-              <Link href="/book" className="btn-primary inline-flex mt-5">Book your first service</Link>
-            </div>
+            <EmptyState
+              icon={<Calendar size={32} />}
+              title="No bookings yet."
+              description="When you book a service, it'll show up here with live status updates."
+              action={<Link href="/book" className="btn-primary inline-flex">Book your first service</Link>}
+            />
           ) : (
             bookings.map((b) => (
               <div key={b.id} className="card p-5">

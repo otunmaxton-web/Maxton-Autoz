@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Car, Plus, Pencil, Trash2, X, AlertCircle, ChevronLeft, Save } from "lucide-react";
 import { useAuth, authErrorMessage } from "@/lib/authContext";
+import { SkeletonList, EmptyState } from "@/components/ui/States";
 
 type Vehicle = {
   id: string;
@@ -102,13 +103,19 @@ export default function VehiclesPage() {
 
         <div className="mt-8 grid gap-4 sm:grid-cols-2">
           {loading ? (
-            <p className="text-sm text-ink-500 col-span-2">Loading vehicles…</p>
+            <div className="col-span-2"><SkeletonList count={4} /></div>
           ) : vehicles.length === 0 ? (
-            <div className="col-span-2 card p-8 text-center">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-navy/5 text-navy"><Car size={28} /></div>
-              <h3 className="h3 mt-4 text-navy">No vehicles yet.</h3>
-              <p className="mt-2 text-sm text-ink-500">Add your first vehicle to speed up bookings and quotes.</p>
-              <button onClick={() => setEdit({ ...EMPTY })} className="btn-primary mt-5"><Plus size={14} /> Add vehicle</button>
+            <div className="col-span-2">
+              <EmptyState
+                icon={<Car size={32} />}
+                title="No vehicles yet."
+                description="Add your first vehicle to speed up bookings and quotes."
+                action={
+                  <button onClick={() => setEdit({ ...EMPTY })} className="btn-primary">
+                    <Plus size={14} /> Add vehicle
+                  </button>
+                }
+              />
             </div>
           ) : (
             vehicles.map((v) => (
