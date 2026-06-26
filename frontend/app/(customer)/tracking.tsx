@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, Linking, Platform, ScrollView } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as WebBrowser from "expo-web-browser";
 import { Ionicons } from "@expo/vector-icons";
 import { api, colors, formatPrice } from "@/src/api";
+import { usePollingValue } from "@/src/utils/usePollingValue";
 
 const STATUS_STEPS: { key: string; label: string; icon: keyof typeof import("@expo/vector-icons").Ionicons.glyphMap }[] = [
   { key: "searching", label: "Finding provider", icon: "search-outline" },
@@ -17,22 +18,31 @@ const STATUS_STEPS: { key: string; label: string; icon: keyof typeof import("@ex
 export default function Tracking() {
   const { bookingId } = useLocalSearchParams<{ bookingId: string }>();
   const router = useRouter();
-  const [bkg, setBkg] = useState<any>(null);
   const [eta, setEta] = useState(0);
 
-  useEffect(() => {
-    let mounted = true;
-    const load = async () => {
-      try {
-        const res = await api.get(`/bookings/${bookingId}`);
-        if (mounted) { setBkg(res.data); setEta(res.data.eta_min || 0); }
-      } catch {}
-    };
-    load();
-    const i = setInterval(load, 8000);
-    const e = setInterval(() => setEta(p => Math.max(0, p - 1)), 60000);
-    return () => { mounted = false; clearInterval(i); clearInterval(e); };
+  // Poll booking status every 5s. The hook pauses on app backgrounding and
+  // resumes on return -- saves battery + bandwidth vs naive setInterval.
+  const fetcher = useCallback(async () => {
+    const res = await api.get(`/bookings/${bookingId}`);
+    return res.data;
   }, [bookingId]);
+
+  const { data: bkg } = usePollingValue<any>(fetcher, {
+    intervalMs: 5_000,
+    enabled: !!bookingId,
+    onSuccess: (d: any) => {
+      // Only seed the ETA on first fetch (when previous eta is 0); afterwards
+      // the local minute-by-minute countdown takes over so the UI isn't jumpy.
+      setEta((prev) => (prev > 0 ? prev : d?.eta_min || 0));
+    },
+  });
+
+  // Local minute-by-minute ETA countdown (visual smoothing between polls).
+  useEffect(() => {
+    if (!bkg) return;
+    const e = setInterval(() => setEta((p) => Math.max(0, p - 1)), 60_000);
+    return () => clearInterval(e);
+  }, [bkg]);
 
   const pay = async () => {
     try {
