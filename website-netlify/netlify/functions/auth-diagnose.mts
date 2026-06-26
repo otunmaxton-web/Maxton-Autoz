@@ -40,11 +40,13 @@ export const handler: Handler = async (event: HandlerEvent) => {
   const missing = Object.entries(env_checks).filter(([, v]) => !v).map(([k]) => k);
 
   let db_ok = false;
+  let db_writable = false;
   let admin_exists = false;
   let admin_role: string | null = null;
   let admin_must_change = false;
   let total_users = 0;
   let db_error: string | null = null;
+  let write_error: string | null = null;
 
   const adminEmail = (process.env.ADMIN_EMAIL || "admin@maxtonautoz.com").toLowerCase();
   try {
@@ -61,21 +63,44 @@ export const handler: Handler = async (event: HandlerEvent) => {
     db_error = String(err?.message || err).slice(0, 240);
   }
 
+  // Write probe: a read-only database role lets SELECT succeed but makes every
+  // INSERT/UPDATE fail with "permission denied" — which is exactly what breaks
+  // sign-up and login. A bare SELECT cannot detect that, so probe a real write
+  // against the rate-limit table (then clean it up).
+  if (db_ok) {
+    const probeKey = "__diag_write_probe__";
+    try {
+      const now = new Date();
+      await db
+        .insert(schema.authAttempts)
+        .values({ key: probeKey, count: 0, windowStart: now, expiresAt: new Date(now.getTime() + 60000), updatedAt: now })
+        .onConflictDoUpdate({ target: schema.authAttempts.key, set: { updatedAt: now } });
+      await db.delete(schema.authAttempts).where(eq(schema.authAttempts.key, probeKey));
+      db_writable = true;
+    } catch (err: any) {
+      const cause = (err?.cause?.message || err?.cause || "");
+      write_error = String(err?.message ? `${err.message} ${cause}` : err).slice(0, 240);
+    }
+  }
+
   const ready = (
     env_checks.JWT_SECRET &&
     env_checks.JWT_REFRESH_SECRET &&
     db_ok &&
+    db_writable &&
     admin_exists &&
     admin_role === "admin"
   );
 
   const hint = !db_ok
     ? `Database connection failed: ${db_error}. Has a deploy been published so the database is provisioned and migrated?`
-    : !admin_exists
-      ? "Admin not found. The initial migration seeds it; re-deploy or POST /api/auth/seed-admin."
-      : admin_role !== "admin"
-        ? `User exists but role='${admin_role}'. Re-run /api/auth/seed-admin to promote.`
-        : "All systems go. Sign in at /login.";
+    : !db_writable
+      ? `Database is read-only for this connection (${write_error}). The app is connected with a read-only role — set the read-write connection string (NETLIFY_DATABASE_URL) so sign-up and login can write.`
+      : !admin_exists
+        ? "Admin not found. The initial migration seeds it; re-deploy or POST /api/auth/seed-admin."
+        : admin_role !== "admin"
+          ? `User exists but role='${admin_role}'. Re-run /api/auth/seed-admin to promote.`
+          : "All systems go. Sign in at /login.";
 
   return {
     statusCode: 200,
@@ -83,7 +108,7 @@ export const handler: Handler = async (event: HandlerEvent) => {
     body: JSON.stringify({
       ok: true, ready,
       env_checks, missing,
-      database: { connected: db_ok, error: db_error, total_users },
+      database: { connected: db_ok, writable: db_writable, error: db_error, write_error, total_users },
       admin: { email: adminEmail, exists: admin_exists, role: admin_role, must_change_password: admin_must_change },
       hint,
     }, null, 2),

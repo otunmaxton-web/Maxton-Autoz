@@ -9,13 +9,19 @@ import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
+// Resolve project paths relative to this file so the test runs regardless of
+// where the repo is checked out (e.g. /app or /opt/build/repo).
+const projectRoot = dirname(here); // website-netlify/
+const repoRoot = dirname(projectRoot);
+const libDir = join(projectRoot, "netlify/functions/lib");
+const reportDir = join(repoRoot, "test_reports/pytest");
 const tmp = join(here, ".tmp-bundle");
 mkdirSync(tmp, { recursive: true });
 
 // Tiny shim handler that exercises the actual JWT secret path.
 const shimSrc = `
-import { issueAccessToken } from "/app/website-netlify/netlify/functions/lib/auth.ts";
-import { wrapHandler } from "/app/website-netlify/netlify/functions/lib/wrap.ts";
+import { issueAccessToken } from ${JSON.stringify(join(libDir, "auth.ts"))};
+import { wrapHandler } from ${JSON.stringify(join(libDir, "wrap.ts"))};
 
 const inner = async () => {
   // Force the missing-secret path inside auth.ts.
@@ -82,8 +88,9 @@ async function main() {
   delete process.env.COOKIE_SECURE;
 
   console.log(`\n=== Result: ${pass} passed, ${fail} failed ===`);
+  mkdirSync(reportDir, { recursive: true });
   writeFileSync(
-    "/app/test_reports/pytest/iter9_wrap_secret.json",
+    join(reportDir, "iter9_wrap_secret.json"),
     JSON.stringify({ pass, fail, tests: results }, null, 2),
   );
   process.exit(fail === 0 ? 0 : 1);

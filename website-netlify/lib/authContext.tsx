@@ -262,7 +262,7 @@ export function authErrorMessage(code: string) {
     case "service_misconfigured":
       return "The site isn’t fully configured yet. Please contact support — an authentication secret is missing on the server.";
     case "database_unavailable":
-      return "Can’t reach the database. Most likely cause: MongoDB Atlas IP whitelist needs to allow Netlify (add 0.0.0.0/0 in Atlas → Network Access), or your cluster is paused. Please try again in a moment.";
+      return "Can’t reach the database right now. Please try again in a moment — if it keeps happening, let support know.";
     case "internal_error":
       return "An unexpected error occurred on our side. Please try again, and tell support if it persists.";
     default: return "Something went wrong. Please try again.";
