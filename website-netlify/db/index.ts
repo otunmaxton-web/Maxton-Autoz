@@ -35,15 +35,34 @@ let _client: any = null;
  * driver rejects with "connection string format ... should be postgresql://
  * user:password@host.tld/dbname". Skipping over a credential-less stub lets a
  * real connection string in another variable win instead of being shadowed.
+ *
+ * CRITICAL: on deployed Netlify Functions the managed-database credentials are
+ * injected into the runtime `Netlify.env` store, NOT into `process.env`. Reading
+ * only `process.env` (as the raw `drizzle-orm/netlify-db` adapter does) therefore
+ * finds nothing in production and every query fails with "Missing env var". We
+ * read each candidate through `Netlify.env` first and fall back to `process.env`
+ * (which is what `netlify dev` and ordinary site env vars populate locally).
  */
 const VALID_PG_URL = /^postgres(ql)?:\/\/[^@\s/]+@[^\s/]+/i;
 
+/**
+ * Read an env var from the Netlify runtime store (`globalThis.Netlify.env`,
+ * where the platform places managed-database credentials) before falling back
+ * to `process.env`.
+ */
+function readRuntimeEnv(name: string): string | undefined {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const netlifyEnv = (globalThis as any).Netlify?.env;
+  const fromNetlify = typeof netlifyEnv?.get === "function" ? netlifyEnv.get(name) : undefined;
+  return fromNetlify ?? process.env[name];
+}
+
 export function resolveDatabaseUrl(): string {
   const candidates = [
-    process.env.NETLIFY_DATABASE_URL,
-    process.env.NETLIFY_DATABASE_URL_UNPOOLED,
-    process.env.NETLIFY_DB_URL,
-    process.env.DATABASE_URL,
+    readRuntimeEnv("NETLIFY_DATABASE_URL"),
+    readRuntimeEnv("NETLIFY_DATABASE_URL_UNPOOLED"),
+    readRuntimeEnv("NETLIFY_DB_URL"),
+    readRuntimeEnv("DATABASE_URL"),
   ].filter((v): v is string => !!v);
 
   // Prefer a fully-formed URL (with credentials + host) over a local stub.

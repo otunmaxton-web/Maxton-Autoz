@@ -11,7 +11,12 @@ import type { Handler, HandlerEvent } from "@netlify/functions";
 import { CORS, db, schema, env, header, jsonResponse, methodNotAllowed, preflightOk, eq, sql } from "./lib/auth";
 
 function has(name: string): boolean {
-  return Boolean(process.env[name] && String(process.env[name]).length > 0);
+  // Managed-database credentials live in the runtime `Netlify.env` store, not
+  // process.env — check both so the report matches what the DB client actually sees.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const netlifyEnv = (globalThis as any).Netlify?.env;
+  const fromNetlify = typeof netlifyEnv?.get === "function" ? netlifyEnv.get(name) : undefined;
+  return Boolean((fromNetlify ?? process.env[name]) && String(fromNetlify ?? process.env[name]).length > 0);
 }
 
 export const handler: Handler = async (event: HandlerEvent) => {
