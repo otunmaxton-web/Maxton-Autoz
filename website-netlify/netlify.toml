@@ -164,6 +164,12 @@
     Referrer-Policy            = "strict-origin-when-cross-origin"
     Permissions-Policy         = "camera=(), microphone=(), geolocation=()"
     Strict-Transport-Security  = "max-age=63072000; includeSubDomains; preload"
+    # CSP: allow Next.js + Google Fonts + Leaflet tiles + analytics endpoints.
+    # 'unsafe-inline' on script-src is required for Next.js hydration; tighten
+    # later with a nonce if needed. img-src 'data:' permits base64 quote photos.
+    Content-Security-Policy    = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+    X-XSS-Protection           = "1; mode=block"
+    Cross-Origin-Opener-Policy = "same-origin"
 
 # Long-cache the founder portrait + logo (immutable assets)
 [[headers]]

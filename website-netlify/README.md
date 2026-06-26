@@ -1,114 +1,118 @@
-# Maxton Autoz — Marketing Website (Netlify Edition)
+# Maxton Autoz — Website
 
-A Next.js 14 + TypeScript + Tailwind marketing site for **Maxton Autoz**, pre-configured for **one-click deploy to Netlify**.
+Next.js 14 (App Router) site for Maxton Autoz & Services, deployed to Netlify
+with TypeScript Netlify Functions backed by Postgres (Drizzle ORM).
 
-Identical UI/UX to the Vercel edition — the only differences are:
-- `netlify.toml` instead of `vercel.json`
-- `netlify/functions/contact.mts` (TypeScript Netlify Function) instead of `api/contact.py` (Vercel Python function)
-- `mongodb` Node driver instead of `pymongo`
+## Tech Stack
 
-## 🚀 One-click deploy
+- **Frontend**: Next.js 14, Tailwind CSS, React 18
+- **Backend**: Netlify Functions (classic AWS Lambda, Node 20, `.mts`)
+- **Database**: Netlify Database (managed Neon Postgres) via Drizzle ORM
+- **Auth**: Custom JWT (HS256 via `jose`), bcrypt password hashing
+- **Payments** (planned): Paystack (NGN)
 
-[![Deploy to Netlify](https://www.netlify.com/img/deploy/button.svg)](https://app.netlify.com/start/deploy?repository=https://github.com/YOUR-USERNAME/maxton-autoz-website-netlify)
-
-Replace `YOUR-USERNAME` with your GitHub handle once the repo is pushed. Until then, follow the manual path below.
-
----
-
-## 5-minute manual deploy
-
-### 1. Push to GitHub
-```bash
-cd /app/website-netlify
-git init -b main
-git add -A && git commit -m "Initial: Maxton Autoz (Netlify edition)"
-git remote add origin git@github.com:YOUR-USERNAME/maxton-autoz-website-netlify.git
-git push -u origin main
-```
-
-### 2. Connect to Netlify
-1. Go to **<https://app.netlify.com/start>**
-2. Click **Import from Git** → **GitHub**
-3. Select `maxton-autoz-website-netlify`
-4. **Build settings are auto-detected from `netlify.toml`** — just click **Deploy site**
-5. First build takes ~2 min, subsequent deploys ~30s
-
-Netlify auto-installs the `@netlify/plugin-nextjs` plugin and handles SSR + ISR + image optimization out of the box.
-
-### 3. Environment variables (optional but recommended)
-In **Netlify → Site settings → Environment variables**, add any of these you have:
-
-| Variable | Value | Notes |
-|---|---|---|
-| `MONGODB_URI` | `mongodb+srv://user:pw@cluster.mongodb.net/` | enables contact form persistence |
-| `MONGODB_DB` | `maxton_autoz` | default if omitted |
-| `SENDGRID_API_KEY` | `SG.xxx...` | enables email notification |
-| `SENDGRID_FROM_EMAIL` | `noreply@maxtonautoz.com` | verified SendGrid sender |
-| `CONTACT_TO_EMAIL` | `hello@maxtonautoz.com` | submissions inbox |
-
-Then **Deploys → Trigger deploy → Clear cache and deploy** so the env picks up.
-
-Without any of these, submissions still work — they just log to **Netlify → Functions → contact → Logs**.
-
-### 4. Custom domain `maxtonautoz.com`
-1. **Site settings → Domain management → Add custom domain** → `maxtonautoz.com`
-2. Netlify shows you DNS records to add at your registrar:
-   - `A    @     75.2.60.5`
-   - `CNAME www  YOUR-SITE-NAME.netlify.app`
-3. Add the records at your registrar → Netlify auto-issues SSL within ~60 s of propagation
-4. Toggle **Force HTTPS** under Domain management
-
----
-
-## Local development
+## Local Development
 
 ```bash
-cd /app/website-netlify
 yarn install
-yarn dev          # http://localhost:4000
-
-# To run with Netlify Functions locally (recommended for contact form testing):
-yarn global add netlify-cli
-netlify dev       # http://localhost:8888
+cp .env.example .env             # then fill in values
+yarn dev                          # next dev on :4000
+# OR for Netlify Functions + redirects:
+yarn netlify:dev                  # netlify dev (uses netlify.toml)
 ```
 
-`netlify dev` proxies through the Netlify edge so `/api/contact` resolves to the function, mirroring production.
+### Required env vars
 
-## Project structure
-```
-/app/website-netlify
-├─ app/                       # Next.js App Router pages
-├─ components/               # 15 marketing components
-├─ netlify/
-│  └─ functions/
-│     └─ contact.mts        # TypeScript Netlify Function (replaces api/contact.py)
-├─ public/                   # logo.png, founder-clean.jpg, etc.
-├─ netlify.toml              # Netlify build + redirect + headers config
-├─ next.config.mjs
-├─ package.json              # includes @netlify/plugin-nextjs, mongodb driver
-└─ tailwind.config.js
-```
+See `.env.example` for the full list with comments. Minimum to boot:
 
-## Verification (after first deploy)
+- `NETLIFY_DATABASE_URL` — Postgres connection string
+- `JWT_SECRET` — 64-char hex (generate with `openssl rand -hex 32`)
+- `ADMIN_SEED_SECRET` — 64-char hex (gates `/api/auth/seed-admin` and `/api/db-preflight`)
+
+## Database
+
+Schema lives in `db/schema.ts`. After any change:
+
 ```bash
-# 1. Site loads with HTTPS
-curl -I https://YOUR-SITE-NAME.netlify.app
-
-# 2. Contact form posts through to the Netlify Function
-curl -X POST https://YOUR-SITE-NAME.netlify.app/api/contact \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"Test","email":"t@x.com","topic":"general","message":"Hello from Netlify"}'
-# Expected: {"ok":true,"id":"msg_...","stored":<bool>,"emailed":<bool>}
-
-# 3. Healthcheck (GET on the same endpoint)
-curl https://YOUR-SITE-NAME.netlify.app/api/contact
-# Expected: {"ok":true,"endpoint":"contact","method":"POST"}
+npx drizzle-kit generate          # emits SQL to netlify/database/migrations
 ```
 
-## Why this version instead of Vercel?
-- **Netlify Forms** — if you'd rather skip the Function entirely, add `data-netlify="true"` to ContactSection's `<form>` and Netlify handles submissions natively (collected in Netlify dashboard → Forms). I kept the Function approach so you still own the data + can wire MongoDB + SendGrid.
-- **DNS / domain UX** — Netlify's domain management is slightly more forgiving than Vercel's for non-standard registrars.
-- **Build minutes** — Netlify's free tier gives 300 build min/mo (Vercel: 100 hobby exec / 6,000 build min on hobby plan). For a low-traffic marketing site, either works.
-- **Function cold starts** — Netlify TS functions warm in ~50ms (vs Vercel Python ~1-2 s on first call).
+Netlify auto-applies migrations on deploy (the `netlify/database/migrations`
+path is required by Netlify Database).
 
-Use whichever your team is already paying for. Both deploy targets stay byte-identical in the page output.
+The initial migration seeds an admin: `admin@maxtonautoz.com` /
+`TempPassword123!` with `must_change_password=true`.
+
+## Authentication Flow
+
+```
+/login   -> POST /api/auth/login    -> JWT (access 15m, refresh 30d)
+/register-> POST /api/auth/register -> auto-signs-in
+/admin   -> reads user.role === "admin" from /api/auth/me
+```
+
+- Access tokens are short-lived JWTs (HS256, 15 min)
+- Refresh tokens (30 d) have their SHA-256 hash stored in `users.refresh_token_hash` for rotation + reuse detection
+- Frontend stores them in `localStorage` as `maxton.access_token` / `maxton.refresh_token`
+- Cookie mode available: send header `x-auth-mode: cookie` → HttpOnly + SameSite=Lax + Secure (in prod)
+
+## Ops Endpoints
+
+| Endpoint | Auth | Purpose |
+|---|---|---|
+| `GET /api/db-preflight` | none in dev, `x-seed-secret` header in prod | Verify env vars, host, run `SELECT 1` |
+| `GET /api/auth/diagnose` | `x-seed-secret` | Full env + admin + DB audit |
+| `POST /api/auth/seed-admin` | `x-seed-secret` | Reset admin password to `ADMIN_SEED_PASSWORD` |
+
+## Deployment (Netlify)
+
+1. Provision Netlify Database (Site → Database → Initialize)
+2. Copy the connection string
+3. Site configuration → Environment variables → add `NETLIFY_DATABASE_URL` + all values from `.env.example`
+4. Deploys → Trigger deploy → Clear cache and deploy site
+
+### Verifying deploy health
+
+```bash
+curl -s https://your-site.netlify.app/api/db-preflight -H "x-seed-secret: $ADMIN_SEED_SECRET"
+# Expected: { "ok": true, "select_1": { "ok": true, "ms": <100 } }
+```
+
+## Testing
+
+```bash
+yarn build                                       # full Next.js build
+npx tsc --noEmit --skipLibCheck                  # TypeScript only
+node tests/auth_secret_alias.test.mjs            # JWT helpers
+node tests/wrap_jwt_missing.test.mjs             # error classification
+```
+
+## File Layout
+
+```
+app/                       # Next.js App Router pages
+components/                # Shared React components
+lib/                       # Client-side utilities (services, authContext)
+db/                        # Drizzle schema + connection pool
+netlify/
+  functions/               # .mts serverless functions
+    lib/                   # auth.ts, wrap.ts, logger.ts
+    auth-*.mts             # auth endpoints
+    admin-*.mts            # admin RBAC endpoints
+    booking.mts, quote.mts, contact.mts, vehicles.mts
+    db-preflight.mts       # ops health endpoint
+  database/migrations/     # Drizzle migrations (auto-applied by Netlify)
+tests/                     # esbuild-bundled unit tests
+netlify.toml               # build cmd, redirects, security headers
+drizzle.config.ts          # Drizzle Kit config
+```
+
+## Security Posture
+
+- HSTS (2 years), X-Frame-Options=DENY, CSP, X-Content-Type-Options=nosniff, Referrer-Policy=strict-origin-when-cross-origin, Permissions-Policy (no camera/mic/geo by default)
+- Bcrypt 12 rounds for passwords
+- Rate-limit: 5 register / 15 min, 10 login / 15 min, 3 forgot-password / 15 min per IP+email (Postgres-backed buckets in `auth_attempts` table)
+- Cookies: `HttpOnly`, `SameSite=Lax`, `Secure` in production (`COOKIE_SECURE=true`)
+- All function errors funnelled through `wrapHandler` → friendly JSON, no stack traces in prod responses
+- Structured logger redacts passwords, tokens, JWTs, connection strings before emitting
+- Sensitive diagnostic endpoints (`/db-preflight`, `/auth/diagnose`) gated by `ADMIN_SEED_SECRET` in production

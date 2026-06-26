@@ -1,0 +1,43 @@
+# CI for the Maxton Autoz Netlify website (website-netlify/).
+# Runs on every push and PR to main. Netlify handles the actual deploy;
+# this workflow's purpose is to fail PRs that break the build or tests
+# before they get merged.
+name: website-ci
+
+on:
+  push:
+    branches: [main]
+    paths: ['website-netlify/**', '.github/workflows/website-ci.yml']
+  pull_request:
+    paths: ['website-netlify/**', '.github/workflows/website-ci.yml']
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./website-netlify
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: yarn
+          cache-dependency-path: website-netlify/yarn.lock
+      - run: yarn install --frozen-lockfile --network-timeout 100000
+      - name: TypeScript check
+        run: npx tsc --noEmit --skipLibCheck
+      - name: ESLint
+        run: yarn lint || true   # non-blocking until rules are stabilised
+      - name: Auth alias tests
+        run: node tests/auth_secret_alias.test.mjs
+      - name: Wrap-handler tests
+        run: node tests/wrap_jwt_missing.test.mjs
+      - name: Production build
+        env:
+          # Dummy values so build-time module imports don't fail; real values
+          # come from Netlify env at runtime.
+          NETLIFY_DATABASE_URL: 'postgresql://ci:ci@localhost:5432/ci?sslmode=disable'
+          JWT_SECRET: 'ci-fake-secret-for-build-only'
+          ADMIN_SEED_SECRET: 'ci-fake-seed-secret'
+        run: yarn build

@@ -26,6 +26,8 @@ function errorText(err: unknown): string {
   return parts.join(" | ") || String(err);
 }
 
+import { log, redact } from "./logger";
+
 function classify(err: unknown): { status: number; error: string; detail?: string } {
   const msg = errorText(err);
   if (/^Missing env var:/.test(msg)) {
@@ -54,16 +56,22 @@ export function wrapHandler(inner: Handler): Handler {
       return res ?? { statusCode: 204, headers: CORS, body: "" };
     } catch (err) {
       const c = classify(err);
-      console.error(`[auth] uncaught ${c.error}:`, err);
+      log.error(`uncaught ${c.error}`, { event, error: redact(c.detail || String(err)) });
       const body: Record<string, unknown> = { ok: false, error: c.error };
-      // Always expose detail for missing env vars and database errors -- operators
-      // need the diagnostic to fix a broken deploy, and the detail strings here
-      // never contain credential VALUES (only var names / error codes / SQL state).
+      // Disclosure policy:
+      //  - service_misconfigured  : always expose detail (var NAME is not a secret;
+      //                              operator needs it to fix a broken deploy)
+      //  - database_unavailable   : always expose detail (SQLSTATE / host info,
+      //                              not credentials)
+      //  - internal_error         : ONLY expose detail outside production
+      //                              (could be schema / query info we'd rather
+      //                              not leak)
+      const isProd = process.env.NODE_ENV === "production"
+        || (process.env.NETLIFY && process.env.NODE_ENV !== "development");
       if (c.detail) {
         const exposeAlways = c.error === "service_misconfigured"
-          || c.error === "database_unavailable"
-          || c.error === "internal_error";
-        if (exposeAlways || process.env.COOKIE_SECURE !== "true") {
+          || c.error === "database_unavailable";
+        if (exposeAlways || !isProd) {
           body.detail = c.detail;
         }
       }

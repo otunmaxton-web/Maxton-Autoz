@@ -13,13 +13,38 @@
  * production auth is broken. Disable / remove once auth is stable.
  */
 import type { Handler, HandlerEvent } from "@netlify/functions";
-import { CORS, jsonResponse, methodNotAllowed, preflightOk } from "./lib/auth";
+import { CORS, header, jsonResponse, methodNotAllowed, preflightOk } from "./lib/auth";
 import { probeDbEnv, selectedDbEnv, selfTest } from "../../db/index.js";
 import { wrapHandler } from "./lib/wrap";
+
+/**
+ * Determine if this deployment is "production-like" (live site that should
+ * lock down ops endpoints). We consider Netlify deploys with NODE_ENV !=
+ * "development" / "test" production. Local `netlify dev` sets NODE_ENV=development.
+ */
+function isProduction(): boolean {
+  const ne = (process.env.NODE_ENV || "").toLowerCase();
+  if (ne === "development" || ne === "test") return false;
+  return Boolean(process.env.NETLIFY || ne === "production");
+}
 
 const inner: Handler = async (event: HandlerEvent) => {
   if (event.httpMethod === "OPTIONS") return preflightOk();
   if (event.httpMethod !== "GET") return methodNotAllowed();
+
+  // In production this endpoint must be gated by ADMIN_SEED_SECRET so it
+  // cannot be scraped publicly. In dev / preview we leave it open so the
+  // operator can debug without juggling secrets.
+  if (isProduction()) {
+    const expected = process.env.ADMIN_SEED_SECRET;
+    if (!expected) {
+      return jsonResponse(503, { ok: false, error: "service_misconfigured" });
+    }
+    const provided = header(event, "x-seed-secret") || event.queryStringParameters?.secret || "";
+    if (provided !== expected) {
+      return jsonResponse(401, { ok: false, error: "unauthorized" });
+    }
+  }
 
   const env_probes = probeDbEnv();
   const selected = selectedDbEnv();
@@ -33,7 +58,6 @@ const inner: Handler = async (event: HandlerEvent) => {
       runtime: {
         node: process.version,
         netlify_env_accessor_available: typeof (globalThis as unknown as { Netlify?: { env?: unknown } }).Netlify?.env === "object",
-        // Helps prove the function is in a "live" execution context, not cached.
         timestamp: new Date().toISOString(),
       },
       env_probes,

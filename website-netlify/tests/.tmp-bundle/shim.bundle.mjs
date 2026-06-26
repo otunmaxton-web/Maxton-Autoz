@@ -260,6 +260,68 @@ async function issueAccessToken(u) {
   );
 }
 
+// netlify/functions/lib/logger.ts
+var SENSITIVE_KEY_RE = /(pass(word)?|secret|token|cookie|authorization|connection|database_url|db_url|api[_-]?key)/i;
+var SENSITIVE_VALUE_RES = [
+  /postgres(?:ql)?:\/\/[^@\s]+@/gi,
+  // postgres credentials
+  /Bearer\s+[A-Za-z0-9._\-+/=]{20,}/g,
+  // Bearer tokens
+  /eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+/g
+  // JWT-shaped
+];
+function redactString(s) {
+  let out = s;
+  for (const re of SENSITIVE_VALUE_RES) out = out.replace(re, "[REDACTED]");
+  return out;
+}
+function redact(input) {
+  if (input == null) return input;
+  if (typeof input === "string") return redactString(input);
+  if (Array.isArray(input)) return input.map(redact);
+  if (typeof input === "object") {
+    const out = {};
+    for (const [k, v] of Object.entries(input)) {
+      if (SENSITIVE_KEY_RE.test(k)) out[k] = "[REDACTED]";
+      else out[k] = redact(v);
+    }
+    return out;
+  }
+  return input;
+}
+function reqId(event) {
+  if (!event) return void 0;
+  const headers = event.headers || {};
+  const id = headers["x-nf-request-id"] || headers["x-request-id"] || headers["traceparent"];
+  return id ? String(id).slice(0, 80) : void 0;
+}
+function emit(level, msg, ctx) {
+  const line = {
+    ts: (/* @__PURE__ */ new Date()).toISOString(),
+    level,
+    msg
+  };
+  if (ctx?.event) line.req_id = reqId(ctx.event);
+  if (ctx) {
+    for (const [k, v] of Object.entries(ctx)) {
+      if (k === "event") continue;
+      line[k] = redact(v);
+    }
+  }
+  const json = JSON.stringify(line);
+  if (level === "error") console.error(json);
+  else if (level === "warn") console.warn(json);
+  else console.log(json);
+}
+var log = {
+  debug: (msg, ctx) => {
+    if (process.env.LOG_LEVEL === "debug") emit("debug", msg, ctx);
+  },
+  info: (msg, ctx) => emit("info", msg, ctx),
+  warn: (msg, ctx) => emit("warn", msg, ctx),
+  error: (msg, ctx) => emit("error", msg, ctx)
+};
+
 // netlify/functions/lib/wrap.ts
 function errorText(err) {
   const parts = [];
@@ -297,11 +359,12 @@ function wrapHandler(inner2) {
       return res ?? { statusCode: 204, headers: CORS, body: "" };
     } catch (err) {
       const c = classify(err);
-      console.error(`[auth] uncaught ${c.error}:`, err);
+      log.error(`uncaught ${c.error}`, { event, error: redact(c.detail || String(err)) });
       const body = { ok: false, error: c.error };
+      const isProd = process.env.NODE_ENV === "production" || process.env.NETLIFY && process.env.NODE_ENV !== "development";
       if (c.detail) {
-        const exposeAlways = c.error === "service_misconfigured" || c.error === "database_unavailable" || c.error === "internal_error";
-        if (exposeAlways || process.env.COOKIE_SECURE !== "true") {
+        const exposeAlways = c.error === "service_misconfigured" || c.error === "database_unavailable";
+        if (exposeAlways || !isProd) {
           body.detail = c.detail;
         }
       }
