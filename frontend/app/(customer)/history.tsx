@@ -4,12 +4,26 @@ import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { api, colors, formatPrice } from "@/src/api";
+import { Bookings as WebBookings } from "@/src/services/website";
 
-// NOTE: Bookings stay on the FastAPI backend for now. The mobile app's
-// emergency-rescue booking flow needs sub_service_id, GPS, kobo pricing and
-// provider assignment which the website's lighter `bookings` schema doesn't
-// model yet. Vehicles + Auth already moved to the website (single source).
-type Booking = { booking_id: string; service_name: string; service_id?: string; status: string; price?: number; created_at?: string; provider_name?: string };
+// 2026-Q2 Phase 2a (bridge): merge two sources of bookings.
+//  - FastAPI `/bookings` is the primary -- mobile-rescue dispatch lives there
+//    with kobo pricing, provider matching, sub_service_id, etc.
+//  - Website `/api/bookings/mine` returns rows the user created on
+//    maxtonautoz.com /book (service-form bookings). We display them here so
+//    the user sees a unified history across surfaces.
+// Booking IDs do not collide -- FastAPI uses `bkg_` and the website uses `bk_`.
+type Booking = {
+  booking_id: string;
+  service_name: string;
+  service_id?: string;
+  status: string;
+  price?: number;
+  created_at?: string;
+  provider_name?: string;
+  /** "fastapi" = mobile rescue; "website" = service-form booking from /book. */
+  source: "fastapi" | "website";
+};
 
 function statusTone(s: string) {
   if (s === "completed") return colors.success;
@@ -28,8 +42,40 @@ export default function History() {
   const [filter, setFilter] = useState<"all" | "completed" | "active" | "cancelled">("all");
 
   const load = useCallback(async () => {
-    try { const r = await api.get("/bookings"); setItems(r.data.bookings || []); } catch {}
-    setLoading(false); setRefreshing(false);
+    // Dual-read: FastAPI (rescue bookings) + website (service-form bookings).
+    // Both calls run in parallel; either source failing is non-fatal -- we
+    // surface whatever loaded. IDs cannot collide (`bkg_` vs `bk_` prefixes).
+    const [fastapiBookings, websiteBookings] = await Promise.all([
+      api.get("/bookings").then((r) => (r.data.bookings || []) as any[]).catch(() => []),
+      WebBookings.mine().catch(() => []),
+    ]);
+    const merged: Booking[] = [
+      ...fastapiBookings.map((b: any): Booking => ({
+        booking_id: b.booking_id,
+        service_name: b.service_name || b.service_id || "Service",
+        service_id: b.service_id,
+        status: b.status || "pending",
+        price: b.price,
+        created_at: b.created_at,
+        provider_name: b.provider_name,
+        source: "fastapi",
+      })),
+      ...websiteBookings.map((b): Booking => ({
+        booking_id: b.id,
+        service_name: b.service || "Service",
+        service_id: undefined,
+        status: b.status || "pending",
+        price: undefined, // website bookings don't carry kobo pricing yet
+        created_at: b.created_at,
+        provider_name: undefined,
+        source: "website",
+      })),
+    ];
+    // Sort newest first (defensive -- backends may not always agree on order)
+    merged.sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
+    setItems(merged);
+    setLoading(false);
+    setRefreshing(false);
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -99,15 +145,29 @@ export default function History() {
               <TouchableOpacity
                 key={b.booking_id}
                 testID={`history-${b.booking_id}`}
-                onPress={() => router.push({ pathname: "/(customer)/tracking", params: { bookingId: b.booking_id } })}
+                onPress={() => {
+                  // Tracking screen is FastAPI-only -- website-mirrored bookings
+                  // don't exist in the rescue dispatcher and have no tracking
+                  // state. Just no-op so the user isn't dumped into a 404 view.
+                  if (b.source === "website") return;
+                  router.push({ pathname: "/(customer)/tracking", params: { bookingId: b.booking_id } });
+                }}
                 style={[styles.row, i !== filtered.length - 1 && styles.rowDivider]}
-                activeOpacity={0.55}
+                activeOpacity={b.source === "website" ? 1 : 0.55}
               >
                 <View style={styles.rowIcon}>
                   <Ionicons name="receipt-outline" size={20} color={colors.primary} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.rowTitle}>{b.service_name}</Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    <Text style={styles.rowTitle}>{b.service_name}</Text>
+                    {b.source === "website" && (
+                      <View style={styles.webPill}>
+                        <Ionicons name="globe-outline" size={9} color={colors.primary} />
+                        <Text style={styles.webPillText}>FROM WEB</Text>
+                      </View>
+                    )}
+                  </View>
                   <Text style={styles.rowSub}>
                     {b.created_at ? new Date(b.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : ""}
                     {b.provider_name ? ` · ${b.provider_name}` : ""}
@@ -118,7 +178,7 @@ export default function History() {
                   </View>
                 </View>
                 <View style={{ alignItems: "flex-end" }}>
-                  <Text style={styles.rowAmount}>{formatPrice(b.price || 0)}</Text>
+                  <Text style={styles.rowAmount}>{b.price ? formatPrice(b.price) : "—"}</Text>
                   <Ionicons name="chevron-forward" size={16} color={colors.textMuted} style={{ marginTop: 6 }} />
                 </View>
               </TouchableOpacity>
@@ -159,4 +219,17 @@ const styles = StyleSheet.create({
   empty: { padding: 60, alignItems: "center", gap: 8 },
   emptyTitle: { color: colors.text, fontSize: 15, fontWeight: "700", marginTop: 8 },
   emptySub: { color: colors.textDim, fontSize: 13, textAlign: "center" },
+
+  // Tiny "FROM WEB" chip used when the row originated on maxtonautoz.com /book
+  // and was mirrored from the website Postgres `/api/bookings/mine`.
+  webPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: colors.primarySoft,
+  },
+  webPillText: { color: colors.primary, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
 });

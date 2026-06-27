@@ -16,14 +16,14 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { api, colors } from "@/src/api";
+import { Vehicles as WebVehicles } from "@/src/services/website";
 
-// 2026-Q2 unification status:
-//  - Website backend `/api/vehicles` now accepts the bridge fields
-//    (legacy_fastapi_id, year_int, kobo_price_default) - see vehicles.mts.
-//  - Mobile cutover deferred: the emergency-rescue booking flow references
-//    FastAPI vehicle_ids and a clean cutover requires either dual-write
-//    plumbing or porting POST /bookings to Postgres with embedded vehicle
-//    details. Until then, mobile vehicles + bookings stay on FastAPI.
+// 2026-Q2 Phase 2a (bridge): FastAPI remains the primary source for the
+// emergency-rescue flow (it owns vehicle_ids, provider matching, kobo
+// pricing). On every successful create we ALSO best-effort mirror the row
+// into the website's Postgres (`/api/vehicles`) so the same garage shows up
+// on maxtonautoz.com /dashboard/vehicles. The mirror is fire-and-forget --
+// if it fails, the rescue flow keeps working uninterrupted.
 type Vehicle = {
   vehicle_id: string;
   year: number;
@@ -74,6 +74,22 @@ export default function Vehicles() {
         color: form.color.trim() || "—",
         plate: form.plate.trim().toUpperCase(),
       });
+
+      // Best-effort mirror to website-Postgres so the same garage appears on
+      // maxtonautoz.com /dashboard/vehicles. Fire-and-forget: failures here
+      // never block the user. The website endpoint expects `year` as a
+      // 4-char string; numeric `year_int` is auto-derived on the server.
+      WebVehicles.create({
+        make: form.make.trim(),
+        model: form.model.trim(),
+        year: String(yr),
+        plate: form.plate.trim().toUpperCase(),
+        color: form.color.trim() || "—",
+        notes: "",
+      }).catch((err) => {
+        console.log("[vehicles] website mirror skipped:", err?.message || err);
+      });
+
       setForm({ make: "", model: "", year: "", color: "", plate: "" });
       load();
     } catch (e: any) {

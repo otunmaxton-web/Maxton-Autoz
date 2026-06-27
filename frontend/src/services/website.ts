@@ -156,8 +156,10 @@ export const Vehicles = {
 
 export const Bookings = {
   mine: () => websiteApi.get<{ ok: boolean; bookings: Booking[] }>("/bookings/mine").then((r) => r.data.bookings),
+  // POST /api/booking is the singular service-form booking endpoint (used by the website /book page).
+  // Anonymous bookings are allowed; if a Bearer is present the row gets user_id attached automatically.
   create: (b: BookingInput) =>
-    websiteApi.post<{ ok: boolean; booking: Booking }>("/bookings", b).then((r) => r.data.booking),
+    websiteApi.post<{ ok: true; id: string }>("/booking", b).then((r) => r.data),
 };
 
 export const Quotes = {
