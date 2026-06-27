@@ -23,6 +23,9 @@ export const users = pgTable(
     phone: text().notNull().default(""),
     // Forces the user to set a new password on next sign-in (seeded admin = true).
     mustChangePassword: boolean("must_change_password").notNull().default(false),
+    // 2026-Q2: email verification flow. New signups land with false until they
+    // click the link emailed to them; admin/seeded accounts default to true.
+    emailVerified: boolean("email_verified").notNull().default(false),
     // sha256 of the currently-valid refresh token (rotation / reuse detection).
     refreshTokenHash: text("refresh_token_hash"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

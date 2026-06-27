@@ -3,8 +3,10 @@ import {
   authResponse, bcryptHashPassword, clearRateLimit, db, schema, isValidEmail,
   jsonResponse, methodNotAllowed, normalizeEmail, parseBody, preflightOk, publicUser,
   rateKey, rateLimit, shouldUseCookieAuth, issueTokenPair, setRefreshTokenHash, eq,
+  issueVerifyEmailToken,
 } from "./lib/auth";
 import { wrapHandler } from "./lib/wrap";
+import { log } from "./lib/logger";
 
 const inner: Handler = async (event: HandlerEvent) => {
   if (event.httpMethod === "OPTIONS") return preflightOk();
@@ -51,6 +53,22 @@ const inner: Handler = async (event: HandlerEvent) => {
   await setRefreshTokenHash(inserted.id, tokens.refreshTokenHash);
   await clearRateLimit(key);
   console.log(`[auth] register ${email} -> id=${inserted.id}`);
+
+  // Issue a verification token on signup. In dev/preview we log it for QA;
+  // in production this would be delivered exclusively via SMTP. We don't fail
+  // signup if token issuance has a transient issue -- the user can request a
+  // fresh one from /api/auth/send-verification.
+  try {
+    const verifyToken = await issueVerifyEmailToken(inserted.email, inserted.id);
+    log.info("verify-email-token-issued-on-register", {
+      event,
+      user: String(inserted.id),
+      token_preview: verifyToken.slice(0, 24) + "...",
+    });
+  } catch (e) {
+    log.warn("verify-email-token-issue-failed", { event, error: (e as Error).message });
+  }
+
   // Frontend signs the user in automatically using the returned tokens.
   return authResponse(publicUser(inserted), tokens, shouldUseCookieAuth(event));
 };

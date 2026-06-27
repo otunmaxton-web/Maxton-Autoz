@@ -31,6 +31,7 @@ export type PublicUser = {
   name: string;
   phone: string;
   must_change_password: boolean;
+  email_verified: boolean;
   created_at: string;
 };
 
@@ -148,6 +149,7 @@ export function publicUser(u: UserRecord): PublicUser {
     name: u.name,
     phone: u.phone,
     must_change_password: !!u.mustChangePassword,
+    email_verified: !!u.emailVerified,
     created_at: (u.createdAt instanceof Date ? u.createdAt : new Date(u.createdAt)).toISOString(),
   };
 }
@@ -267,6 +269,20 @@ export async function issueResetToken(email: string) {
   );
 }
 
+/**
+ * Email-verification token. Stateless JWT signed with a derived secret so we
+ * don't need yet another env var. 24h TTL is the industry norm -- long enough
+ * for a user to click the link, short enough that a leaked link auto-expires.
+ */
+export async function issueVerifyEmailToken(email: string, userId: number) {
+  const ttl = Number(process.env.JWT_VERIFY_TTL_SECONDS ?? "86400"); // 24h default
+  return signJwt(
+    envAny(["JWT_VERIFY_SECRET"], authSecret() + "/verify"),
+    { typ: "verify_email", email: normalizeEmail(email), sub: String(userId) },
+    Math.floor(Date.now() / 1000) + ttl,
+  );
+}
+
 export async function verifyAccessToken(token: string) {
   const { payload } = await jwtVerify(token, te.encode(authSecret()));
   if (payload.typ !== "access") throw new Error("Invalid access token");
@@ -282,6 +298,15 @@ export async function verifyRefreshToken(token: string) {
 export async function verifyResetToken(token: string) {
   const { payload } = await jwtVerify(token, te.encode(envAny(["JWT_RESET_SECRET"], authSecret() + "/reset")));
   if (payload.typ !== "reset_password") throw new Error("Invalid reset token");
+  return payload;
+}
+
+export async function verifyVerifyEmailToken(token: string) {
+  const { payload } = await jwtVerify(
+    token,
+    te.encode(envAny(["JWT_VERIFY_SECRET"], authSecret() + "/verify")),
+  );
+  if (payload.typ !== "verify_email") throw new Error("Invalid verification token");
   return payload;
 }
 
