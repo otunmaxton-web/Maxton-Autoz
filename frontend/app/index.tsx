@@ -13,6 +13,8 @@ export default function Index() {
       router.replace("/onboarding");
     } else if (user.role === "provider") {
       router.replace("/(provider)/jobs");
+    } else if (user.role === "mechanic") {
+      router.replace("/(mechanic)/jobs");
     } else {
       router.replace("/(customer)/home");
     }

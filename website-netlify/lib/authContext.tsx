@@ -17,7 +17,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 export type PublicUser = {
   id: string;
   email: string;
-  role: "user" | "admin";
+  role: "user" | "admin" | "mechanic" | "dispatcher" | "super_admin";
   name: string;
   phone: string;
   must_change_password?: boolean;

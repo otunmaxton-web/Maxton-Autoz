@@ -104,7 +104,7 @@ websiteApi.interceptors.response.use(
 export type WebUser = {
   id: string;
   email: string;
-  role: "user" | "admin" | "mechanic";
+  role: "user" | "admin" | "mechanic" | "dispatcher" | "super_admin";
   name: string;
   phone: string;
   must_change_password: boolean;
@@ -166,6 +166,62 @@ export const Quotes = {
   mine: () => websiteApi.get<{ ok: boolean; quotes: Quote[] }>("/quotes/mine").then((r) => r.data.quotes),
   create: (q: QuoteInput) =>
     websiteApi.post<{ ok: boolean; quote: Quote }>("/quotes", q).then((r) => r.data.quote),
+};
+
+/* ───── mechanic-side helpers (Phase 3) ───── */
+
+export type MechanicProfile = {
+  id: string;
+  user_id: string;
+  status: "pending" | "approved" | "suspended";
+  online: boolean;
+  lat: number | null;
+  lng: number | null;
+  rating: number | null;
+  specialties: string[];
+  docs: Record<string, string>;
+  last_seen_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type MechanicJob = {
+  id: string;
+  booking_id: string;
+  status: "offered" | "accepted" | "en_route" | "started" | "completed" | "declined" | "cancelled";
+  offered_at: string | null;
+  accepted_at: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  cancel_reason: string | null;
+  price_paid_kobo: number | null;
+  notes: string;
+  booking: null | {
+    booking_id: string;
+    service: string;
+    customer_name: string;
+    customer_phone: string;
+    location: string;
+    address: string | null;
+    lat: number | null;
+    lng: number | null;
+    price_kobo: number | null;
+  };
+};
+
+export const Mechanics = {
+  me: () => websiteApi.get<{ ok: boolean; mechanic: MechanicProfile }>("/mechanics/me").then((r) => r.data.mechanic),
+  register: (input: { specialties?: string[]; docs?: Record<string, string> }) =>
+    websiteApi.post<{ ok: boolean; mechanic: MechanicProfile }>("/mechanics/register", input).then((r) => r.data.mechanic),
+  updateLocation: (input: { lat?: number; lng?: number; online?: boolean }) =>
+    websiteApi.post<{ ok: boolean; mechanic: MechanicProfile }>("/mechanics/me/location", input).then((r) => r.data.mechanic),
+};
+
+export const Jobs = {
+  mine: (status?: "active" | "offered" | "accepted" | "started" | "completed" | "declined" | "cancelled") =>
+    websiteApi.get<{ ok: boolean; jobs: MechanicJob[] }>(`/jobs/mine${status ? `?status=${status}` : ""}`).then((r) => r.data.jobs),
+  action: (job_id: number, action: "accept" | "decline" | "start" | "complete", extra?: { reason?: string; price_paid_kobo?: number }) =>
+    websiteApi.post<{ ok: boolean; job: MechanicJob; no_change?: boolean }>("/jobs/action", { job_id, action, ...extra }).then((r) => r.data),
 };
 
 /* ───── shared business types ───── */
