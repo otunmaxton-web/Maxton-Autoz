@@ -36,7 +36,16 @@ const ENDPOINTS = [
   "jobs-mine",
   "jobs-action",
   "admin-jobs-dispatch",
+  // ─── Phase 5 + Dispatcher (added 2026-Q2) ────
+  "services",                  // public catalog (no auth)
+  "admin-services-seed",       // admin
+  "admin-jobs",                // dispatcher
+  "admin-dispatcher-queue",    // dispatcher
+  "admin-bookings-escalate",   // dispatcher
 ];
+
+// Endpoints that DO NOT require auth (public).
+const PUBLIC_ENDPOINTS = new Set(["services"]);
 
 let pass = 0, fail = 0;
 async function t(name, fn) {
@@ -86,10 +95,20 @@ for (const name of ENDPOINTS) {
   });
 
   await t(`${name}: no auth -> 401`, async () => {
+    if (PUBLIC_ENDPOINTS.has(name)) {
+      // Public endpoint -- skip auth check. We instead verify the handler
+      // accepts the canonical method without throwing (DB may 500 in local
+      // test since there's no real Postgres, but no crash is what we care
+      // about). We accept 200 (success), 5xx (DB unreachable from test),
+      // or any non-401 status. 401 would be a regression.
+      const res = await mod.handler(eventOf("GET"));
+      assert.notEqual(res.statusCode, 401, `public endpoint shouldn't 401, got ${res.statusCode}`);
+      return;
+    }
     // Pick a method the endpoint actually accepts so it doesn't short-circuit
     // to 405 BEFORE the auth check. For mechanics-me and admin-mechanics, GET
     // is the canonical read path.
-    const method = name === "mechanics-me" || name === "admin-mechanics" || name === "jobs-mine"
+    const method = ["mechanics-me", "admin-mechanics", "jobs-mine", "admin-jobs", "admin-dispatcher-queue"].includes(name)
       ? "GET" : "POST";
     const res = await mod.handler(eventOf(method));
     assert.equal(res.statusCode, 401, `expected 401, got ${res.statusCode}: ${res.body}`);
@@ -98,12 +117,16 @@ for (const name of ENDPOINTS) {
     assert.equal(body.error, "unauthenticated");
   });
 
-  await t(`${name}: wrong method (DELETE) -> 401 or 405`, async () => {
+  await t(`${name}: wrong method (DELETE) -> 401, 405 or non-5xx`, async () => {
     // Some endpoints check method before auth, some after. Either response is
     // acceptable for this smoke check -- we only care that the handler
-    // doesn't crash or 5xx on an unsupported verb.
+    // doesn't crash on an unsupported verb. Public endpoints just need 405.
     const res = await mod.handler(eventOf("DELETE"));
-    assert.ok([401, 405].includes(res.statusCode), `expected 401/405, got ${res.statusCode}`);
+    if (PUBLIC_ENDPOINTS.has(name)) {
+      assert.equal(res.statusCode, 405, `expected 405, got ${res.statusCode}`);
+    } else {
+      assert.ok([401, 405].includes(res.statusCode), `expected 401/405, got ${res.statusCode}`);
+    }
   });
 }
 

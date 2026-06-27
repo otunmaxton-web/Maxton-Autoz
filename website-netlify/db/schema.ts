@@ -219,3 +219,42 @@ export const jobs = pgTable(
     byBooking: index("jobs_booking_idx").on(t.bookingId),
   }),
 );
+
+/**
+ * Service catalog (2026-Q2 Phase 5 unification).
+ *
+ * Single table for both top-level service rows ("Mobile Mechanic", "Towing")
+ * AND sub-services ("Oil Change", "Brake Replacement"). Hierarchy via
+ * `parent_slug` (null = root / category). This lets us list everything in
+ * one query, then nest in code -- avoids a `service_subservices` table while
+ * keeping references stable (existing bookings store slug strings, not IDs).
+ *
+ * Pricing is kobo for Nigerian Naira (matches the FastAPI rescue flow).
+ * `null` price = inquire / dynamic (e.g. car rental quoted per-trip).
+ */
+export const services = pgTable(
+  "services",
+  {
+    id: serial().primaryKey(),
+    slug: text().notNull().unique(),
+    parentSlug: text("parent_slug"),
+    // category groups disjoint root services in the customer UI tabs.
+    // For sub-services this is also set to the root's category for fast filtering.
+    category: text().notNull().default(""),
+    name: text().notNull().default(""),
+    description: text().notNull().default(""),
+    icon: text().notNull().default(""),
+    basePriceKobo: bigint("base_price_kobo", { mode: "number" }),
+    marketLowKobo: bigint("market_low_kobo", { mode: "number" }),
+    marketHighKobo: bigint("market_high_kobo", { mode: "number" }),
+    etaMin: integer("eta_min"),
+    active: boolean().notNull().default(true),
+    position: integer().notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    byParent: index("services_parent_idx").on(t.parentSlug, t.position),
+    byCategory: index("services_category_idx").on(t.category, t.active),
+  }),
+);

@@ -219,6 +219,49 @@
   status = 200
   force = true
 
+# ─── Phase 5: Service catalog (2026-Q2) ──────────────────────────────
+# Public catalog (used by mobile + web /book). Falls back to static seed
+# if the `services` table is empty.
+[[redirects]]
+  from = "/api/v2/services"
+  to = "/.netlify/functions/services"
+  status = 200
+  force = true
+
+# Admin seed-from-static (idempotent). Bootstrap & price-rev only.
+[[redirects]]
+  from = "/api/admin/services/seed"
+  to = "/.netlify/functions/admin-services-seed"
+  status = 200
+  force = true
+
+# ─── Dispatcher console (2026-Q2) ────────────────────────────────────
+# GET list + POST /reassign on the same function (method-routed).
+[[redirects]]
+  from = "/api/admin/jobs/reassign"
+  to = "/.netlify/functions/admin-jobs"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/api/admin/jobs"
+  to = "/.netlify/functions/admin-jobs"
+  status = 200
+  force = true
+
+# Aggregate dispatcher working set (unassigned + escalated + active).
+[[redirects]]
+  from = "/api/admin/dispatcher/queue"
+  to = "/.netlify/functions/admin-dispatcher-queue"
+  status = 200
+  force = true
+
+# Flag a booking emergency/escalated.
+[[redirects]]
+  from = "/api/admin/bookings/escalate"
+  to = "/.netlify/functions/admin-bookings-escalate"
+  status = 200
+  force = true
+
 # Production security headers
 [[headers]]
   for = "/*"
