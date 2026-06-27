@@ -173,6 +173,52 @@
   status = 200
   force = true
 
+# ─── Phase 3: Mechanic & Jobs (2026-Q2) ──────────────────────────────
+[[redirects]]
+  from = "/api/mechanics/register"
+  to = "/.netlify/functions/mechanics-register"
+  status = 200
+  force = true
+
+# /api/mechanics/me handles GET (read) + POST (location update). The mobile
+# app posts `{ lat, lng, online }` to update; GET returns the profile.
+[[redirects]]
+  from = "/api/mechanics/me"
+  to = "/.netlify/functions/mechanics-me"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/api/mechanics/me/location"
+  to = "/.netlify/functions/mechanics-me"
+  status = 200
+  force = true
+
+# Admin mechanic management (list + approve/suspend via ?op=).
+[[redirects]]
+  from = "/api/admin/mechanics"
+  to = "/.netlify/functions/admin-mechanics"
+  status = 200
+  force = true
+
+# Job lifecycle endpoints.
+[[redirects]]
+  from = "/api/jobs/mine"
+  to = "/.netlify/functions/jobs-mine"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/api/jobs/action"
+  to = "/.netlify/functions/jobs-action"
+  status = 200
+  force = true
+
+# Dispatcher: assign a mechanic to a booking.
+[[redirects]]
+  from = "/api/admin/jobs/dispatch"
+  to = "/.netlify/functions/admin-jobs-dispatch"
+  status = 200
+  force = true
+
 # Production security headers
 [[headers]]
   for = "/*"
