@@ -108,53 +108,73 @@ export default function Booking() {
     setBusy(true);
     try {
       // Phase 5: forward `booking_fields` (raw JSON object). Existing FastAPI
-      // bookings endpoint ignores unknown extras; once Phase 2b cuts over to
-      // the Netlify Postgres endpoint, the field is persisted on the row.
+      // bookings endpoint ignores unknown extras; the Netlify Postgres
+      // endpoint persists them in the bookings.booking_fields JSONB column.
       let parsedExtras: Record<string, string> | null = null;
       if (extras_json) {
         try { const p = JSON.parse(String(extras_json)); if (p && typeof p === "object" && !Array.isArray(p)) parsedExtras = p; } catch {}
       }
-      const res = await api.post("/bookings", {
-        service_id: serviceId,
-        sub_service_id: selectedSub || null,
-        vehicle_id: selectedVehicle,
-        location_lat: DEFAULT_LOCATION.lat,
-        location_lng: DEFAULT_LOCATION.lng,
-        location_address: DEFAULT_LOCATION.address,
-        notes,
-        emergency: emergency === "1",
-        ...(parsedExtras ? { booking_fields: parsedExtras } : {}),
-      });
 
-      // Phase 2b — Dual-write to the Netlify Postgres backend so service-
-      // specific booking_fields land in the dispatcher console. Fire-and-
-      // forget: the legacy FastAPI write is the source of truth for the
-      // mock GPS dispatch + tracking flow; the Netlify write is additive
-      // for the admin/dispatcher console + Phase 5 booking_fields.
-      if (user?.email) {
-        const chosenVehicle = vehicles.find((vv) => vv.vehicle_id === selectedVehicle);
-        const serviceLabel = (chosenSub?.name || service?.name || serviceId || "").toString().slice(0, 120);
-        const netlifyPayload = {
-          name: (user.name || "Maxton Customer").slice(0, 120),
-          email: user.email,
-          phone: (user.phone || "+2340000000000").slice(0, 40),
-          service: serviceLabel,
-          vehicle_make: (chosenVehicle?.make || "").toString(),
-          vehicle_model: (chosenVehicle?.model || "").toString(),
-          vehicle_year: String(chosenVehicle?.year || ""),
-          preferred_date: new Date().toISOString().slice(0, 10), // today
-          preferred_time: "",
-          location: DEFAULT_LOCATION.address || "",
+      // Phase 2b — dual-write strategy (resilient against the Phase 1 auth gap):
+      //   1. POST to legacy FastAPI /bookings → unlocks mock GPS dispatch + tracking.
+      //   2. POST to Netlify /api/booking      → persists booking_fields in Postgres
+      //      for the dispatcher console.
+      // We RACE both writes. If the legacy write succeeds, we navigate to the
+      // real-time tracking screen as before. If only the Netlify write succeeds
+      // (e.g. user only has a Netlify token + FastAPI 401s), we still confirm the
+      // booking to the user and navigate to /history so they can see it.
+      const chosenVehicle = vehicles.find((vv) => vv.vehicle_id === selectedVehicle);
+      const serviceLabel = (chosenSub?.name || service?.name || serviceId || "").toString().slice(0, 120);
+      const netlifyPayload = user?.email ? {
+        name: (user.name || "Maxton Customer").slice(0, 120),
+        email: user.email,
+        phone: (user.phone || "+2340000000000").slice(0, 40),
+        service: serviceLabel,
+        vehicle_make: (chosenVehicle?.make || "").toString(),
+        vehicle_model: (chosenVehicle?.model || "").toString(),
+        vehicle_year: String(chosenVehicle?.year || ""),
+        preferred_date: new Date().toISOString().slice(0, 10),
+        preferred_time: "",
+        location: DEFAULT_LOCATION.address || "",
+        notes,
+        ...(parsedExtras ? { booking_fields: parsedExtras } : {}),
+      } : null;
+
+      const [legacyRes, netlifyRes] = await Promise.allSettled([
+        api.post("/bookings", {
+          service_id: serviceId,
+          sub_service_id: selectedSub || null,
+          vehicle_id: selectedVehicle,
+          location_lat: DEFAULT_LOCATION.lat,
+          location_lng: DEFAULT_LOCATION.lng,
+          location_address: DEFAULT_LOCATION.address,
           notes,
+          emergency: emergency === "1",
           ...(parsedExtras ? { booking_fields: parsedExtras } : {}),
-        };
-        WebsiteBookings.create(netlifyPayload).then(
-          (r) => console.log("[website] booking mirror ok", r?.id),
-          (err) => console.warn("[website] booking mirror failed:", err?.message || err),
+        }),
+        netlifyPayload
+          ? WebsiteBookings.create(netlifyPayload).then((r) => ({ data: r }))
+          : Promise.reject(new Error("no_netlify_payload")),
+      ]);
+
+      if (legacyRes.status === "fulfilled") {
+        const res: any = legacyRes.value;
+        track(FirebaseEvents.BOOKING_CREATED, { booking_id: res.data.booking_id, service_id: serviceId, sub_service_id: selectedSub, price_kobo: res.data.price, emergency: emergency === "1" });
+        router.replace({ pathname: "/(customer)/tracking", params: { bookingId: res.data.booking_id } });
+      } else if (netlifyRes.status === "fulfilled") {
+        const id = (netlifyRes.value as any)?.data?.id || "pending";
+        track(FirebaseEvents.BOOKING_CREATED, { booking_id: id, service_id: serviceId, sub_service_id: selectedSub, price_kobo: 0, emergency: emergency === "1" });
+        Alert.alert(
+          "Booking received",
+          `Your request for ${serviceLabel} has been logged.\nOur dispatch team will reach you shortly.`,
+          [{ text: "View history", onPress: () => router.replace("/(customer)/history") }],
         );
+      } else {
+        const legacyErr = (legacyRes as any).reason;
+        const netlifyErr = (netlifyRes as any).reason;
+        const msg = legacyErr?.response?.data?.detail || netlifyErr?.message || "Try again";
+        Alert.alert("Booking failed", msg);
       }
-      router.replace({ pathname: "/(customer)/tracking", params: { bookingId: res.data.booking_id } });
-      track(FirebaseEvents.BOOKING_CREATED, { booking_id: res.data.booking_id, service_id: serviceId, sub_service_id: selectedSub, price_kobo: res.data.price, emergency: emergency === "1" });
     } catch (e: any) {
       Alert.alert("Booking failed", e?.response?.data?.detail || "Try again");
     }
