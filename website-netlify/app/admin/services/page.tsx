@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/lib/authContext";
+import { uploadToCloudinary, cloudinaryTransform } from "@/lib/cloudinary";
 
 /**
  * Admin Services CMS (Phase 3 mandate).
@@ -261,7 +262,13 @@ export default function AdminServicesPage() {
             <Field label="Icon (Ionicons name)"><input className={inputCls} placeholder="wrench / truck / battery-charging / car / circle" value={editing.data.icon || ""} onChange={(e) => setEditing((p) => p && { ...p, data: { ...p.data, icon: e.target.value } })} /></Field>
             <Field label="Short description" className="sm:col-span-2"><input className={inputCls} value={editing.data.short_description || ""} onChange={(e) => setEditing((p) => p && { ...p, data: { ...p.data, short_description: e.target.value } })} /></Field>
             <Field label="Full description" className="sm:col-span-2"><textarea rows={3} className={inputCls} value={editing.data.description || ""} onChange={(e) => setEditing((p) => p && { ...p, data: { ...p.data, description: e.target.value } })} /></Field>
-            <Field label="Image URL" className="sm:col-span-2"><input className={inputCls} placeholder="https://…" value={editing.data.image_url || ""} onChange={(e) => setEditing((p) => p && { ...p, data: { ...p.data, image_url: e.target.value } })} /></Field>
+            <Field label="Image" className="sm:col-span-2">
+              <ImageUploadField
+                value={editing.data.image_url || ""}
+                onChange={(url) => setEditing((p) => p && { ...p, data: { ...p.data, image_url: url } })}
+                onError={(m) => setErr(m)}
+              />
+            </Field>
 
             {editing.kind === "sub" && (
               <>
@@ -341,4 +348,61 @@ function Modal({ title, children, onClose, wide }: { title: string; children: Re
 }
 function Center({ children }: { children: React.ReactNode }) {
   return <div className="min-h-screen bg-slate-50 grid place-items-center text-center px-4"><div className="max-w-md">{children}</div></div>;
+}
+
+/**
+ * Inline image-upload widget for the admin edit modal.
+ *
+ * Renders a 96px thumbnail (with Cloudinary on-the-fly resize transform
+ * when the URL is a Cloudinary asset), an upload button that opens the
+ * native file picker, and a Clear button. Falls back gracefully when
+ * Cloudinary env vars are missing -- the admin can still paste a URL.
+ */
+function ImageUploadField({ value, onChange, onError }: { value: string; onChange: (url: string) => void; onError: (msg: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const thumb = value ? cloudinaryTransform(value, "c_fill,g_auto,w_192,h_192,f_auto,q_auto") : "";
+
+  const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) { onError("Image is larger than 5 MB"); return; }
+    setBusy(true);
+    try {
+      const r = await uploadToCloudinary(file);
+      onChange(r.secure_url);
+    } catch (err: any) {
+      onError(err?.message || "Upload failed");
+    } finally {
+      setBusy(false);
+      e.target.value = "";
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-start gap-3">
+        <div className="w-24 h-24 rounded-lg border border-slate-200 bg-slate-100 grid place-items-center overflow-hidden flex-shrink-0">
+          {/* Plain <img> -- next/image needs a configured remotePatterns list which is overkill for the admin thumbnail. */}
+          {thumb ? <img src={thumb} alt="" className="w-full h-full object-cover" /> : <span className="text-3xl">🖼️</span>}
+        </div>
+        <div className="flex-1 space-y-2">
+          <label className={`inline-block px-4 py-2 rounded-full text-sm font-semibold cursor-pointer ${busy ? "bg-slate-300 text-slate-600" : "bg-slate-900 text-white"}`}>
+            {busy ? "Uploading…" : value ? "Replace image" : "Upload image"}
+            <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={onFile} disabled={busy} />
+          </label>
+          {value ? (
+            <button type="button" onClick={() => onChange("")} className="ml-2 text-sm font-semibold text-slate-500 hover:text-red-600">Clear</button>
+          ) : null}
+          <input
+            type="text"
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            placeholder="…or paste a CDN URL here"
+            className={inputCls}
+          />
+          <p className="text-[11px] text-slate-500">JPG/PNG/WebP, max 5 MB. Cloudinary-served images get auto-resized on render.</p>
+        </div>
+      </div>
+    </div>
+  );
 }
