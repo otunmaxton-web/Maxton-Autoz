@@ -1,14 +1,33 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet, RefreshControl, ActivityIndicator } from "react-native";
+import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, RefreshControl, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { api, colors, formatPrice, DEFAULT_LOCATION } from "@/src/api";
 import { useAuth } from "@/src/context/AuthContext";
+import { Catalog, type ServiceCategory } from "@/src/services/website";
 
 type Service = { id: string; name: string; category: string; icon: string; base_price: number; eta_min: number; desc: string; subservices?: any[] };
 type Booking = { booking_id: string; service_id: string; service_name?: string; status: string; price?: number; created_at?: string; provider_name?: string };
 type Vehicle = { vehicle_id: string; year: number; make: string; model: string; plate: string; color: string };
+
+/**
+ * Maps the website catalog `icon` strings to Ionicons names. Keeps the icon
+ * set tight even when admins add new categories with unknown values.
+ */
+function iconForCatalog(name: string): keyof typeof Ionicons.glyphMap {
+  const m: Record<string, keyof typeof Ionicons.glyphMap> = {
+    wrench: "construct-outline",
+    truck: "car-sport-outline",
+    circle: "disc-outline",
+    "battery-charging": "battery-charging-outline",
+    car: "car-outline",
+    key: "key-outline",
+    "alert-circle": "warning-outline",
+    clipboard: "clipboard-outline",
+  };
+  return m[name] || "construct-outline";
+}
 
 function serviceIcon(id: string, cat: string): keyof typeof Ionicons.glyphMap {
   const m: Record<string, keyof typeof Ionicons.glyphMap> = {
@@ -35,20 +54,27 @@ export default function Home() {
   const router = useRouter();
   const { user } = useAuth();
   const [services, setServices] = useState<Service[]>([]);
+  const [webCategories, setWebCategories] = useState<ServiceCategory[]>([]);
   const [providers, setProviders] = useState<any[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [query, setQuery] = useState("");
 
   const load = useCallback(async () => {
     try {
-      const [s, p, b, v] = await Promise.all([
+      // Website catalog (Phase 5B canonical source) + FastAPI legacy for
+      // rescue/booking/provider/vehicles. Catalog is best-effort -- if it
+      // fails the screen still renders with FastAPI services.
+      const [cats, s, p, b, v] = await Promise.all([
+        Catalog.categories().catch(() => [] as ServiceCategory[]),
         api.get("/services"),
         api.get(`/providers/nearby?lat=${DEFAULT_LOCATION.lat}&lng=${DEFAULT_LOCATION.lng}`),
         api.get("/bookings").catch(() => ({ data: { bookings: [] } })),
         api.get("/vehicles").catch(() => ({ data: { vehicles: [] } })),
       ]);
+      setWebCategories(cats);
       setServices(s.data.services);
       setProviders(p.data.providers);
       setBookings(b.data.bookings || []);
@@ -197,11 +223,91 @@ export default function Home() {
           </>
         )}
 
-        {/* 7. Browse Services */}
-        <Text style={styles.sectionTitle}>BROWSE SERVICES</Text>
-        {loading ? <ActivityIndicator color={colors.primary} style={{ marginTop: 16 }} /> : (
+        {/* 7. Browse Services -- dynamic from website catalog */}
+        <View style={styles.sectionRow}>
+          <Text style={styles.sectionTitle}>BROWSE SERVICES</Text>
+          {webCategories.length > 0 ? (
+            <Text style={styles.seeAll}>{webCategories.length} categories</Text>
+          ) : null}
+        </View>
+
+        <View style={styles.outerWrap}>
+          <View style={styles.searchBar}>
+            <Ionicons name="search" size={16} color={colors.textDim} />
+            <TextInput
+              testID="catalog-search"
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search a service…"
+              placeholderTextColor={colors.textMuted}
+              style={styles.searchInput}
+              returnKeyType="search"
+              autoCorrect={false}
+            />
+            {query ? (
+              <TouchableOpacity onPress={() => setQuery("")} testID="catalog-search-clear">
+                <Ionicons name="close-circle" size={16} color={colors.textMuted} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        </View>
+
+        {loading ? (
+          <View style={[styles.outerWrap, { gap: 10 }]}>
+            <ActivityIndicator color={colors.primary} />
+            {[0, 1, 2].map((i) => (
+              <View key={i} style={[styles.catRow, { opacity: 0.4 }]}>
+                <View style={[styles.catIcon, { backgroundColor: colors.borderSoft }]} />
+                <View style={{ flex: 1, gap: 6 }}>
+                  <View style={{ height: 14, backgroundColor: colors.borderSoft, borderRadius: 6, width: "55%" }} />
+                  <View style={{ height: 11, backgroundColor: colors.borderSoft, borderRadius: 6, width: "85%" }} />
+                </View>
+              </View>
+            ))}
+          </View>
+        ) : webCategories.length > 0 ? (
+          (() => {
+            const filtered = query.trim()
+              ? webCategories.filter((c) => c.name.toLowerCase().includes(query.trim().toLowerCase()) || c.short_description.toLowerCase().includes(query.trim().toLowerCase()))
+              : webCategories;
+            if (filtered.length === 0) {
+              return (
+                <View style={styles.catEmpty}>
+                  <Ionicons name="search-outline" size={36} color={colors.textMuted} />
+                  <Text style={styles.catEmptyTitle}>No matches</Text>
+                  <Text style={styles.catEmptySub}>Try a different search term.</Text>
+                </View>
+              );
+            }
+            return (
+              <View style={styles.outerWrap}>
+                {filtered.map((cat) => (
+                  <TouchableOpacity
+                    key={cat.id}
+                    testID={`category-${cat.slug}`}
+                    activeOpacity={0.7}
+                    style={styles.catRow}
+                    onPress={() => router.push({ pathname: "/(customer)/services/[slug]", params: { slug: cat.slug } })}
+                  >
+                    <View style={styles.catIcon}>
+                      <Ionicons name={iconForCatalog(cat.icon)} size={22} color={colors.primary} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.catTitle}>{cat.name}</Text>
+                      {cat.short_description ? (
+                        <Text style={styles.catSub} numberOfLines={2}>{cat.short_description}</Text>
+                      ) : null}
+                    </View>
+                    <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            );
+          })()
+        ) : (
+          // Fallback: render legacy FastAPI services list (existing behaviour)
           <View style={styles.list}>
-            {services.filter(s => s.id !== "car_rental").map((s, i, arr) => (
+            {services.filter((s) => s.id !== "car_rental").map((s, i, arr) => (
               <TouchableOpacity key={s.id} testID={`service-${s.id}`} onPress={() => goBook(s.id)}
                 style={[styles.row, i !== arr.length - 1 && styles.rowDivider]} activeOpacity={0.55}>
                 <View style={styles.rowIcon}><Ionicons name={serviceIcon(s.id, s.category)} size={20} color={colors.primary} /></View>
@@ -383,4 +489,15 @@ const styles = StyleSheet.create({
 
   trust: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 6, marginTop: 24, paddingHorizontal: 20 },
   trustText: { color: colors.textMuted, fontSize: 11, letterSpacing: 0.3 },
+
+  // Phase 5B: dynamic catalog rendering
+  searchBar: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderSoft, borderRadius: 100, paddingHorizontal: 14, height: 42 },
+  searchInput: { flex: 1, color: colors.text, fontSize: 14, paddingVertical: 0 },
+  catRow: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.borderSoft, marginBottom: 10 },
+  catIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.primarySoft, justifyContent: "center", alignItems: "center" },
+  catTitle: { color: colors.text, fontWeight: "800", fontSize: 15 },
+  catSub: { color: colors.textDim, fontSize: 12, marginTop: 2, lineHeight: 16 },
+  catEmpty: { paddingHorizontal: 40, paddingVertical: 40, alignItems: "center", gap: 8 },
+  catEmptyTitle: { color: colors.text, fontSize: 15, fontWeight: "800" },
+  catEmptySub: { color: colors.textDim, fontSize: 12, textAlign: "center" },
 });

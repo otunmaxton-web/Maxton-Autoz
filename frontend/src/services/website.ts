@@ -224,6 +224,61 @@ export const Jobs = {
     websiteApi.post<{ ok: boolean; job: MechanicJob; no_change?: boolean }>("/jobs/action", { job_id, action, ...extra }).then((r) => r.data),
 };
 
+/* ───── service catalog (Phase 5B) ───── */
+
+export type ServiceCategory = {
+  id: string;
+  slug: string;
+  category: string;
+  name: string;
+  short_description: string;
+  description: string;
+  icon: string;
+  image_url: string;
+  is_active: boolean;
+  display_order: number;
+};
+
+export type Subservice = {
+  id: string;
+  slug: string;
+  parent_slug: string;
+  category: string;
+  name: string;
+  short_description: string;
+  description: string;
+  icon: string;
+  image_url: string;
+  base_price_kobo: number | null;
+  min_price_kobo: number | null;
+  max_price_kobo: number | null;
+  weekly_price_kobo: number | null;
+  monthly_price_kobo: number | null;
+  custom_quote: boolean;
+  estimated_duration_min: number | null;
+  is_active: boolean;
+  display_order: number;
+  features: string[];
+};
+
+export type ServiceDetail = Subservice & { parent_name: string };
+
+export const Catalog = {
+  /** GET /api/services -> flat list of active categories. */
+  categories: () =>
+    websiteApi.get<{ ok: boolean; categories: ServiceCategory[] }>("/services").then((r) => r.data.categories || []),
+  /** GET /api/services/:categoryId -> category info + active subservices with features. */
+  category: (slug: string) =>
+    websiteApi
+      .get<{ ok: boolean; category: ServiceCategory; subservices: Subservice[] }>(`/services/${encodeURIComponent(slug)}`)
+      .then((r) => r.data),
+  /** GET /api/service/:serviceId -> single subservice detail with features. */
+  service: (idOrSlug: string) =>
+    websiteApi
+      .get<{ ok: boolean; service: ServiceDetail }>(`/service/${encodeURIComponent(idOrSlug)}`)
+      .then((r) => r.data.service),
+};
+
 /* ───── shared business types ───── */
 
 export type Vehicle = {
