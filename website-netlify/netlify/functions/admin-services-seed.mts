@@ -34,6 +34,7 @@ const inner: Handler = async (event: HandlerEvent) => {
 
   let rootsUpserted = 0;
   let subsUpserted = 0;
+  let featuresInserted = 0;
   const now = new Date();
 
   for (let i = 0; i < SERVICE_SEED.length; i++) {
@@ -43,36 +44,41 @@ const inner: Handler = async (event: HandlerEvent) => {
       parentSlug: null,
       category: s.category,
       name: s.name,
+      shortDescription: s.short_description,
       description: s.description,
       icon: s.icon,
-      basePriceKobo: s.base_price_kobo,
-      etaMin: s.eta_min,
+      basePriceKobo: null,
+      etaMin: null,
       active: true,
       position: i,
       updatedAt: now,
     }).onConflictDoUpdate({
       target: schema.services.slug,
       set: {
-        category: s.category, name: s.name, description: s.description,
-        icon: s.icon, basePriceKobo: s.base_price_kobo, etaMin: s.eta_min,
-        position: i, updatedAt: now,
+        category: s.category, name: s.name,
+        shortDescription: s.short_description, description: s.description,
+        icon: s.icon, position: i, updatedAt: now,
       },
     });
     rootsUpserted++;
 
     for (let j = 0; j < (s.subservices || []).length; j++) {
-      const sub = s.subservices![j];
+      const sub = s.subservices[j];
       await db.insert(schema.services).values({
         slug: sub.slug,
         parentSlug: s.slug,
         category: s.category,
         name: sub.name,
+        shortDescription: sub.short_description,
         description: sub.description,
         icon: s.icon,
         basePriceKobo: sub.base_price_kobo,
-        marketLowKobo: sub.market_low_kobo,
-        marketHighKobo: sub.market_high_kobo,
-        etaMin: sub.eta_min,
+        marketLowKobo: sub.min_price_kobo,
+        marketHighKobo: sub.max_price_kobo,
+        weeklyPriceKobo: sub.weekly_price_kobo ?? null,
+        monthlyPriceKobo: sub.monthly_price_kobo ?? null,
+        customQuote: sub.custom_quote ?? false,
+        etaMin: sub.estimated_duration_min,
         active: true,
         position: j,
         updatedAt: now,
@@ -80,20 +86,40 @@ const inner: Handler = async (event: HandlerEvent) => {
         target: schema.services.slug,
         set: {
           parentSlug: s.slug, category: s.category, name: sub.name,
-          description: sub.description, basePriceKobo: sub.base_price_kobo,
-          marketLowKobo: sub.market_low_kobo, marketHighKobo: sub.market_high_kobo,
-          etaMin: sub.eta_min, position: j, updatedAt: now,
+          shortDescription: sub.short_description, description: sub.description,
+          basePriceKobo: sub.base_price_kobo,
+          marketLowKobo: sub.min_price_kobo, marketHighKobo: sub.max_price_kobo,
+          weeklyPriceKobo: sub.weekly_price_kobo ?? null,
+          monthlyPriceKobo: sub.monthly_price_kobo ?? null,
+          customQuote: sub.custom_quote ?? false,
+          etaMin: sub.estimated_duration_min, position: j, updatedAt: now,
         },
       });
       subsUpserted++;
+
+      // Features: hard-reset to match seed (delete + reinsert). This keeps
+      // the admin seed idempotent so price-rev runs always reflect the
+      // current static seed exactly.
+      if (sub.features && sub.features.length > 0) {
+        await db.delete(schema.serviceFeatures).where(eq(schema.serviceFeatures.serviceSlug, sub.slug));
+        for (let k = 0; k < sub.features.length; k++) {
+          await db.insert(schema.serviceFeatures).values({
+            serviceSlug: sub.slug,
+            featureName: sub.features[k],
+            displayOrder: k,
+            updatedAt: now,
+          });
+          featuresInserted++;
+        }
+      }
     }
   }
 
   // Touch sql so the import isn't tree-shaken away in future revs.
   void sql;
 
-  log.info("services-seeded", { event, user: String(auth.user.id), roots: rootsUpserted, subs: subsUpserted });
-  return jsonResponse(200, { ok: true, roots_upserted: rootsUpserted, subservices_upserted: subsUpserted });
+  log.info("services-seeded", { event, user: String(auth.user.id), roots: rootsUpserted, subs: subsUpserted, features: featuresInserted });
+  return jsonResponse(200, { ok: true, roots_upserted: rootsUpserted, subservices_upserted: subsUpserted, features_inserted: featuresInserted });
 };
 
 export const handler = wrapHandler(inner);

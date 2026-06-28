@@ -39,6 +39,7 @@ const ENDPOINTS = [
   // ─── Phase 5 + Dispatcher (added 2026-Q2) ────
   "services",                  // public catalog (no auth)
   "admin-services-seed",       // admin
+  "admin-services-crud",       // admin (Phase 5B CMS)
   "admin-jobs",                // dispatcher
   "admin-dispatcher-queue",    // dispatcher
   "admin-bookings-escalate",   // dispatcher

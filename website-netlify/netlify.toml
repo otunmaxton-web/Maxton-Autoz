@@ -220,8 +220,26 @@
   force = true
 
 # ─── Phase 5: Service catalog (2026-Q2) ──────────────────────────────
-# Public catalog (used by mobile + web /book). Falls back to static seed
-# if the `services` table is empty.
+# ─── Phase 5B: Public catalog endpoints (2026-Q2) ────────────────────
+# Mandate routes -- categories list, sub-services of a category, single service.
+# All served by the same `services.mts` handler routed by ?mode= query.
+[[redirects]]
+  from = "/api/services"
+  to = "/.netlify/functions/services?mode=categories"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/api/services/:categoryId"
+  to = "/.netlify/functions/services?mode=category&category=:categoryId"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/api/service/:serviceId"
+  to = "/.netlify/functions/services?mode=service&service_id=:serviceId"
+  status = 200
+  force = true
+
+# Legacy hierarchical view (kept for backward compat -- mobile pre-v2 uses this).
 [[redirects]]
   from = "/api/v2/services"
   to = "/.netlify/functions/services"
@@ -232,6 +250,29 @@
 [[redirects]]
   from = "/api/admin/services/seed"
   to = "/.netlify/functions/admin-services-seed"
+  status = 200
+  force = true
+
+# ─── Phase 5B admin CMS (CRUD on categories + subs) ──────────────────
+# Single function, method+op-routed for the full admin lifecycle.
+[[redirects]]
+  from = "/api/admin/services/reorder"
+  to = "/.netlify/functions/admin-services-crud?op=reorder"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/api/admin/services/toggle"
+  to = "/.netlify/functions/admin-services-crud?op=toggle"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/api/admin/services/features"
+  to = "/.netlify/functions/admin-services-crud?op=features"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/api/admin/services"
+  to = "/.netlify/functions/admin-services-crud"
   status = 200
   force = true
 

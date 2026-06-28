@@ -242,12 +242,23 @@ export const services = pgTable(
     // For sub-services this is also set to the root's category for fast filtering.
     category: text().notNull().default(""),
     name: text().notNull().default(""),
+    /** Short tagline used on category cards in mobile/web grids. */
+    shortDescription: text("short_description").notNull().default(""),
+    /** Long-form description used on the service-detail screen. */
     description: text().notNull().default(""),
     icon: text().notNull().default(""),
+    /** Marketing image URL (CDN / public bucket). Empty string for icon-only. */
+    imageUrl: text("image_url").notNull().default(""),
     basePriceKobo: bigint("base_price_kobo", { mode: "number" }),
     marketLowKobo: bigint("market_low_kobo", { mode: "number" }),
     marketHighKobo: bigint("market_high_kobo", { mode: "number" }),
     etaMin: integer("eta_min"),
+    /** Weekly rate (kobo) for car-rental subservices. null = N/A. */
+    weeklyPriceKobo: bigint("weekly_price_kobo", { mode: "number" }),
+    /** Monthly rate (kobo) for car-rental subservices. null = N/A. */
+    monthlyPriceKobo: bigint("monthly_price_kobo", { mode: "number" }),
+    /** `true` -> "Custom Quote Required" on UI even if price columns are set. */
+    customQuote: boolean("custom_quote").notNull().default(false),
     active: boolean().notNull().default(true),
     position: integer().notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -256,5 +267,25 @@ export const services = pgTable(
   (t) => ({
     byParent: index("services_parent_idx").on(t.parentSlug, t.position),
     byCategory: index("services_category_idx").on(t.category, t.active),
+  }),
+);
+
+/**
+ * Features included in a sub-service ("Included Services" bullets on the
+ * detail screen). Refers to `services.slug` (unique). One service -> N
+ * features. Ordered by display_order ascending.
+ */
+export const serviceFeatures = pgTable(
+  "service_features",
+  {
+    id: serial().primaryKey(),
+    serviceSlug: text("service_slug").notNull(),
+    featureName: text("feature_name").notNull(),
+    displayOrder: integer("display_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    byService: index("service_features_service_idx").on(t.serviceSlug, t.displayOrder),
   }),
 );

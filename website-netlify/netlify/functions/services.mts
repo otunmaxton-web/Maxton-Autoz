@@ -1,24 +1,23 @@
 /**
- * GET /api/v2/services
+ * Public service catalog endpoint.
  *
- * Public endpoint -- returns the service catalog as a nested tree.
+ * Mounted under three routes via netlify.toml:
  *
- *   {
- *     ok: true,
- *     services: [
- *       { slug, category, name, description, icon, base_price_kobo, eta_min,
- *         subservices: [ { slug, name, description, base_price_kobo,
- *                          market_low_kobo, market_high_kobo, eta_min } ] }
- *     ]
- *   }
+ *   GET /api/v2/services              -> hierarchical: categories with nested subservices
+ *   GET /api/services                 -> categories ONLY (flat array)
+ *   GET /api/services?category=<slug> -> sub-services of a specific category
+ *   GET /api/service?id=<id|slug>     -> single service detail with features
  *
- * Reads from the `services` table. If the table is empty (e.g. fresh deploy),
- * falls back to the static seed so the mobile/web UI is never empty.
+ * The router selects which shape to return based on:
+ *   - the `mode` query param injected by netlify.toml redirect splats
+ *   - or explicit `?service_id`, `?category` query strings
  *
  * No auth required -- catalog is public so customers can browse before login.
+ * Falls back to the static seed if the `services` table is empty so a fresh
+ * deploy never shows an empty catalog.
  */
 import type { Handler, HandlerEvent } from "@netlify/functions";
-import { asc, eq, isNull } from "drizzle-orm";
+import { asc, eq, inArray, isNull } from "drizzle-orm";
 import {
   db,
   schema,
@@ -33,79 +32,215 @@ const inner: Handler = async (event: HandlerEvent) => {
   if (event.httpMethod === "OPTIONS") return preflightOk();
   if (event.httpMethod !== "GET") return methodNotAllowed();
 
-  const allRows = await db.select().from(schema.services).where(eq(schema.services.active, true)).orderBy(asc(schema.services.position), asc(schema.services.id));
-  if (allRows.length === 0) {
-    // Fallback: serve the static seed so first-deploy doesn't show an empty catalog.
-    return jsonResponse(200, { ok: true, source: "seed_fallback", services: SERVICE_SEED.map(normaliseSeed) });
+  const q = event.queryStringParameters || {};
+  const mode = (q.mode || "").toLowerCase();        // "v2" | "categories" | "category" | "service" | ""
+  const categorySlug = (q.category || "").toLowerCase();
+  const serviceId = q.service_id || "";
+
+  // ─── 1. Single-service detail (with features) ─────────────────────────
+  if (mode === "service" || serviceId) {
+    return serveServiceDetail(serviceId);
   }
 
-  const roots = allRows.filter((r) => !r.parentSlug);
-  const bySlug = new Map(roots.map((r) => [r.slug, { ...serviceRow(r), subservices: [] as ReturnType<typeof subRow>[] }]));
-  for (const r of allRows) {
-    if (!r.parentSlug) continue;
-    const parent = bySlug.get(r.parentSlug);
-    if (parent) parent.subservices.push(subRow(r));
+  // ─── 2. Sub-services of a category ────────────────────────────────────
+  if (mode === "category" || categorySlug) {
+    return serveCategorySubs(categorySlug);
   }
 
-  // Defensive sort of subservices by position then id.
-  for (const v of bySlug.values()) v.subservices.sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+  // ─── 3. Flat categories list ──────────────────────────────────────────
+  if (mode === "categories") {
+    return serveCategoriesFlat();
+  }
 
-  // Touch isNull so the import doesn't get tree-shaken if used elsewhere later.
-  void isNull;
-
-  return jsonResponse(200, { ok: true, source: "db", services: Array.from(bySlug.values()) });
+  // ─── 4. Default: full hierarchical tree (legacy /api/v2/services) ─────
+  return serveHierarchy();
 };
 
-function serviceRow(r: typeof schema.services.$inferSelect) {
+// ─── Helpers ───────────────────────────────────────────────────────────
+
+function serializeCategory(r: typeof schema.services.$inferSelect) {
   return {
     id: String(r.id),
     slug: r.slug,
     category: r.category,
     name: r.name,
+    short_description: r.shortDescription,
     description: r.description,
     icon: r.icon,
-    base_price_kobo: r.basePriceKobo,
-    eta_min: r.etaMin,
-    active: r.active,
+    image_url: r.imageUrl,
+    is_active: r.active,
+    display_order: r.position,
   };
 }
-function subRow(r: typeof schema.services.$inferSelect) {
+
+function serializeSub(r: typeof schema.services.$inferSelect, features: string[] = []) {
   return {
     id: String(r.id),
     slug: r.slug,
     parent_slug: r.parentSlug || "",
+    category: r.category,
     name: r.name,
+    short_description: r.shortDescription,
     description: r.description,
+    icon: r.icon,
+    image_url: r.imageUrl,
     base_price_kobo: r.basePriceKobo,
-    market_low_kobo: r.marketLowKobo,
-    market_high_kobo: r.marketHighKobo,
-    eta_min: r.etaMin,
-    position: r.position,
+    min_price_kobo: r.marketLowKobo,
+    max_price_kobo: r.marketHighKobo,
+    weekly_price_kobo: r.weeklyPriceKobo,
+    monthly_price_kobo: r.monthlyPriceKobo,
+    custom_quote: r.customQuote,
+    estimated_duration_min: r.etaMin,
+    is_active: r.active,
+    display_order: r.position,
+    features,
   };
 }
 
-function normaliseSeed(s: typeof SERVICE_SEED[number]) {
-  return {
-    slug: s.slug,
-    category: s.category,
-    name: s.name,
-    description: s.description,
-    icon: s.icon,
-    base_price_kobo: s.base_price_kobo,
-    eta_min: s.eta_min,
-    active: true,
-    subservices: (s.subservices || []).map((sub, i) => ({
-      slug: sub.slug,
-      parent_slug: s.slug,
-      name: sub.name,
-      description: sub.description,
-      base_price_kobo: sub.base_price_kobo,
-      market_low_kobo: sub.market_low_kobo,
-      market_high_kobo: sub.market_high_kobo,
-      eta_min: sub.eta_min,
-      position: i,
-    })),
-  };
+async function loadFeaturesFor(slugs: string[]): Promise<Map<string, string[]>> {
+  if (slugs.length === 0) return new Map();
+  const rows = await db.select().from(schema.serviceFeatures)
+    .where(inArray(schema.serviceFeatures.serviceSlug, slugs))
+    .orderBy(asc(schema.serviceFeatures.serviceSlug), asc(schema.serviceFeatures.displayOrder));
+  const m = new Map<string, string[]>();
+  for (const f of rows) {
+    if (!m.has(f.serviceSlug)) m.set(f.serviceSlug, []);
+    m.get(f.serviceSlug)!.push(f.featureName);
+  }
+  return m;
+}
+
+async function serveCategoriesFlat() {
+  const rows = await db.select().from(schema.services)
+    .where(isNull(schema.services.parentSlug))
+    .orderBy(asc(schema.services.position), asc(schema.services.id));
+  if (rows.length === 0) {
+    // Seed fallback
+    return jsonResponse(200, {
+      ok: true, source: "seed_fallback",
+      categories: SERVICE_SEED.map((s, i) => ({
+        id: String(i + 1), slug: s.slug, category: s.category, name: s.name,
+        short_description: s.short_description, description: s.description,
+        icon: s.icon, image_url: "", is_active: true, display_order: i,
+      })),
+    });
+  }
+  return jsonResponse(200, { ok: true, source: "db", categories: rows.filter((r) => r.active).map(serializeCategory) });
+}
+
+async function serveCategorySubs(slug: string) {
+  if (!slug) return jsonResponse(400, { ok: false, error: "missing_category_slug" });
+
+  // Validate category exists.
+  const cat = await db.select().from(schema.services).where(eq(schema.services.slug, slug)).limit(1);
+  if (cat.length === 0) {
+    // Seed fallback - look in static seed for slug match.
+    const seedCat = SERVICE_SEED.find((s) => s.slug === slug);
+    if (!seedCat) return jsonResponse(404, { ok: false, error: "category_not_found" });
+    return jsonResponse(200, {
+      ok: true, source: "seed_fallback",
+      category: { slug: seedCat.slug, name: seedCat.name, short_description: seedCat.short_description, description: seedCat.description, icon: seedCat.icon },
+      subservices: seedCat.subservices.map((sub, j) => ({
+        id: String(j + 1), slug: sub.slug, parent_slug: seedCat.slug, name: sub.name,
+        short_description: sub.short_description, description: sub.description,
+        base_price_kobo: sub.base_price_kobo, min_price_kobo: sub.min_price_kobo,
+        max_price_kobo: sub.max_price_kobo, weekly_price_kobo: sub.weekly_price_kobo ?? null,
+        monthly_price_kobo: sub.monthly_price_kobo ?? null, custom_quote: sub.custom_quote ?? false,
+        estimated_duration_min: sub.estimated_duration_min, is_active: true, display_order: j,
+        features: sub.features || [],
+      })),
+    });
+  }
+  const category = cat[0];
+
+  const subs = await db.select().from(schema.services)
+    .where(eq(schema.services.parentSlug, slug))
+    .orderBy(asc(schema.services.position), asc(schema.services.id));
+  const subSlugs = subs.map((s) => s.slug);
+  const features = await loadFeaturesFor(subSlugs);
+
+  return jsonResponse(200, {
+    ok: true, source: "db",
+    category: serializeCategory(category),
+    subservices: subs.filter((s) => s.active).map((s) => serializeSub(s, features.get(s.slug) || [])),
+  });
+}
+
+async function serveServiceDetail(idOrSlug: string) {
+  if (!idOrSlug) return jsonResponse(400, { ok: false, error: "missing_service_id" });
+  const numericId = Number(idOrSlug);
+
+  // Try DB by id then slug.
+  let row;
+  if (Number.isInteger(numericId) && numericId > 0) {
+    const r = await db.select().from(schema.services).where(eq(schema.services.id, numericId)).limit(1);
+    row = r[0];
+  }
+  if (!row) {
+    const r = await db.select().from(schema.services).where(eq(schema.services.slug, idOrSlug)).limit(1);
+    row = r[0];
+  }
+
+  if (!row) {
+    // Seed fallback.
+    for (const cat of SERVICE_SEED) {
+      const sub = cat.subservices.find((s) => s.slug === idOrSlug);
+      if (sub) {
+        return jsonResponse(200, {
+          ok: true, source: "seed_fallback",
+          service: { ...sub, parent_slug: cat.slug, parent_name: cat.name, features: sub.features || [] },
+        });
+      }
+    }
+    return jsonResponse(404, { ok: false, error: "service_not_found" });
+  }
+
+  const featuresMap = await loadFeaturesFor([row.slug]);
+  const parent = row.parentSlug ? await db.select().from(schema.services).where(eq(schema.services.slug, row.parentSlug)).limit(1) : [];
+  return jsonResponse(200, {
+    ok: true, source: "db",
+    service: {
+      ...serializeSub(row, featuresMap.get(row.slug) || []),
+      parent_name: parent[0]?.name ?? "",
+    },
+  });
+}
+
+async function serveHierarchy() {
+  const allRows = await db.select().from(schema.services).where(eq(schema.services.active, true)).orderBy(asc(schema.services.position), asc(schema.services.id));
+  if (allRows.length === 0) {
+    return jsonResponse(200, {
+      ok: true, source: "seed_fallback",
+      services: SERVICE_SEED.map((s, i) => ({
+        id: String(i + 1), slug: s.slug, category: s.category, name: s.name,
+        short_description: s.short_description, description: s.description, icon: s.icon,
+        image_url: "", is_active: true, display_order: i,
+        subservices: s.subservices.map((sub, j) => ({
+          id: `${i}_${j}`, slug: sub.slug, parent_slug: s.slug, name: sub.name,
+          short_description: sub.short_description, description: sub.description,
+          base_price_kobo: sub.base_price_kobo, min_price_kobo: sub.min_price_kobo,
+          max_price_kobo: sub.max_price_kobo, weekly_price_kobo: sub.weekly_price_kobo ?? null,
+          monthly_price_kobo: sub.monthly_price_kobo ?? null, custom_quote: sub.custom_quote ?? false,
+          estimated_duration_min: sub.estimated_duration_min, is_active: true, display_order: j,
+          features: sub.features || [],
+        })),
+      })),
+    });
+  }
+
+  const roots = allRows.filter((r) => !r.parentSlug);
+  const subSlugs = allRows.filter((r) => r.parentSlug).map((r) => r.slug);
+  const features = await loadFeaturesFor(subSlugs);
+
+  const bySlug = new Map(roots.map((r) => [r.slug, { ...serializeCategory(r), subservices: [] as ReturnType<typeof serializeSub>[] }]));
+  for (const r of allRows) {
+    if (!r.parentSlug) continue;
+    const parent = bySlug.get(r.parentSlug);
+    if (parent) parent.subservices.push(serializeSub(r, features.get(r.slug) || []));
+  }
+  for (const v of bySlug.values()) v.subservices.sort((a, b) => a.display_order - b.display_order || a.id.localeCompare(b.id));
+
+  return jsonResponse(200, { ok: true, source: "db", services: Array.from(bySlug.values()) });
 }
 
 export const handler = wrapHandler(inner);
