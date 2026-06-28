@@ -43,6 +43,8 @@ type Body = {
   estimated_duration_min?: number | null; custom_quote?: boolean;
   /** Phase 5 dynamic-form schema. JSON array of field descriptors. */
   booking_fields?: unknown[];
+  /** A.2 — Cloudinary gallery URLs. Array of strings. */
+  gallery_images?: string[];
   is_active?: boolean; display_order?: number;
   items?: Array<{ id: number; display_order: number }>;
   features?: string[];
@@ -127,6 +129,7 @@ const inner: Handler = async (event: HandlerEvent) => {
       etaMin: body.estimated_duration_min ?? null,
       customQuote: body.custom_quote ?? false,
       bookingFields: Array.isArray(body.booking_fields) ? body.booking_fields : [],
+      galleryImages: Array.isArray(body.gallery_images) ? body.gallery_images.filter((u) => typeof u === "string").slice(0, 24) : [],
       active: body.is_active ?? true,
       position: body.display_order ?? 0,
       updatedAt: now,
@@ -158,6 +161,7 @@ const inner: Handler = async (event: HandlerEvent) => {
     if (body.estimated_duration_min !== undefined) update.etaMin = body.estimated_duration_min;
     if (body.custom_quote !== undefined) update.customQuote = body.custom_quote;
     if (body.booking_fields !== undefined) update.bookingFields = Array.isArray(body.booking_fields) ? body.booking_fields : [];
+    if (body.gallery_images !== undefined) update.galleryImages = Array.isArray(body.gallery_images) ? body.gallery_images.filter((u) => typeof u === "string").slice(0, 24) : [];
     if (body.is_active !== undefined) update.active = body.is_active;
     if (body.display_order !== undefined) update.position = body.display_order;
 
@@ -210,6 +214,7 @@ function serialize(r: typeof schema.services.$inferSelect) {
     monthly_price_kobo: r.monthlyPriceKobo,
     custom_quote: r.customQuote,
     booking_fields: Array.isArray(r.bookingFields) ? r.bookingFields : [],
+    gallery_images: Array.isArray(r.galleryImages) ? r.galleryImages : [],
     estimated_duration_min: r.etaMin,
     is_active: r.active,
     display_order: r.position,

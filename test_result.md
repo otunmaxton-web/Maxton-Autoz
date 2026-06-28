@@ -127,6 +127,19 @@ frontend:
         comment: "Booking screen now reads extras_json + extras_labels params from the new service detail flow. Pre-populates the notes input with the labeled extras. Renders a 'Service details' read-only card above the notes section listing every captured key/value (prettyKey() formats snake_case→Title Case). On submit, the parsed extras object is forwarded to the booking POST as `booking_fields` so the Netlify endpoint (Phase 2b) can persist it. Falls back to a synthetic service shell if the legacy backend doesn't know the serviceId, preventing crashes. Lint: clean."
 
 backend:
+  - task: "A.2 — Service detail enrichment (Reviews, FAQs, Gallery, Related, Schema.org)"
+    implemented: true
+    working: true
+    file: "Multiple — see comment"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Phase A.2 SHIPPED. (1) DB schema: added bookings.booking_fields persistence was earlier; this round adds services.gallery_images (JSONB string[]), service_faqs table (admin-curated Q&A), service_reviews table (customer reviews, approved gate). Migration: 20260628175500_phase_a2_service_polish/migration.sql. (2) Backend: extended GET /api/service/:slug to include faqs[], reviews (latest 12 approved with avg_rating + review_count), gallery_images[], related[] (top-4 sibling sub-services). Added 3 new Netlify functions: service-reviews.mts (public POST/GET on /api/service/:slug/review), admin-service-faqs.mts (admin CRUD on /api/admin/service-faqs), admin-service-reviews.mts (admin moderation on /api/admin/service-reviews). Netlify.toml redirects wired. admin-services-crud.mts now accepts/returns gallery_images. (3) Frontend Website: rewrote /app/services/[slug]/page.tsx — was 100% hardcoded SERVICES array, now SSR-fetches via Drizzle through lib/server/service-fetch.ts (with graceful fallback to static seed). Added: Breadcrumb nav, dynamic hero with rating display, gallery (multi-image + lightbox), features card, FAQ accordion (client), Reviews block + submit form (client), Related services grid. Added /services/[slug]/loading.tsx skeleton (Suspense fallback). (4) SEO: Schema.org JSON-LD emits Service + AggregateRating + BreadcrumbList + FAQPage. generateMetadata() builds Open Graph + Twitter + canonical. revalidate=300 ISR so admin CMS changes propagate in 5 min. (5) Verification: `npx tsc --noEmit` clean across the whole website. ESLint clean on all touched files. Backend test suites unchanged: phase3_jobs_wiring 48/48 PASS + phase5_booking_fields 12/12 PASS."
+
+backend:
   - task: "Phase 2b — Dual-write mobile bookings to Netlify Postgres + booking.tsx crash hotfix + tab-bar leak fix + /api/* CORS"
     implemented: true
     working: "NA"

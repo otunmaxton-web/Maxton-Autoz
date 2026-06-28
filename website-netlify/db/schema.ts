@@ -273,6 +273,11 @@ export const services = pgTable(
      *     required?: boolean, placeholder?: string, options?: string[] }
      */
     bookingFields: jsonb("booking_fields").$type<unknown[]>().notNull().default([]),
+    /**
+     * A.2 — Multi-image gallery for the service detail page. Array of plain
+     * https URLs (Cloudinary). Empty array = just show imageUrl as the hero.
+     */
+    galleryImages: jsonb("gallery_images").$type<string[]>().notNull().default([]),
     active: boolean().notNull().default(true),
     position: integer().notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -301,5 +306,49 @@ export const serviceFeatures = pgTable(
   },
   (t) => ({
     byService: index("service_features_service_idx").on(t.serviceSlug, t.displayOrder),
+  }),
+);
+
+/**
+ * A.2 — Frequently asked questions per sub-service. Rendered as an accordion
+ * on the website's service detail page. Admin-curated.
+ */
+export const serviceFaqs = pgTable(
+  "service_faqs",
+  {
+    id: serial().primaryKey(),
+    serviceSlug: text("service_slug").notNull(),
+    question: text().notNull(),
+    answer: text().notNull(),
+    displayOrder: integer("display_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    byService: index("service_faqs_service_idx").on(t.serviceSlug, t.displayOrder),
+  }),
+);
+
+/**
+ * A.2 — Customer reviews per sub-service. Self-service: customers submit via
+ * the public POST /api/service/:slug/review endpoint after a booking. Admin
+ * may moderate (approve / delete) via the admin CMS.
+ */
+export const serviceReviews = pgTable(
+  "service_reviews",
+  {
+    id: serial().primaryKey(),
+    serviceSlug: text("service_slug").notNull(),
+    userId: text("user_id"),
+    customerName: text("customer_name").notNull().default(""),
+    rating: integer().notNull().default(5), // 1..5
+    comment: text().notNull().default(""),
+    photoUrl: text("photo_url"),
+    /** Admin must approve before it shows publicly. */
+    approved: boolean().notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    byService: index("service_reviews_service_idx").on(t.serviceSlug, t.approved, t.createdAt),
   }),
 );

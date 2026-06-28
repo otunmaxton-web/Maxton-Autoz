@@ -276,6 +276,31 @@
   status = 200
   force = true
 
+# ─── A.2 — Service detail polish (FAQs, reviews) ─────────────────────
+# Public review submission & listing.
+[[redirects]]
+  from = "/api/service/:slug/review"
+  to = "/.netlify/functions/service-reviews?slug=:slug"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/api/service/:slug/reviews"
+  to = "/.netlify/functions/service-reviews?slug=:slug"
+  status = 200
+  force = true
+# Admin: FAQ CRUD per sub-service.
+[[redirects]]
+  from = "/api/admin/service-faqs"
+  to = "/.netlify/functions/admin-service-faqs"
+  status = 200
+  force = true
+# Admin: review moderation.
+[[redirects]]
+  from = "/api/admin/service-reviews"
+  to = "/.netlify/functions/admin-service-reviews"
+  status = 200
+  force = true
+
 # ─── Dispatcher console (2026-Q2) ────────────────────────────────────
 # GET list + POST /reassign on the same function (method-routed).
 [[redirects]]

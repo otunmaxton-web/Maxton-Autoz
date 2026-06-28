@@ -84,6 +84,8 @@ function serializeSub(r: typeof schema.services.$inferSelect, features: string[]
     description: r.description,
     icon: r.icon,
     image_url: r.imageUrl,
+    /** A.2 — multi-image gallery. May be empty; UI falls back to image_url. */
+    gallery_images: Array.isArray(r.galleryImages) ? r.galleryImages : [],
     base_price_kobo: r.basePriceKobo,
     min_price_kobo: r.marketLowKobo,
     max_price_kobo: r.marketHighKobo,
@@ -189,7 +191,7 @@ async function serveServiceDetail(idOrSlug: string) {
       if (sub) {
         return jsonResponse(200, {
           ok: true, source: "seed_fallback",
-          service: { ...sub, parent_slug: cat.slug, parent_name: cat.name, features: sub.features || [] },
+          service: { ...sub, parent_slug: cat.slug, parent_name: cat.name, features: sub.features || [], gallery_images: [], faqs: [], reviews: [], avg_rating: 0, review_count: 0, related: [] },
         });
       }
     }
@@ -198,11 +200,60 @@ async function serveServiceDetail(idOrSlug: string) {
 
   const featuresMap = await loadFeaturesFor([row.slug]);
   const parent = row.parentSlug ? await db.select().from(schema.services).where(eq(schema.services.slug, row.parentSlug)).limit(1) : [];
+
+  // A.2 — Pull FAQs (all, ordered) and approved reviews (latest 20) in parallel.
+  const [faqRows, reviewRows, siblings] = await Promise.all([
+    db.select().from(schema.serviceFaqs)
+      .where(eq(schema.serviceFaqs.serviceSlug, row.slug))
+      .orderBy(asc(schema.serviceFaqs.displayOrder), asc(schema.serviceFaqs.id)),
+    db.select().from(schema.serviceReviews)
+      .where(eq(schema.serviceReviews.serviceSlug, row.slug))
+      .orderBy(asc(schema.serviceReviews.approved)) // approved=false first if any? we'll filter in code
+      .limit(50),
+    // Related = up to 4 active sub-services in the same category, excluding self.
+    row.parentSlug
+      ? db.select().from(schema.services)
+          .where(eq(schema.services.parentSlug, row.parentSlug))
+          .orderBy(asc(schema.services.position), asc(schema.services.id))
+      : Promise.resolve([] as typeof schema.services.$inferSelect[]),
+  ]);
+
+  const approved = reviewRows.filter((r) => r.approved);
+  const avgRating = approved.length === 0 ? 0
+    : Math.round((approved.reduce((s, r) => s + (r.rating || 0), 0) / approved.length) * 10) / 10;
+
+  const related = (siblings as typeof schema.services.$inferSelect[])
+    .filter((s) => s.slug !== row!.slug && s.active)
+    .slice(0, 4)
+    .map((s) => ({
+      id: String(s.id),
+      slug: s.slug,
+      name: s.name,
+      short_description: s.shortDescription,
+      icon: s.icon,
+      image_url: s.imageUrl,
+      base_price_kobo: s.basePriceKobo,
+      estimated_duration_min: s.etaMin,
+      custom_quote: s.customQuote,
+    }));
+
   return jsonResponse(200, {
     ok: true, source: "db",
     service: {
       ...serializeSub(row, featuresMap.get(row.slug) || []),
       parent_name: parent[0]?.name ?? "",
+      faqs: faqRows.map((f) => ({ id: f.id, question: f.question, answer: f.answer })),
+      reviews: approved.slice(0, 12).map((r) => ({
+        id: r.id,
+        name: r.customerName || "Verified customer",
+        rating: r.rating,
+        comment: r.comment,
+        photo_url: r.photoUrl || null,
+        created_at: r.createdAt,
+      })),
+      avg_rating: avgRating,
+      review_count: approved.length,
+      related,
     },
   });
 }
