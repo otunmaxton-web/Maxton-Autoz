@@ -5,6 +5,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { api, colors, formatPrice, DEFAULT_LOCATION } from "@/src/api";
 import { track, FirebaseEvents } from "@/src/analytics";
+import { useAuth } from "@/src/context/AuthContext";
+import { Bookings as WebsiteBookings } from "@/src/services/website";
 
 type SubService = { id: string; name: string; desc: string; price: number; market_low: number; market_high: number; eta_min: number };
 
@@ -43,6 +45,7 @@ export default function Booking() {
     extras_labels?: string;
   }>();
   const router = useRouter();
+  const { user } = useAuth();
   const [service, setService] = useState<any>(null);
   const [vehicles, setVehicles] = useState<any[]>([]);
   const [selectedVehicle, setSelectedVehicle] = useState<string | null>(null);
@@ -117,6 +120,34 @@ export default function Booking() {
         emergency: emergency === "1",
         ...(parsedExtras ? { booking_fields: parsedExtras } : {}),
       });
+
+      // Phase 2b — Dual-write to the Netlify Postgres backend so service-
+      // specific booking_fields land in the dispatcher console. Fire-and-
+      // forget: the legacy FastAPI write is the source of truth for the
+      // mock GPS dispatch + tracking flow; the Netlify write is additive
+      // for the admin/dispatcher console + Phase 5 booking_fields.
+      if (user?.email) {
+        const chosenVehicle = vehicles.find((vv) => vv.vehicle_id === selectedVehicle);
+        const serviceLabel = (chosenSub?.name || service?.name || serviceId || "").toString().slice(0, 120);
+        const netlifyPayload = {
+          name: (user.name || "Maxton Customer").slice(0, 120),
+          email: user.email,
+          phone: (user.phone || "+2340000000000").slice(0, 40),
+          service: serviceLabel,
+          vehicle_make: (chosenVehicle?.make || "").toString(),
+          vehicle_model: (chosenVehicle?.model || "").toString(),
+          vehicle_year: String(chosenVehicle?.year || ""),
+          preferred_date: new Date().toISOString().slice(0, 10), // today
+          preferred_time: "",
+          location: DEFAULT_LOCATION.address || "",
+          notes,
+          ...(parsedExtras ? { booking_fields: parsedExtras } : {}),
+        };
+        WebsiteBookings.create(netlifyPayload).then(
+          (r) => console.log("[website] booking mirror ok", r?.id),
+          (err) => console.warn("[website] booking mirror failed:", err?.message || err),
+        );
+      }
       router.replace({ pathname: "/(customer)/tracking", params: { bookingId: res.data.booking_id } });
       track(FirebaseEvents.BOOKING_CREATED, { booking_id: res.data.booking_id, service_id: serviceId, sub_service_id: selectedSub, price_kobo: res.data.price, emergency: emergency === "1" });
     } catch (e: any) {

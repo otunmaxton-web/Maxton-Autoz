@@ -158,8 +158,30 @@ export const Bookings = {
   mine: () => websiteApi.get<{ ok: boolean; bookings: Booking[] }>("/bookings/mine").then((r) => r.data.bookings),
   // POST /api/booking is the singular service-form booking endpoint (used by the website /book page).
   // Anonymous bookings are allowed; if a Bearer is present the row gets user_id attached automatically.
-  create: (b: BookingInput) =>
+  // Phase 5: optional `booking_fields` (flat string map) is persisted to the bookings.booking_fields JSONB column.
+  create: (b: BookingPayload) =>
     websiteApi.post<{ ok: true; id: string }>("/booking", b).then((r) => r.data),
+};
+
+/**
+ * Full payload accepted by POST /api/booking (Netlify). Mirrors the website
+ * /book form schema. Mobile callers should map their auth user + selected
+ * vehicle into these fields before calling.
+ */
+export type BookingPayload = {
+  name: string;
+  email: string;
+  phone: string;
+  service: string;
+  vehicle_make: string;
+  vehicle_model: string;
+  vehicle_year: string;
+  preferred_date: string;
+  preferred_time?: string;
+  location: string;
+  notes?: string;
+  /** Phase 5 Booking Intelligence — service-specific captured field values. */
+  booking_fields?: Record<string, string>;
 };
 
 export const Quotes = {
@@ -260,14 +282,14 @@ export type Subservice = {
   display_order: number;
   features: string[];
   /** Phase 5 dynamic booking form schema. Empty array = no extra fields. */
-  booking_fields?: Array<{
+  booking_fields?: {
     key: string;
     label: string;
     type: "text" | "number" | "select" | "date" | "textarea";
     required?: boolean;
     placeholder?: string;
     options?: string[];
-  }>;
+  }[];
 };
 
 export type ServiceDetail = Subservice & { parent_name: string };

@@ -127,6 +127,17 @@ frontend:
         comment: "Booking screen now reads extras_json + extras_labels params from the new service detail flow. Pre-populates the notes input with the labeled extras. Renders a 'Service details' read-only card above the notes section listing every captured key/value (prettyKey() formats snake_case→Title Case). On submit, the parsed extras object is forwarded to the booking POST as `booking_fields` so the Netlify endpoint (Phase 2b) can persist it. Falls back to a synthetic service shell if the legacy backend doesn't know the serviceId, preventing crashes. Lint: clean."
 
 backend:
+  - task: "Phase 2b — Dual-write mobile bookings to Netlify Postgres"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(customer)/booking.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Phase 2b cutover (low-risk dual-write strategy). On confirm(): (1) primary POST to legacy FastAPI /bookings is retained — drives mock GPS dispatch + tracking flow unchanged. (2) parallel fire-and-forget POST to Netlify /api/booking via WebsiteBookings.create() so booking_fields + dispatcher console data land in Postgres. Auth context (useAuth) supplies name/email/phone; chosen vehicle row supplies make/model/year. Mirror failure is logged but does NOT block navigation to /tracking. Extended /app/frontend/src/services/website.ts BookingPayload type to include booking_fields. Lint clean. Backend tests: 12/12 phase5 + 48/48 phase3 wiring still pass."
   - task: "Phase 5 Booking Intelligence — Netlify booking endpoint persists booking_fields"
     implemented: true
     working: true
