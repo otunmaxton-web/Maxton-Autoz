@@ -127,6 +127,7 @@ export default function AdminServicesPage() {
         base_price_kobo: d.base_price_kobo ?? null, min_price_kobo: d.min_price_kobo ?? null,
         max_price_kobo: d.max_price_kobo ?? null, weekly_price_kobo: d.weekly_price_kobo ?? null,
         monthly_price_kobo: d.monthly_price_kobo ?? null, custom_quote: !!d.custom_quote,
+        booking_fields: Array.isArray(d.booking_fields) ? d.booking_fields : [],
         estimated_duration_min: d.estimated_duration_min ?? null,
         is_active: d.is_active ?? true, display_order: d.display_order ?? 0,
       };
@@ -282,6 +283,13 @@ export default function AdminServicesPage() {
                   <input type="checkbox" checked={!!editing.data.custom_quote} onChange={(e) => setEditing((p) => p && { ...p, data: { ...p.data, custom_quote: e.target.checked } })} />
                   Force “Custom Quote Required” (ignore price columns)
                 </label>
+                <Field label="Booking form fields (JSON array)" className="sm:col-span-2">
+                  <BookingFieldsEditor
+                    value={(editing.data as any).booking_fields ?? []}
+                    onChange={(v) => setEditing((p) => p && { ...p, data: { ...p.data, booking_fields: v } as any })}
+                    onError={(m) => setErr(m)}
+                  />
+                </Field>
               </>
             )}
             <label className="flex items-center gap-2 sm:col-span-2 text-sm">
@@ -348,6 +356,73 @@ function Modal({ title, children, onClose, wide }: { title: string; children: Re
 }
 function Center({ children }: { children: React.ReactNode }) {
   return <div className="min-h-screen bg-slate-50 grid place-items-center text-center px-4"><div className="max-w-md">{children}</div></div>;
+}
+
+/**
+ * BookingFieldsEditor (Phase 5).
+ *
+ * Edits the JSONB `booking_fields` array on a sub-service. Stored shape:
+ *   [{ key, label, type: "text"|"number"|"select"|"date"|"textarea",
+ *      required?: boolean, placeholder?: string, options?: string[] }]
+ *
+ * Implementation note: we ship a JSON textarea with live validation. A
+ * row-based form-builder UI is a Phase 6 polish item -- for now the JSON
+ * shape is small enough that hand-editing is fine, and the textarea
+ * shows a sensible default when the array is empty.
+ */
+function BookingFieldsEditor({ value, onChange, onError }: { value: unknown[]; onChange: (v: unknown[]) => void; onError: (msg: string) => void }) {
+  const initial = JSON.stringify(value && Array.isArray(value) && value.length > 0 ? value : [], null, 2);
+  const [text, setText] = useState(initial);
+  const [parseErr, setParseErr] = useState("");
+
+  // Keep textarea in sync if the value changes externally (e.g. after re-load).
+  useEffect(() => { setText(JSON.stringify(value && Array.isArray(value) ? value : [], null, 2)); }, [value]);
+
+  const onBlur = () => {
+    if (text.trim() === "" || text.trim() === "[]") { setParseErr(""); onChange([]); return; }
+    try {
+      const parsed = JSON.parse(text);
+      if (!Array.isArray(parsed)) throw new Error("Must be a JSON array");
+      // Light shape check: each item must have key + label + type.
+      for (const f of parsed) {
+        if (!f || typeof f !== "object") throw new Error("Each field must be an object");
+        if (!f.key || !f.label || !f.type) throw new Error("Each field needs key, label, type");
+        if (!["text", "number", "select", "date", "textarea"].includes(f.type)) throw new Error(`Unknown field type: ${f.type}`);
+      }
+      setParseErr("");
+      onChange(parsed);
+    } catch (e: any) {
+      const m = e?.message || "Invalid JSON";
+      setParseErr(m);
+      onError(`Booking fields JSON: ${m}`);
+    }
+  };
+
+  const insertTemplate = () => {
+    const tpl = [
+      { key: "tire_size", label: "Tire size", type: "select", required: true, options: ["14\"", "15\"", "16\"", "17\"", "18\""] },
+      { key: "brand", label: "Preferred brand", type: "text", placeholder: "e.g. Michelin" },
+      { key: "quantity", label: "Quantity", type: "number" },
+    ];
+    setText(JSON.stringify(tpl, null, 2));
+  };
+
+  return (
+    <div className="space-y-2">
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={onBlur}
+        rows={Math.min(14, Math.max(4, text.split("\n").length))}
+        placeholder='[{"key":"tire_size","label":"Tire size","type":"select","options":["14\"","15\""]}]'
+        className={`${inputCls} font-mono text-xs`}
+      />
+      <div className="flex items-center justify-between text-[11px]">
+        <span className={parseErr ? "text-red-600" : "text-slate-500"}>{parseErr || "Edit JSON, save on blur. Supported types: text, number, select, date, textarea."}</span>
+        <button type="button" onClick={insertTemplate} className="text-slate-700 font-semibold hover:underline">Insert template</button>
+      </div>
+    </div>
+  );
 }
 
 /**

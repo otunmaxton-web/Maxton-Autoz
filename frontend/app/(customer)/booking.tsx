@@ -17,25 +17,75 @@ function serviceIcon(id: string, cat: string): keyof typeof Ionicons.glyphMap {
   return m[id] || m[cat] || "construct-outline";
 }
 
+/** Turns "tire_size" or "tireSize" into "Tire size" for the extras summary card. */
+function prettyKey(k: string): string {
+  const cleaned = k.replace(/[_-]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().trim();
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
 export default function Booking() {
-  const { serviceId, emergency } = useLocalSearchParams<{ serviceId: string; emergency?: string }>();
+  // Phase 5: when navigated from /(customer)/services/[slug]/[sub] the
+  // detail screen forwards `service_slug` + `service_name` + `extras_json`
+  // (machine-readable JSON object of captured dynamic-form values) +
+  // `extras_labels` (human-readable lines). The legacy callers (home tiles)
+  // just pass `serviceId`.
+  const {
+    serviceId,
+    emergency,
+    service_name: serviceNameOverride,
+    extras_json,
+    extras_labels,
+  } = useLocalSearchParams<{
+    serviceId: string;
+    emergency?: string;
+    service_name?: string;
+    extras_json?: string;
+    extras_labels?: string;
+  }>();
   const router = useRouter();
   const [service, setService] = useState<any>(null);
   const [vehicles, setVehicles] = useState<any[]>([]);
   const [selectedVehicle, setSelectedVehicle] = useState<string | null>(null);
   const [selectedSub, setSelectedSub] = useState<string | null>(null);
-  const [notes, setNotes] = useState("");
+  // Pre-populate notes with the labeled extras hand-off so the dispatcher
+  // sees the service-specific details immediately on the booking row.
+  const [notes, setNotes] = useState<string>(typeof extras_labels === "string" ? extras_labels : "");
   const [busy, setBusy] = useState(false);
+
+  // Parse the JSON extras hand-off once for the read-only summary card.
+  const bookingExtras: { key: string; value: string }[] = useMemo(() => {
+    if (!extras_json) return [];
+    try {
+      const parsed = JSON.parse(String(extras_json));
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return Object.entries(parsed).map(([k, v]) => ({ key: k, value: String(v) }));
+      }
+    } catch {
+      /* ignore malformed payload */
+    }
+    return [];
+  }, [extras_json]);
 
   useEffect(() => {
     (async () => {
       const [s, v] = await Promise.all([api.get("/services"), api.get("/vehicles")]);
       const svc = s.data.services.find((x: any) => x.id === serviceId);
-      setService(svc);
+      // If the legacy backend doesn't know this serviceId (e.g. when the
+      // catalog flow forwards a brand-new website-only category), fall back
+      // to a synthetic service shell so the screen still renders.
+      setService(svc || (serviceNameOverride ? {
+        id: String(serviceId || ""),
+        name: String(serviceNameOverride),
+        desc: "",
+        category: String(serviceId || ""),
+        base_price: 0,
+        eta_min: 0,
+        subservices: [],
+      } : null));
       setVehicles(v.data.vehicles);
       if (v.data.vehicles[0]) setSelectedVehicle(v.data.vehicles[0].vehicle_id);
     })();
-  }, [serviceId]);
+  }, [serviceId, serviceNameOverride]);
 
   const subservices: SubService[] = useMemo(() => service?.subservices || [], [service]);
   const chosenSub = useMemo(() => subservices.find(s => s.id === selectedSub) || null, [subservices, selectedSub]);
@@ -49,6 +99,13 @@ export default function Booking() {
     }
     setBusy(true);
     try {
+      // Phase 5: forward `booking_fields` (raw JSON object). Existing FastAPI
+      // bookings endpoint ignores unknown extras; once Phase 2b cuts over to
+      // the Netlify Postgres endpoint, the field is persisted on the row.
+      let parsedExtras: Record<string, string> | null = null;
+      if (extras_json) {
+        try { const p = JSON.parse(String(extras_json)); if (p && typeof p === "object" && !Array.isArray(p)) parsedExtras = p; } catch {}
+      }
       const res = await api.post("/bookings", {
         service_id: serviceId,
         sub_service_id: selectedSub || null,
@@ -58,6 +115,7 @@ export default function Booking() {
         location_address: DEFAULT_LOCATION.address,
         notes,
         emergency: emergency === "1",
+        ...(parsedExtras ? { booking_fields: parsedExtras } : {}),
       });
       router.replace({ pathname: "/(customer)/tracking", params: { bookingId: res.data.booking_id } });
       track(FirebaseEvents.BOOKING_CREATED, { booking_id: res.data.booking_id, service_id: serviceId, sub_service_id: selectedSub, price_kobo: res.data.price, emergency: emergency === "1" });
@@ -194,6 +252,22 @@ export default function Booking() {
 
         {/* Notes */}
         <Text style={styles.sectionTitle}>Notes (optional)</Text>
+        {bookingExtras.length > 0 ? (
+          <View style={styles.outerWrap}>
+            <View style={styles.extrasCard} testID="booking-extras-summary">
+              <View style={styles.extrasHead}>
+                <Ionicons name="document-text-outline" size={16} color={colors.primary} />
+                <Text style={styles.extrasHeadText}>Service details</Text>
+              </View>
+              {bookingExtras.map((row) => (
+                <View key={row.key} style={styles.extrasRow}>
+                  <Text style={styles.extrasKey}>{prettyKey(row.key)}</Text>
+                  <Text style={styles.extrasVal} numberOfLines={2}>{row.value}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        ) : null}
         <View style={styles.outerWrap}>
           <TextInput
             testID="booking-notes"
@@ -227,6 +301,13 @@ export default function Booking() {
 
 const styles = StyleSheet.create({
   c: { flex: 1, backgroundColor: colors.bg },
+  // Phase 5 extras card
+  extrasCard: { backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.borderSoft, padding: 14, gap: 10, marginBottom: 8 },
+  extrasHead: { flexDirection: "row", alignItems: "center", gap: 6 },
+  extrasHeadText: { color: colors.primary, fontSize: 11, fontWeight: "900", letterSpacing: 1, textTransform: "uppercase" },
+  extrasRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 12 },
+  extrasKey: { color: colors.textDim, fontSize: 12, fontWeight: "700", flexShrink: 0, maxWidth: "45%" },
+  extrasVal: { color: colors.text, fontSize: 13, fontWeight: "700", flex: 1, textAlign: "right" },
   // Hero
   hero: { backgroundColor: colors.primary, paddingHorizontal: 16, paddingBottom: 24 },
   heroTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 4 },

@@ -41,10 +41,10 @@ type Body = {
   base_price_kobo?: number | null; min_price_kobo?: number | null; max_price_kobo?: number | null;
   weekly_price_kobo?: number | null; monthly_price_kobo?: number | null;
   estimated_duration_min?: number | null; custom_quote?: boolean;
+  /** Phase 5 dynamic-form schema. JSON array of field descriptors. */
+  booking_fields?: unknown[];
   is_active?: boolean; display_order?: number;
-  // ?op=reorder
   items?: Array<{ id: number; display_order: number }>;
-  // ?op=features
   features?: string[];
 };
 
@@ -126,6 +126,7 @@ const inner: Handler = async (event: HandlerEvent) => {
       monthlyPriceKobo: body.monthly_price_kobo ?? null,
       etaMin: body.estimated_duration_min ?? null,
       customQuote: body.custom_quote ?? false,
+      bookingFields: Array.isArray(body.booking_fields) ? body.booking_fields : [],
       active: body.is_active ?? true,
       position: body.display_order ?? 0,
       updatedAt: now,
@@ -156,6 +157,7 @@ const inner: Handler = async (event: HandlerEvent) => {
     if (body.monthly_price_kobo !== undefined) update.monthlyPriceKobo = body.monthly_price_kobo;
     if (body.estimated_duration_min !== undefined) update.etaMin = body.estimated_duration_min;
     if (body.custom_quote !== undefined) update.customQuote = body.custom_quote;
+    if (body.booking_fields !== undefined) update.bookingFields = Array.isArray(body.booking_fields) ? body.booking_fields : [];
     if (body.is_active !== undefined) update.active = body.is_active;
     if (body.display_order !== undefined) update.position = body.display_order;
 
@@ -207,6 +209,7 @@ function serialize(r: typeof schema.services.$inferSelect) {
     weekly_price_kobo: r.weeklyPriceKobo,
     monthly_price_kobo: r.monthlyPriceKobo,
     custom_quote: r.customQuote,
+    booking_fields: Array.isArray(r.bookingFields) ? r.bookingFields : [],
     estimated_duration_min: r.etaMin,
     is_active: r.active,
     display_order: r.position,

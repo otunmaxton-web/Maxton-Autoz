@@ -90,6 +90,21 @@ export const handler: Handler = async (event: HandlerEvent) => {
   const preferred_time = String(p.preferred_time ?? "").trim();
   const location = String(p.location ?? "").trim();
   const notes = String(p.notes ?? "").trim();
+  // Phase 5 Booking Intelligence: optional service-specific extras object.
+  // Tolerant parse — accept only flat string-valued maps, ignore anything else.
+  let bookingFields: Record<string, string> = {};
+  if (p.booking_fields && typeof p.booking_fields === "object" && !Array.isArray(p.booking_fields)) {
+    for (const [k, v] of Object.entries(p.booking_fields as Record<string, unknown>)) {
+      if (typeof k === "string" && k.length > 0 && k.length <= 60) {
+        const sv = String(v ?? "").slice(0, 240);
+        if (sv) bookingFields[k] = sv;
+      }
+    }
+    // Cap to 20 fields to bound size.
+    if (Object.keys(bookingFields).length > 20) {
+      bookingFields = Object.fromEntries(Object.entries(bookingFields).slice(0, 20));
+    }
+  }
 
   if (!name || name.length > 120) return json(400, { ok: false, error: "invalid_name" });
   if (!email || !EMAIL_RE.test(email)) return json(400, { ok: false, error: "invalid_email" });
@@ -117,6 +132,7 @@ export const handler: Handler = async (event: HandlerEvent) => {
     name, email, phone, service,
     vehicleMake: vehicle_make, vehicleModel: vehicle_model, vehicleYear: vehicle_year,
     preferredDate: preferred_date, preferredTime: preferred_time, location, notes,
+    bookingFields,
     ip: (event.headers["x-forwarded-for"] || "").split(",")[0].trim().slice(0, 64),
     userAgent: (event.headers["user-agent"] || "").slice(0, 240),
     status: "pending",

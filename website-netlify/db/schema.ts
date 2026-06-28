@@ -114,6 +114,12 @@ export const bookings = pgTable(
     priceKobo: bigint("price_kobo", { mode: "number" }),
     providerId: integer("provider_id"),
     providerName: text("provider_name"),
+    /**
+     * Phase 5 Booking Intelligence — captured service-specific field values
+     * (e.g. tire_size, battery_ah) keyed by the booking_fields.key from the
+     * services table. Empty object means the booking has no extras.
+     */
+    bookingFields: jsonb("booking_fields").$type<Record<string, string>>().notNull().default({}),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -259,6 +265,14 @@ export const services = pgTable(
     monthlyPriceKobo: bigint("monthly_price_kobo", { mode: "number" }),
     /** `true` -> "Custom Quote Required" on UI even if price columns are set. */
     customQuote: boolean("custom_quote").notNull().default(false),
+    /**
+     * Service-specific booking form fields (Phase 5 dynamic forms). Empty
+     * array means the booking screen renders only the standard fields.
+     * Shape per item:
+     *   { key, label, type: "text"|"number"|"select"|"date"|"textarea",
+     *     required?: boolean, placeholder?: string, options?: string[] }
+     */
+    bookingFields: jsonb("booking_fields").$type<unknown[]>().notNull().default([]),
     active: boolean().notNull().default(true),
     position: integer().notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

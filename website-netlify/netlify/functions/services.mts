@@ -91,6 +91,7 @@ function serializeSub(r: typeof schema.services.$inferSelect, features: string[]
     monthly_price_kobo: r.monthlyPriceKobo,
     custom_quote: r.customQuote,
     estimated_duration_min: r.etaMin,
+    booking_fields: Array.isArray(r.bookingFields) ? r.bookingFields : [],
     is_active: r.active,
     display_order: r.position,
     features,

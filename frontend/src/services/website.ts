@@ -259,6 +259,15 @@ export type Subservice = {
   is_active: boolean;
   display_order: number;
   features: string[];
+  /** Phase 5 dynamic booking form schema. Empty array = no extra fields. */
+  booking_fields?: Array<{
+    key: string;
+    label: string;
+    type: "text" | "number" | "select" | "date" | "textarea";
+    required?: boolean;
+    placeholder?: string;
+    options?: string[];
+  }>;
 };
 
 export type ServiceDetail = Subservice & { parent_name: string };

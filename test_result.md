@@ -103,6 +103,54 @@
 #====================================================================================================
 
 frontend:
+  - task: "Phase 5 Booking Intelligence — Dynamic Service Detail Form"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(customer)/services/[slug]/[sub].tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Phase 5 closure. /(customer)/services/[slug]/[sub].tsx now renders the dynamic booking_fields schema returned by /api/service. Supports type=text, number, select (pill chips), date, textarea. Required-field validation gates Book Now (Alert prompt + visual red borders + 'Required' inline error). Captured values are encoded as extras_json (JSON object) + extras_labels (human-readable lines) and passed via router params to /(customer)/booking. Category slug is bridged to legacy FastAPI serviceId (mobile_mechanic→mechanic, light_duty_tow→tow_light, etc.) so existing booking screen still loads. KeyboardAvoidingView + keyboardShouldPersistTaps='handled' for input UX. Lint: clean."
+  - task: "Phase 5 Booking Intelligence — Booking Screen Extras Hand-off"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(customer)/booking.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Booking screen now reads extras_json + extras_labels params from the new service detail flow. Pre-populates the notes input with the labeled extras. Renders a 'Service details' read-only card above the notes section listing every captured key/value (prettyKey() formats snake_case→Title Case). On submit, the parsed extras object is forwarded to the booking POST as `booking_fields` so the Netlify endpoint (Phase 2b) can persist it. Falls back to a synthetic service shell if the legacy backend doesn't know the serviceId, preventing crashes. Lint: clean."
+
+backend:
+  - task: "Phase 5 Booking Intelligence — Netlify booking endpoint persists booking_fields"
+    implemented: true
+    working: true
+    file: "/app/website-netlify/netlify/functions/booking.mts"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "POST /api/booking now accepts an optional booking_fields object (flat string-valued map). Bounded to 20 keys, each key ≤60 chars / value ≤240 chars. Malformed shapes (arrays, primitives, null) are coerced to {} without throwing. Persisted to the new bookings.booking_fields JSONB column. Verified via /app/website-netlify/tests/phase5_booking_fields.test.mjs (12/12 pass) and /app/website-netlify/tests/phase3_jobs_wiring.test.mjs (48/48 pass, no regression)."
+  - task: "Phase 5 — bookings.booking_fields JSONB schema migration"
+    implemented: true
+    working: true
+    file: "/app/website-netlify/netlify/database/migrations/20260628152000_phase5_bookings_booking_fields/migration.sql"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Adds jsonb booking_fields column to bookings table with default '{}'. Drizzle schema updated in /app/website-netlify/db/schema.ts (bookings.bookingFields). Migration auto-applies on next Netlify deploy."
+
+frontend:
   - task: "Customer Vehicles Screen — banking-app polish"
     implemented: true
     working: "NA"
