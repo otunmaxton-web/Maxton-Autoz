@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator, TextInput } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, TextInput, Modal, Platform } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -55,6 +55,22 @@ export default function Booking() {
   const [notes, setNotes] = useState<string>(typeof extras_labels === "string" ? extras_labels : "");
   const [busy, setBusy] = useState(false);
 
+  /**
+   * Cross-platform confirmation banner. `Alert.alert` is a no-op on
+   * react-native-web (Expo preview / future web build), so we render an
+   * always-available in-screen Modal. On native, this still works fine — it
+   * just looks like a regular bottom-sheet style dialog.
+   */
+  type FeedbackKind = "success" | "error" | null;
+  const [feedback, setFeedback] = useState<{
+    kind: FeedbackKind;
+    title: string;
+    message: string;
+    primary?: { label: string; onPress: () => void };
+    secondary?: { label: string; onPress: () => void };
+  }>({ kind: null, title: "", message: "" });
+  const dismissFeedback = () => setFeedback((p) => ({ ...p, kind: null }));
+
   // Parse the JSON extras hand-off once for the read-only summary card.
   const bookingExtras: { key: string; value: string }[] = useMemo(() => {
     if (!extras_json) return [];
@@ -102,7 +118,12 @@ export default function Booking() {
 
   const confirm = async () => {
     if (subservices.length > 0 && !selectedSub) {
-      Alert.alert("Select a job", "Please choose the type of job you need.");
+      setFeedback({
+        kind: "error",
+        title: "Select a job",
+        message: "Please choose the type of job you need.",
+        primary: { label: "OK", onPress: dismissFeedback },
+      });
       return;
     }
     setBusy(true);
@@ -125,14 +146,22 @@ export default function Booking() {
       // booking to the user and navigate to /history so they can see it.
       const chosenVehicle = vehicles.find((vv) => vv.vehicle_id === selectedVehicle);
       const serviceLabel = (chosenSub?.name || service?.name || serviceId || "").toString().slice(0, 120);
+      // Phase 2b — Netlify endpoint validates vehicle_make/model/year as
+      // non-empty. When the user has no synced vehicle (because /api/vehicles
+      // is currently 401 against legacy auth), we substitute placeholder
+      // values so the booking still lands. The dispatcher console will surface
+      // this as "Unspecified" and can follow up.
+      const safeMake = (chosenVehicle?.make || "Unspecified").toString().slice(0, 80);
+      const safeModel = (chosenVehicle?.model || "Unspecified").toString().slice(0, 80);
+      const safeYear = String(chosenVehicle?.year || new Date().getFullYear());
       const netlifyPayload = user?.email ? {
         name: (user.name || "Maxton Customer").slice(0, 120),
         email: user.email,
         phone: (user.phone || "+2340000000000").slice(0, 40),
         service: serviceLabel,
-        vehicle_make: (chosenVehicle?.make || "").toString(),
-        vehicle_model: (chosenVehicle?.model || "").toString(),
-        vehicle_year: String(chosenVehicle?.year || ""),
+        vehicle_make: safeMake,
+        vehicle_model: safeModel,
+        vehicle_year: safeYear,
         preferred_date: new Date().toISOString().slice(0, 10),
         preferred_time: "",
         location: DEFAULT_LOCATION.address || "",
@@ -164,19 +193,31 @@ export default function Booking() {
       } else if (netlifyRes.status === "fulfilled") {
         const id = (netlifyRes.value as any)?.data?.id || "pending";
         track(FirebaseEvents.BOOKING_CREATED, { booking_id: id, service_id: serviceId, sub_service_id: selectedSub, price_kobo: 0, emergency: emergency === "1" });
-        Alert.alert(
-          "Booking received",
-          `Your request for ${serviceLabel} has been logged.\nOur dispatch team will reach you shortly.`,
-          [{ text: "View history", onPress: () => router.replace("/(customer)/history") }],
-        );
+        setFeedback({
+          kind: "success",
+          title: "Booking received",
+          message: `Your request for ${serviceLabel} has been logged.\nOur dispatch team will reach you shortly.`,
+          primary: { label: "View history", onPress: () => { dismissFeedback(); router.replace("/(customer)/history"); } },
+          secondary: { label: "Stay here", onPress: dismissFeedback },
+        });
       } else {
         const legacyErr = (legacyRes as any).reason;
         const netlifyErr = (netlifyRes as any).reason;
-        const msg = legacyErr?.response?.data?.detail || netlifyErr?.message || "Try again";
-        Alert.alert("Booking failed", msg);
+        const msg = legacyErr?.response?.data?.detail || netlifyErr?.response?.data?.error || netlifyErr?.message || "Try again";
+        setFeedback({
+          kind: "error",
+          title: "Booking failed",
+          message: String(msg),
+          primary: { label: "OK", onPress: dismissFeedback },
+        });
       }
     } catch (e: any) {
-      Alert.alert("Booking failed", e?.response?.data?.detail || "Try again");
+      setFeedback({
+        kind: "error",
+        title: "Booking failed",
+        message: e?.response?.data?.detail || "Try again",
+        primary: { label: "OK", onPress: dismissFeedback },
+      });
     }
     setBusy(false);
   };
@@ -351,6 +392,47 @@ export default function Booking() {
           </TouchableOpacity>
         </View>
       </SafeAreaView>
+
+      {/* Cross-platform feedback modal — replaces Alert.alert which is a no-op
+          on react-native-web. testID lets the testing agent assert presence. */}
+      <Modal
+        visible={feedback.kind !== null}
+        transparent
+        animationType={Platform.OS === "web" ? "fade" : "fade"}
+        onRequestClose={dismissFeedback}
+      >
+        <View style={styles.modalBackdrop} testID="booking-feedback-modal">
+          <View style={styles.modalCard}>
+            <View style={[styles.modalIcon, feedback.kind === "success" ? styles.modalIconOk : styles.modalIconErr]}>
+              <Ionicons
+                name={feedback.kind === "success" ? "checkmark" : "alert"}
+                size={28}
+                color="#fff"
+              />
+            </View>
+            <Text style={styles.modalTitle} testID="booking-feedback-title">{feedback.title}</Text>
+            <Text style={styles.modalMsg} testID="booking-feedback-message">{feedback.message}</Text>
+            <View style={styles.modalActions}>
+              {feedback.secondary ? (
+                <TouchableOpacity
+                  testID="booking-feedback-secondary"
+                  onPress={feedback.secondary.onPress}
+                  style={[styles.modalBtn, styles.modalBtnGhost]}
+                >
+                  <Text style={[styles.modalBtnText, { color: colors.textDim }]}>{feedback.secondary.label}</Text>
+                </TouchableOpacity>
+              ) : null}
+              <TouchableOpacity
+                testID="booking-feedback-primary"
+                onPress={feedback.primary?.onPress || dismissFeedback}
+                style={[styles.modalBtn, styles.modalBtnPrimary]}
+              >
+                <Text style={[styles.modalBtnText, { color: colors.onPrimary }]}>{feedback.primary?.label || "OK"}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -411,4 +493,18 @@ const styles = StyleSheet.create({
   stickyPrice: { color: colors.text, fontSize: 20, fontWeight: "900", marginTop: 2 },
   confirmBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: colors.primary, paddingVertical: 14, borderRadius: 100 },
   confirmText: { color: colors.onPrimary, fontWeight: "800", fontSize: 15 },
+
+  // Cross-platform feedback modal (replaces Alert.alert which is web-broken).
+  modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "center", alignItems: "center", padding: 28 },
+  modalCard: { width: "100%", maxWidth: 360, backgroundColor: colors.surface, borderRadius: 20, paddingHorizontal: 22, paddingTop: 26, paddingBottom: 18, alignItems: "center", borderWidth: 1, borderColor: colors.borderSoft },
+  modalIcon: { width: 56, height: 56, borderRadius: 28, justifyContent: "center", alignItems: "center", marginBottom: 12 },
+  modalIconOk: { backgroundColor: "#1ABC9C" },
+  modalIconErr: { backgroundColor: "#E74C3C" },
+  modalTitle: { color: colors.text, fontSize: 18, fontWeight: "900", textAlign: "center", letterSpacing: -0.3 },
+  modalMsg: { color: colors.textDim, fontSize: 14, textAlign: "center", lineHeight: 20, marginTop: 8 },
+  modalActions: { flexDirection: "row", gap: 10, marginTop: 18, width: "100%" },
+  modalBtn: { flex: 1, paddingVertical: 12, borderRadius: 100, alignItems: "center", justifyContent: "center" },
+  modalBtnGhost: { backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.borderSoft },
+  modalBtnPrimary: { backgroundColor: colors.primary },
+  modalBtnText: { fontSize: 14, fontWeight: "800", letterSpacing: 0.3 },
 });
