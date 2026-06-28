@@ -335,3 +335,16 @@
   for = "/_next/static/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+
+# CORS for all /api/* endpoints so the Expo mobile preview, Expo Go app, and
+# any future native build can call the Netlify backend. The actual function
+# handlers also emit CORS headers (wrapHandler) — these toml-level defaults
+# are a belt-and-braces for OPTIONS preflights and static error responses.
+[[headers]]
+  for = "/api/*"
+  [headers.values]
+    Access-Control-Allow-Origin  = "*"
+    Access-Control-Allow-Methods = "GET, POST, PATCH, DELETE, OPTIONS"
+    Access-Control-Allow-Headers = "Content-Type, Authorization, X-Requested-With"
+    Access-Control-Max-Age       = "86400"
+    Vary                         = "Origin"

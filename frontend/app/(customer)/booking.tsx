@@ -71,11 +71,15 @@ export default function Booking() {
 
   useEffect(() => {
     (async () => {
-      const [s, v] = await Promise.all([api.get("/services"), api.get("/vehicles")]);
+      // Phase 1 unified auth — /api/services is public on FastAPI but
+      // /api/vehicles requires the legacy Bearer (which the Netlify token
+      // may not satisfy). Wrap both calls so a 401 here does NOT crash the
+      // whole booking screen; mirrors the resilient pattern in home.tsx.
+      const [s, v] = await Promise.all([
+        api.get("/services").catch(() => ({ data: { services: [] } })),
+        api.get("/vehicles").catch(() => ({ data: { vehicles: [] } })),
+      ]);
       const svc = s.data.services.find((x: any) => x.id === serviceId);
-      // If the legacy backend doesn't know this serviceId (e.g. when the
-      // catalog flow forwards a brand-new website-only category), fall back
-      // to a synthetic service shell so the screen still renders.
       setService(svc || (serviceNameOverride ? {
         id: String(serviceId || ""),
         name: String(serviceNameOverride),
@@ -85,8 +89,9 @@ export default function Booking() {
         eta_min: 0,
         subservices: [],
       } : null));
-      setVehicles(v.data.vehicles);
-      if (v.data.vehicles[0]) setSelectedVehicle(v.data.vehicles[0].vehicle_id);
+      const vehList = Array.isArray(v.data.vehicles) ? v.data.vehicles : [];
+      setVehicles(vehList);
+      if (vehList[0]) setSelectedVehicle(vehList[0].vehicle_id);
     })();
   }, [serviceId, serviceNameOverride]);
 

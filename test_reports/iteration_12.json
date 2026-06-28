@@ -1,0 +1,45 @@
+{
+  "summary": "Iteration 12 — Frontend QA hotfix re-verification on Expo web preview. Both P0s from iteration_11 are CONFIRMED FIXED. (1) Tapping any home quick tile (quick-tow_light, quick-battery_boost, quick-tire_change, quick-lockout) now opens the booking screen cleanly — NO red-screen 401 crash. The booking screen renders with empty vehicle list shown gracefully via the 'Add a vehicle' CTA (vehicles call still 401s on FastAPI, but the Promise.all .catch() in booking.tsx swallows it and falls through to vehicles=[]). (2) Bottom tab bar now shows EXACTLY 4 tabs (Home, AI Help, History, Account) — the leaked 'services/[slug]/[s…]' and 's/[slug]/[s…]' raw route labels are GONE. (3) The [sub] detail page deep-link /(customer)/services/tire_change/tire_change-flat_repair renders without crashing: header + back button + 'Could not load / Network Error' content state (CORS to maxtonautoz.com/api/service/... still blocks the catalog fetch from this preview origin, expected per the review note since the Netlify [[headers]] redeploy hasn't happened yet). One residual issue (NOT a hotfix regression): tapping 'Confirm rescue' fires POST https://emergency-garage.preview.emergentagent.com/api/bookings which 401s on FastAPI (mobile auth is on Netlify, legacy FastAPI bearer is missing), so an Alert 'Booking failed' fires and navigation to /tracking does not occur. This is the same Phase 1 auth-bridging gap the original iteration_11 RCA flagged for /api/vehicles — it now manifests on the WRITE path of /api/bookings. The crash-on-read is fixed; the auth-bridge problem itself is not — it just no longer kills the UI. Tested with mobile-e2e+1782484024@maxton.test / MobileE2E1234! (verified).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/bookings (FastAPI, via preview origin)", "issue": "Returns 401 when called from a Netlify-authenticated mobile session because the FastAPI axios instance does not consume the Netlify access token. Confirm Rescue CTA cannot complete the legacy booking flow; Alert 'Booking failed: Try again' fires and /tracking is not reached. The hotfix correctly stops it from crashing the screen, but the underlying auth-bridge gap (Phase 1) still blocks the write."},
+      {"endpoint": "GET https://maxtonautoz.com/api/services & /api/service/{slug} from preview origin", "issue": "CORS preflight still blocked: 'No Access-Control-Allow-Origin header is present'. netlify.toml [[headers]] hotfix landed in repo but won't take effect until user redeploys to Netlify (acknowledged in review note). Catalog browse + [sub] detail page remain on the network-error fallback state for now."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "(customer)/booking.tsx — confirm() POST", "issue": "After hotfix, the GET /vehicles + GET /services 401s no longer crash, but POST /bookings still 401s on FastAPI from a Netlify-auth mobile session. User taps Confirm Rescue → Alert 'Booking failed: Try again' → stuck on booking screen, no navigation to /(customer)/tracking. Suggested fix: bridge the Netlify access token into the FastAPI axios instance (request interceptor pulling website_access_token from SecureStore) OR migrate the booking POST to WebsiteBookings.create as primary write. Reference: /app/frontend/app/(customer)/booking.tsx:117 + /app/frontend/src/api.ts (axios config).", "testID": "confirm-booking", "priority": "HIGH"}
+    ],
+    "integration_issues": [
+      {"flow": "Confirm Rescue → /tracking", "issue": "Blocked: POST /api/bookings 401 from preview origin under Netlify-auth session. Same root cause class as the original iteration_11 RCA (auth bridge missing) — surfaces on the write path now that the read path was patched.", "affected_testIDs": ["confirm-booking", "booking-screen"]},
+      {"flow": "Catalog → Service Detail → Booking (Phase 5)", "issue": "Still unreachable from the preview because CORS to maxtonautoz.com/api/* remains blocked. The hotfix in netlify.toml is correct but requires Netlify redeploy (out of band).", "affected_testIDs": ["category-*", "book-now"]}
+    ],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/test_reports/iteration_12.json"
+  ],
+  "action_items": [
+    "[OPTIONAL FOLLOW-UP] Bridge the Netlify access token into the FastAPI axios instance OR cut the booking POST over to WebsiteBookings.create so 'Confirm rescue' can actually navigate to /tracking under the unified-auth session. Crash is fixed; navigation still doesn't complete.",
+    "[USER-SIDE] Redeploy maxtonautoz.com Netlify site so the [[headers]] CORS allowlist in netlify.toml takes effect. Until then, /api/services preflight from the Expo preview will keep failing and the Phase 5 catalog browse stays on the fallback list.",
+    "Optional: surface a non-fatal toast on the booking screen when vehicles=[] is the result of an auth/network failure (vs the user genuinely having no vehicles), to distinguish 'Add a vehicle' from a silent error."
+  ],
+  "critical_code_review_comments": [
+    "booking.tsx:78-81 — the new .catch fallbacks on the Promise.all are exactly the right pattern (mirrors home.tsx). Solid hotfix.",
+    "_layout.tsx:54-55 — `<Tabs.Screen name='services/[slug]' href={null} />` + `<Tabs.Screen name='services/[slug]/[sub]' href={null} />` cleanly hides the dynamic routes from the tab navigator. Verified visually: tab bar now reads only Home / AI Help / History / Account.",
+    "[sub].tsx error state shows just an icon + 'Could not load / Network Error'. Per the review spec ('error state is OK even if catalog unreachable'), this is acceptable, but it's missing the back-bar header/title and a retry CTA. The detail-back testID is present (good). Consider adding a 'Retry' button + the service name in the header for the error state in a follow-up.",
+    "booking.tsx — POST flow still relies on FastAPI bearer that the Netlify auth path doesn't provide. The hotfix only patched the READ path. The WRITE path silently fails with an Alert. Recommend either token bridging or a primary-write swap to Netlify."
+  ],
+  "updated_files": [],
+  "success_rate": {
+    "backend": "Not in scope (frontend-only).",
+    "frontend": "Hotfix verification: 2/2 P0s PASS (no red screen on quick tiles, clean 4-tab navigator). Regression: login + home + Naira pricing PASS. Deep-link to [sub] route renders header+back+error state without crashing PASS. Confirm-rescue → /tracking navigation still FAIL (POST 401, not in hotfix scope). ~5/7 review acceptance items verified PASS, 1 partial (Confirm Rescue triggers POST but POST itself 401s), 1 not tested (dark-mode visual parity — no visible regressions on default appearance)."
+  },
+  "seed_data_creation": "None. Used existing verified test account mobile-e2e+1782484024@maxton.test.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Both iteration_11 P0s are CLOSED. Future retest should focus on: (a) the residual POST /api/bookings 401 issue once the auth-bridge or write-path migration ships, and (b) the full Phase 5 catalog browse + dynamic-form flow ONCE the user redeploys maxtonautoz.com Netlify with the new CORS headers (then category-* testIDs will render on home, and the /(customer)/services/[slug]/[sub] page will fetch its content). For the dynamic-form QA (booking_fields renderer, required-field gate, extras_json hand-off, 'Service details' read-only card on booking, pull-to-refresh) you need the Netlify deploy to land first.",
+  "rca_of_issue": "Hotfix #1 (booking.tsx .catch fallback): VERIFIED. The two api.get calls in useEffect are now wrapped in .catch(() => ({data: {services|vehicles: []}})), so a 401 from FastAPI no longer escapes as an unhandled promise rejection. Booking screen renders with vehicles=[] and the 'Add a vehicle' CTA. Reproduces clean on all 4 quick tiles (Tow / Battery / Tire / Lockout). Reference: /app/frontend/app/(customer)/booking.tsx:78-81.\n\nHotfix #2 (_layout.tsx href:null): VERIFIED. Tab bar visually inspected at 390x844: 4 icons + labels (Home / AI Help / History / Account). The previously-visible 'services/[slug]/[s…' and 's/[slug]/[s…' raw segment labels are gone. The dynamic routes still resolve when deep-linked (verified by direct navigation to /services/tire_change/tire_change-flat_repair). Reference: /app/frontend/app/(customer)/_layout.tsx:54-55.\n\nResidual (not a hotfix regression): POST /api/bookings on FastAPI returns 401 because the Netlify access token is never attached to the FastAPI axios instance. The crash is contained (try/catch around res = await api.post fires the Alert), but Confirm Rescue cannot complete the booking and never navigates to /tracking. Same auth-bridge gap that originally caused the READ-side red screen; just on the WRITE path now. Recommend bridging the token or migrating the primary write to WebsiteBookings.create."
+}

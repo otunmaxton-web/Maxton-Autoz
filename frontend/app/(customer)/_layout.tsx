@@ -50,6 +50,9 @@ export default function CustomerLayout() {
       <Tabs.Screen name="booking" options={{ href: null }} />
       <Tabs.Screen name="tracking" options={{ href: null }} />
       <Tabs.Screen name="vehicles" options={{ href: null }} />
+      {/* Phase 2 dynamic catalog routes — keep them out of the tab bar. */}
+      <Tabs.Screen name="services/[slug]" options={{ href: null }} />
+      <Tabs.Screen name="services/[slug]/[sub]" options={{ href: null }} />
     </Tabs>
   );
 }
