@@ -10,7 +10,7 @@
  * pricing changes without a code redeploy.
  */
 import type { Handler, HandlerEvent } from "@netlify/functions";
-import { sql } from "drizzle-orm";
+import { sql, eq } from "drizzle-orm";
 import {
   db,
   schema,
