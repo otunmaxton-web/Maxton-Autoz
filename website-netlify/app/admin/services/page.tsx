@@ -164,6 +164,12 @@ export default function AdminServicesPage() {
             <p className="text-sm text-slate-500">Manage categories, sub-services, prices, and features — changes are live immediately.</p>
           </div>
           <div className="flex gap-2">
+            <Link
+              href="/admin/reviews"
+              className="px-4 py-2 rounded-full text-sm font-semibold border border-slate-300 text-slate-700 hover:bg-slate-50"
+            >
+              Moderate reviews →
+            </Link>
             <button onClick={() => setEditing({ kind: "cat", data: { is_active: true } })} className="bg-slate-900 text-white px-4 py-2 rounded-full text-sm font-semibold">+ New category</button>
             <button
               onClick={async () => {
@@ -290,6 +296,20 @@ export default function AdminServicesPage() {
                     onError={(m) => setErr(m)}
                   />
                 </Field>
+                {/* A.2 — Gallery image URLs (Cloudinary). Stored as a JSONB string[]. */}
+                <Field label="Gallery images" className="sm:col-span-2">
+                  <GalleryEditor
+                    value={(editing.data as any).gallery_images ?? []}
+                    onChange={(v) => setEditing((p) => p && { ...p, data: { ...p.data, gallery_images: v } as any })}
+                    onError={(m) => setErr(m)}
+                  />
+                </Field>
+                {/* A.2 — FAQs editor (only meaningful for existing sub-services where slug is set). */}
+                {editing.data.slug ? (
+                  <Field label="FAQs (Q&A)" className="sm:col-span-2">
+                    <FaqsEditor slug={editing.data.slug} onError={(m) => setErr(m)} />
+                  </Field>
+                ) : null}
               </>
             )}
             <label className="flex items-center gap-2 sm:col-span-2 text-sm">
@@ -481,3 +501,177 @@ function ImageUploadField({ value, onChange, onError }: { value: string; onChang
     </div>
   );
 }
+
+/**
+ * A.2 — GalleryEditor.
+ *
+ * Stores a list of Cloudinary image URLs on services.gallery_images (JSONB
+ * string[]). Reuses the same ImageUploadField widget for each slot — but
+ * doesn't actually wire that here (would require a refactor); for now the
+ * curator pastes URLs directly. Bounded to 12 entries (UI) / 24 (backend).
+ */
+function GalleryEditor({ value, onChange, onError }: { value: string[]; onChange: (v: string[]) => void; onError: (msg: string) => void }) {
+  const items = Array.isArray(value) ? value : [];
+  const add = () => {
+    if (items.length >= 12) { onError("Maximum 12 gallery images per service."); return; }
+    onChange([...items, ""]);
+  };
+  const set = (idx: number, url: string) => onChange(items.map((u, i) => (i === idx ? url : u)));
+  const remove = (idx: number) => onChange(items.filter((_, i) => i !== idx));
+  return (
+    <div className="space-y-2">
+      {items.length === 0 ? (
+        <p className="text-[12px] text-slate-500 italic">No gallery images yet. Add Cloudinary URLs below.</p>
+      ) : null}
+      {items.map((u, i) => (
+        <div key={i} className="flex items-center gap-2">
+          {u ? (
+            <img src={u} alt={`Gallery ${i + 1}`} className="h-12 w-12 rounded-lg object-cover ring-1 ring-slate-200" />
+          ) : (
+            <div className="h-12 w-12 rounded-lg bg-slate-100 ring-1 ring-slate-200" />
+          )}
+          <input
+            type="text"
+            value={u}
+            onChange={(e) => set(i, e.target.value)}
+            placeholder="https://res.cloudinary.com/…/image.jpg"
+            className={inputCls}
+          />
+          <button type="button" onClick={() => remove(i)} className="px-3 rounded-full border border-slate-300 text-slate-500 hover:text-red-600">×</button>
+        </div>
+      ))}
+      <button type="button" onClick={add} className="text-sm font-semibold text-slate-700">+ Add image</button>
+    </div>
+  );
+}
+
+/**
+ * A.2 — FaqsEditor.
+ *
+ * CRUDs `/api/admin/service-faqs` for the given sub-service slug. Inline edit
+ * with save/delete per row + an "Add FAQ" button. Auto-saves on Save click —
+ * does NOT depend on the parent service modal's Save button. This way an
+ * admin can manage FAQs without re-saving the whole sub-service row.
+ */
+function FaqsEditor({ slug, onError }: { slug: string; onError: (msg: string) => void }) {
+  type Faq = { id: number; question: string; answer: string; display_order: number };
+  const [items, setItems] = useState<Faq[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState<{ question: string; answer: string }>({ question: "", answer: "" });
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/admin/service-faqs?slug=${encodeURIComponent(slug)}`, {
+        headers: authHeaders(),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "load_failed");
+      setItems(Array.isArray(data.faqs) ? data.faqs : []);
+    } catch (e) {
+      onError(e instanceof Error ? e.message : "Could not load FAQs");
+    }
+    setLoading(false);
+  }, [slug, onError]);
+  useEffect(() => { load(); }, [load]);
+
+  const create = async () => {
+    if (!draft.question.trim() || !draft.answer.trim()) { onError("Both Q and A are required."); return; }
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/service-faqs", {
+        method: "POST", headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ slug, question: draft.question, answer: draft.answer, display_order: items.length }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "create_failed");
+      setDraft({ question: "", answer: "" });
+      load();
+    } catch (e) { onError(e instanceof Error ? e.message : "Could not save FAQ"); }
+    setBusy(false);
+  };
+
+  const update = async (id: number, patch: Partial<Faq>) => {
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/service-faqs", {
+        method: "PATCH", headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ id, ...patch }),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({})))?.error || "update_failed");
+      load();
+    } catch (e) { onError(e instanceof Error ? e.message : "Could not update FAQ"); }
+    setBusy(false);
+  };
+
+  const remove = async (id: number) => {
+    if (!confirm("Delete this FAQ? This can't be undone.")) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/service-faqs", {
+        method: "DELETE", headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ id }),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({})))?.error || "delete_failed");
+      load();
+    } catch (e) { onError(e instanceof Error ? e.message : "Could not delete FAQ"); }
+    setBusy(false);
+  };
+
+  if (loading) return <p className="text-[12px] text-slate-500 italic">Loading FAQs…</p>;
+  return (
+    <div className="space-y-3">
+      {items.length === 0 ? (
+        <p className="text-[12px] text-slate-500 italic">No FAQs yet. Add the first one below.</p>
+      ) : null}
+      {items.map((f) => (
+        <div key={f.id} className="rounded-lg border border-slate-200 bg-white p-3 space-y-2">
+          <input
+            type="text"
+            defaultValue={f.question}
+            onBlur={(e) => { if (e.target.value !== f.question) update(f.id, { question: e.target.value }); }}
+            placeholder="Question"
+            className={inputCls + " font-semibold"}
+          />
+          <textarea
+            defaultValue={f.answer}
+            onBlur={(e) => { if (e.target.value !== f.answer) update(f.id, { answer: e.target.value }); }}
+            placeholder="Answer"
+            rows={3}
+            className={inputCls}
+          />
+          <div className="flex justify-end">
+            <button type="button" onClick={() => remove(f.id)} disabled={busy} className="text-xs font-semibold text-red-600 hover:underline">Delete</button>
+          </div>
+        </div>
+      ))}
+      <div className="rounded-lg bg-slate-50 ring-1 ring-slate-200 p-3 space-y-2">
+        <input
+          type="text"
+          value={draft.question}
+          onChange={(e) => setDraft((p) => ({ ...p, question: e.target.value }))}
+          placeholder="New question"
+          className={inputCls + " font-semibold"}
+        />
+        <textarea
+          value={draft.answer}
+          onChange={(e) => setDraft((p) => ({ ...p, answer: e.target.value }))}
+          placeholder="Answer"
+          rows={3}
+          className={inputCls}
+        />
+        <button type="button" onClick={create} disabled={busy || !draft.question.trim() || !draft.answer.trim()} className="bg-slate-900 text-white px-4 py-1.5 rounded-full text-xs font-semibold disabled:opacity-50">
+          {busy ? "Saving…" : "+ Add FAQ"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Tiny helper — reads the admin auth token from sessionStorage (same as the rest of the admin app). */
+function authHeaders(): Record<string, string> {
+  const tok = typeof window !== "undefined" ? sessionStorage.getItem("admin_token") || localStorage.getItem("access_token") : null;
+  return tok ? { Authorization: `Bearer ${tok}` } : {};
+}
+

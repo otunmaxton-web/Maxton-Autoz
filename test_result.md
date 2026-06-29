@@ -153,6 +153,19 @@ frontend:
         comment: "B SHIPPED. (1) Schedule section — @react-native-community/datetimepicker installed; renders 'As soon as possible' by default with 'Pick a date' + 'Pick a time' chips. After selection, shows e.g. 'Wed, 2 Jul · 14:30'. Close button clears back to ASAP. Web fallback acknowledged (native pickers don't render on react-native-web but real iOS/Android works). (2) Payment Method — 3 radio cards (Cash on completion / Pay with card / Bank transfer) with icon + label + sub-text. Cash selected by default. testIDs: pay-cash, pay-card, pay-transfer. (3) Photos — expo-image-picker integration. Up to MAX_PHOTOS=3 photos, each capped at MAX_PHOTO_KB=200KB (rough JPG size). Photo strip shows thumbnails with remove (X) buttons. Add tile is a dashed-border 84x84 button. Permission-gated via requestMediaLibraryPermissionsAsync(); friendly error modal if denied. (4) All 3 sections' values flow into booking_fields on submit: payment_method, scheduled_at (ISO or 'asap'), photo_count, and photo_1..photo_N (base64 truncated marker — full Cloudinary upload pending env vars). preferred_date / preferred_time on the Netlify mirror payload now derive from scheduledAt when set. (5) iOS NSPhotoLibraryUsageDescription added in app.json. Android READ_MEDIA_IMAGES + READ_EXTERNAL_STORAGE permissions declared. (6) testing_agent iter_15: 7/7 acceptance items PASS with on-the-wire verification of booking_fields shape."
 
 backend:
+  - task: "Admin CMS UI — Gallery editor, FAQs editor, Review moderation panel"
+    implemented: true
+    working: true
+    file: "app/admin/services/page.tsx, app/admin/reviews/page.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Final A.2 loop closed — admin UI panels for the previously API-only endpoints. (1) GalleryEditor: inline component in the sub-service modal; supports up to 12 Cloudinary URL slots (24 in backend), with live thumbnail preview, add/remove. Persists as services.gallery_images JSONB string[]. (2) FaqsEditor: inline component in the sub-service modal (only rendered when slug is set). Independent of the parent modal save — calls /api/admin/service-faqs directly for CRUD. Auto-loads on mount, blur-saves edits, delete-with-confirm. (3) NEW /admin/reviews page — full review moderation panel. Lists all pending (approved=false) reviews across all services, with service slug + customer name + star rating + comment + timestamp. Two actions per row: 'Approve & publish' (PATCH approved=true) or 'Delete' (with confirm). Empty state when nothing pending. Top-right Back-to-Services link. (4) 'Moderate reviews →' link added to the Services CMS header for quick admin nav. (5) Verification: ESLint clean, `npx tsc --noEmit` clean, `npx next build` succeeds (26 routes total — added /admin/reviews), backend regression: 48/48 Phase 3 + 12/12 Phase 5 + 5/5 auth-bridge = 65/65 tests PASS."
+
+backend:
   - task: "D — Phase 1.5 auth bridge (FastAPI accepts Netlify-issued access tokens)"
     implemented: true
     working: true
