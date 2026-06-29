@@ -16,6 +16,15 @@
  * Features are short bullet strings displayed under "Included" on the
  * service detail screen.
  */
+export type SeedBookingField = {
+  key: string;
+  label: string;
+  type: "text" | "number" | "select" | "date" | "textarea";
+  required?: boolean;
+  placeholder?: string;
+  options?: string[];
+};
+
 export type SeedSubservice = {
   slug: string;
   name: string;
@@ -29,6 +38,7 @@ export type SeedSubservice = {
   estimated_duration_min: number | null;
   custom_quote?: boolean;
   features?: string[];
+  booking_fields?: SeedBookingField[];
 };
 
 export type SeedCategory = {
@@ -42,6 +52,28 @@ export type SeedCategory = {
 };
 
 const _k = (naira: number) => naira * 100;
+
+// ─── Battery action-type selector (shared booking_fields template) ──────
+// User picks the battery capacity (sub-service), then on the booking screen
+// chooses ONE of these actions. Stored in bookings.booking_fields.action.
+const BATTERY_ACTION_FIELD: SeedBookingField = {
+  key: "action",
+  label: "What do you need?",
+  type: "select",
+  required: true,
+  placeholder: "Select an action",
+  options: [
+    "Battery Boost (Jump Start)",
+    "Battery Replacement",
+    "Battery Testing",
+    "Alternator Check",
+    "Charging System Inspection",
+    "Installation Only (I have a new battery)",
+  ],
+};
+// Standard battery brand list — every capacity supports the same 8 brands.
+const BATTERY_BRANDS = ["Rocket", "Amaron", "Bosch", "Exide", "AC Delco", "Solite", "Global", "Panasonic"];
+const BATTERY_BRANDS_FEATURE = `Brands: ${BATTERY_BRANDS.join(", ")}`;
 
 export const SERVICE_SEED: SeedCategory[] = [
   // ─── 1. Mobile Mechanic ─────────────────────────────────────────────
@@ -671,171 +703,196 @@ export const SERVICE_SEED: SeedCategory[] = [
   },
 
   // ─── 5. Battery Boost / Battery Replacement ─────────────────────────
+  //
+  // Two-step categorical flow:
+  //   STEP 1 — Pick your battery capacity (Ah) by vehicle class.
+  //   STEP 2 — On the booking screen, pick what you actually need (Boost,
+  //            Replacement, Testing, Alternator Check, Charging Inspection,
+  //            Installation) via the BATTERY_ACTION_FIELD select.
+  // Every capacity supports the same brand panel: Rocket, Amaron, Bosch,
+  // Exide, AC Delco, Solite, Global, Panasonic.
   {
     slug: "battery_service",
     category: "battery",
     name: "Battery Boost / Battery Replacement",
-    short_description: "Jump, test, replace — anywhere, any size",
+    short_description: "Pick your battery capacity, then your action",
     description:
-      "Mobile battery service across Nigeria. Pick by Ampere-Hour (Ah) capacity for the right OEM-spec replacement, or call us for a roadside boost. All batteries come with a 12-24 month warranty.",
+      "Mobile battery service across Lagos, Abuja and Port Harcourt. Step 1: pick your battery capacity (Ah) by vehicle class. Step 2: tell us if you need a Boost, Replacement, Testing, Alternator Check, Charging System Inspection or Installation. All 8 capacities supported in 8 major brands.",
     icon: "battery-charging",
     subservices: [
       {
-        slug: "bs_boost",
-        name: "Battery Boost (Jump Start)",
-        short_description: "Dead battery? We'll jump it on the spot.",
+        slug: "bs_35ah",
+        name: "35Ah — Small Sedan",
+        short_description: "Picanto, Spark, i10, Matiz, Yaris (sub-compact)",
         description:
-          "Mobile jump-start service anywhere in Lagos, Abuja or Port Harcourt. Includes a free CCA + multi-meter health test so you know if you need a replacement.",
-        base_price_kobo: _k(7000),
-        min_price_kobo: _k(5000),
-        max_price_kobo: _k(15000),
-        estimated_duration_min: 15,
+          "35Ah maintenance-free battery for sub-compact and small sedans. Vehicle class: Kia Picanto, Chevrolet Spark, Hyundai i10, Daewoo Matiz, Toyota Yaris (entry trim).",
+        base_price_kobo: _k(32000),
+        min_price_kobo: _k(25000),
+        max_price_kobo: _k(48000),
+        estimated_duration_min: 30,
         features: [
-          "Boost + Crank Test",
-          "Multi-Meter Health Read",
-          "CCA Test Included",
-          "Replacement Advice",
-          "Free Top-Up Within 7 Days",
-          "24/7 Dispatch",
+          "Capacity: 35Ah",
+          "Vehicle Type: Small Sedan",
+          "Fits: Picanto, Spark, i10, Matiz, Yaris",
+          BATTERY_BRANDS_FEATURE,
+          "Maintenance-Free Sealed",
+          "12-Month Warranty",
+          "Old Battery Pickup (Free)",
         ],
+        booking_fields: [BATTERY_ACTION_FIELD],
       },
       {
         slug: "bs_45ah",
-        name: "45Ah Battery Replacement",
-        short_description: "Picanto, Spark, Yaris, i10, Matiz",
+        name: "45Ah — Sedan",
+        short_description: "Vios, Sentra, Rio, Accent (compact sedan)",
         description:
-          "Maintenance-free 45Ah replacement battery for city cars. Suitable vehicles: Kia Picanto, Chevrolet Spark, Toyota Yaris, Hyundai i10, Daewoo Matiz. Comes with 12-month warranty.",
+          "45Ah maintenance-free battery for compact sedans. Vehicle class: Toyota Vios, Nissan Sentra (older), Kia Rio, Hyundai Accent, Honda City.",
         base_price_kobo: _k(38000),
-        min_price_kobo: _k(28000),
-        max_price_kobo: _k(55000),
+        min_price_kobo: _k(30000),
+        max_price_kobo: _k(58000),
         estimated_duration_min: 30,
         features: [
-          "Fits: Picanto, Spark, Yaris, i10, Matiz",
-          "Brands: Exide, Bosch, Saclux, Tudor, Solite",
+          "Capacity: 45Ah",
+          "Vehicle Type: Sedan",
+          "Fits: Vios, Sentra, Rio, Accent, City",
+          BATTERY_BRANDS_FEATURE,
           "Maintenance-Free Sealed",
           "12-Month Warranty",
-          "Free CCA Health Test",
-          "Mobile Installation",
           "Old Battery Pickup (Free)",
         ],
+        booking_fields: [BATTERY_ACTION_FIELD],
       },
       {
         slug: "bs_60ah",
-        name: "60Ah Battery Replacement",
-        short_description: "Corolla, Civic, Rio, Vios, Cerato",
+        name: "60Ah — Sedan",
+        short_description: "Corolla, Civic, Cerato, Elantra, Mazda 3",
         description:
-          "60Ah maintenance-free battery for mid-size sedans. Suitable vehicles: Toyota Corolla, Honda Civic, Kia Rio, Toyota Vios, Kia Cerato, Mazda 3, Hyundai Accent.",
+          "60Ah battery for mid-size sedans. Vehicle class: Toyota Corolla, Honda Civic, Kia Cerato, Hyundai Elantra, Mazda 3, Toyota Avensis, VW Jetta.",
         base_price_kobo: _k(48000),
         min_price_kobo: _k(38000),
         max_price_kobo: _k(75000),
         estimated_duration_min: 30,
         features: [
-          "Fits: Corolla, Civic, Rio, Vios, Cerato, Mazda 3, Accent",
-          "Brands: Exide, Bosch, Varta, Yuasa, Solite",
+          "Capacity: 60Ah",
+          "Vehicle Type: Sedan",
+          "Fits: Corolla, Civic, Cerato, Elantra, Mazda 3, Avensis, Jetta",
+          BATTERY_BRANDS_FEATURE,
           "Maintenance-Free Sealed",
           "18-Month Warranty",
           "Free CCA Health Test",
-          "Mobile Installation",
           "Old Battery Pickup (Free)",
         ],
-      },
-      {
-        slug: "bs_70ah",
-        name: "70Ah Battery Replacement",
-        short_description: "Camry, Accord, CR-V, RAV4, Sonata",
-        description:
-          "70Ah battery for executive sedans and compact SUVs. Suitable vehicles: Toyota Camry, Honda Accord, Honda CR-V, Toyota RAV4, Hyundai Sonata, Lexus IS, Nissan Altima.",
-        base_price_kobo: _k(58000),
-        min_price_kobo: _k(45000),
-        max_price_kobo: _k(95000),
-        estimated_duration_min: 35,
-        features: [
-          "Fits: Camry, Accord, CR-V, RAV4, Sonata, Lexus IS, Altima",
-          "Brands: Exide, Bosch, Varta, Yuasa, Optima, AC Delco",
-          "Maintenance-Free Sealed",
-          "18-Month Warranty",
-          "Free CCA + Alternator Test",
-          "Mobile Installation",
-          "Old Battery Pickup (Free)",
-        ],
+        booking_fields: [BATTERY_ACTION_FIELD],
       },
       {
         slug: "bs_75ah",
-        name: "75Ah Battery Replacement",
-        short_description: "Highlander, RX350, Murano, Pilot",
+        name: "75Ah — SUV",
+        short_description: "Camry, Accord, CR-V, RAV4, Sonata",
         description:
-          "75Ah battery for mid-size SUVs. Suitable vehicles: Toyota Highlander, Lexus RX350, Nissan Murano, Honda Pilot, Ford Edge, Hyundai Santa Fe.",
-        base_price_kobo: _k(70000),
-        min_price_kobo: _k(55000),
-        max_price_kobo: _k(110000),
+          "75Ah battery for executive sedans and small SUVs. Vehicle class: Toyota Camry, Honda Accord, Honda CR-V, Toyota RAV4, Hyundai Sonata, Lexus IS, Nissan Altima.",
+        base_price_kobo: _k(62000),
+        min_price_kobo: _k(48000),
+        max_price_kobo: _k(95000),
         estimated_duration_min: 35,
         features: [
-          "Fits: Highlander, RX350, Murano, Pilot, Edge, Santa Fe",
-          "Brands: Exide, Bosch, Varta, Yuasa, Optima, AC Delco",
+          "Capacity: 75Ah",
+          "Vehicle Type: SUV",
+          "Fits: Camry, Accord, CR-V, RAV4, Sonata, Lexus IS, Altima",
+          BATTERY_BRANDS_FEATURE,
           "Maintenance-Free Sealed",
           "18-Month Warranty",
           "Free CCA + Alternator Test",
-          "Mobile Installation",
           "Old Battery Pickup (Free)",
         ],
+        booking_fields: [BATTERY_ACTION_FIELD],
+      },
+      {
+        slug: "bs_90ah",
+        name: "90Ah — SUV",
+        short_description: "Highlander, RX350, Murano, Pilot, Edge",
+        description:
+          "90Ah battery for mid-size SUVs. Vehicle class: Toyota Highlander, Lexus RX350, Nissan Murano, Honda Pilot, Ford Edge, Hyundai Santa Fe, Kia Sorento.",
+        base_price_kobo: _k(78000),
+        min_price_kobo: _k(60000),
+        max_price_kobo: _k(120000),
+        estimated_duration_min: 35,
+        features: [
+          "Capacity: 90Ah",
+          "Vehicle Type: SUV",
+          "Fits: Highlander, RX350, Murano, Pilot, Edge, Santa Fe, Sorento",
+          BATTERY_BRANDS_FEATURE,
+          "Maintenance-Free Sealed",
+          "18-Month Warranty",
+          "Free CCA + Alternator Test",
+          "Old Battery Pickup (Free)",
+        ],
+        booking_fields: [BATTERY_ACTION_FIELD],
       },
       {
         slug: "bs_100ah",
-        name: "100Ah Battery Replacement",
-        short_description: "Prado, Hilux, Ranger, Land Cruiser",
+        name: "100Ah — Pickup",
+        short_description: "Hilux, Ranger, Tacoma, Navara, D-Max",
         description:
-          "100Ah heavy-duty battery for full-size SUVs and pickup trucks. Suitable vehicles: Toyota Prado, Toyota Land Cruiser, Toyota Hilux, Ford Ranger, Toyota Sequoia, Nissan Patrol, Ford Expedition.",
-        base_price_kobo: _k(95000),
+          "100Ah heavy-duty battery for pickup trucks and large SUVs. Vehicle class: Toyota Hilux, Ford Ranger, Toyota Tacoma, Nissan Navara, Isuzu D-Max, Toyota Prado, Toyota Land Cruiser, Mitsubishi L200.",
+        base_price_kobo: _k(98000),
         min_price_kobo: _k(75000),
-        max_price_kobo: _k(150000),
+        max_price_kobo: _k(160000),
         estimated_duration_min: 40,
         features: [
-          "Fits: Prado, Land Cruiser, Hilux, Ranger, Sequoia, Patrol, Expedition",
-          "Brands: Exide, Bosch, Varta, Optima, AC Delco, Trojan",
+          "Capacity: 100Ah",
+          "Vehicle Type: Pickup",
+          "Fits: Hilux, Ranger, Tacoma, Navara, D-Max, Prado, Land Cruiser, L200",
+          BATTERY_BRANDS_FEATURE,
           "Heavy-Duty Maintenance-Free",
           "24-Month Warranty",
           "Free CCA + Alternator + Charging Test",
-          "Mobile Installation",
           "Old Battery Pickup (Free)",
         ],
+        booking_fields: [BATTERY_ACTION_FIELD],
       },
       {
-        slug: "bs_truck_150ah",
-        name: "150Ah+ Truck Battery",
-        short_description: "Canter, NPR, Iveco, Hino",
+        slug: "bs_120ah",
+        name: "120Ah — Truck",
+        short_description: "Canter, NPR, Iveco Daily, Hino 300",
         description:
-          "Heavy-duty 150-200Ah battery for commercial trucks and buses. Suitable vehicles: Mitsubishi Canter, Isuzu NPR, Iveco Daily, Hino 300, Toyota Hiace (Diesel), Coaster Bus.",
-        base_price_kobo: _k(160000),
-        min_price_kobo: _k(120000),
-        max_price_kobo: _k(280000),
+          "120Ah battery for light/medium commercial trucks. Vehicle class: Mitsubishi Canter, Isuzu NPR, Iveco Daily, Hino 300, JAC N-Series, Tata 1109, Toyota Hiace (Diesel).",
+        base_price_kobo: _k(135000),
+        min_price_kobo: _k(95000),
+        max_price_kobo: _k(220000),
         estimated_duration_min: 45,
         features: [
-          "Fits: Canter, NPR, Iveco Daily, Hino 300, Hiace Diesel, Coaster",
-          "Brands: Exide, Bosch, Varta, Trojan, Optima",
+          "Capacity: 120Ah",
+          "Vehicle Type: Truck",
+          "Fits: Canter, NPR, Iveco Daily, Hino 300, JAC N, Tata 1109, Hiace Diesel",
+          BATTERY_BRANDS_FEATURE,
           "Heavy Commercial Grade",
           "24-Month Warranty",
-          "Mobile Installation",
+          "Free CCA + Alternator Test",
           "Old Battery Pickup (Free)",
         ],
+        booking_fields: [BATTERY_ACTION_FIELD],
       },
       {
-        slug: "bs_test",
-        name: "Battery + Charging System Test",
-        short_description: "CCA, alternator, parasitic draw",
+        slug: "bs_150ah",
+        name: "150Ah — Bus",
+        short_description: "Coaster, Marcopolo, Higer, Yutong, Rosa",
         description:
-          "Full diagnostic of the battery and charging system. We test cold-cranking amps, internal resistance, alternator output and parasitic current draw. Written report included.",
-        base_price_kobo: _k(8000),
-        min_price_kobo: _k(5000),
-        max_price_kobo: _k(15000),
-        estimated_duration_min: 25,
+          "150Ah deep-cycle battery for buses and heavy commercial coaches. Vehicle class: Toyota Coaster, Mercedes Marcopolo Coach, Higer Luxury Coach, Yutong Coach, Mitsubishi Rosa, MAN Tractor Head, Mercedes Actros.",
+        base_price_kobo: _k(180000),
+        min_price_kobo: _k(140000),
+        max_price_kobo: _k(320000),
+        estimated_duration_min: 50,
         features: [
-          "CCA Test",
-          "Internal Resistance",
-          "Alternator Output (Load Test)",
-          "Parasitic Draw Check",
-          "Belt & Wiring Inspection",
-          "Written Report",
+          "Capacity: 150Ah",
+          "Vehicle Type: Bus",
+          "Fits: Coaster, Marcopolo, Higer, Yutong, Rosa, MAN Tractor Head, Actros",
+          BATTERY_BRANDS_FEATURE,
+          "Heavy Bus / Coach Grade",
+          "24-Month Warranty",
+          "Free CCA + Alternator + Charging Test",
+          "Old Battery Pickup (Free)",
         ],
+        booking_fields: [BATTERY_ACTION_FIELD],
       },
     ],
   },

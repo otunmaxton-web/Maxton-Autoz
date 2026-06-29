@@ -79,6 +79,7 @@ const inner: Handler = async (event: HandlerEvent) => {
         monthlyPriceKobo: sub.monthly_price_kobo ?? null,
         customQuote: sub.custom_quote ?? false,
         etaMin: sub.estimated_duration_min,
+        bookingFields: sub.booking_fields ?? [],
         active: true,
         position: j,
         updatedAt: now,
@@ -92,7 +93,9 @@ const inner: Handler = async (event: HandlerEvent) => {
           weeklyPriceKobo: sub.weekly_price_kobo ?? null,
           monthlyPriceKobo: sub.monthly_price_kobo ?? null,
           customQuote: sub.custom_quote ?? false,
-          etaMin: sub.estimated_duration_min, position: j, updatedAt: now,
+          etaMin: sub.estimated_duration_min,
+          bookingFields: sub.booking_fields ?? [],
+          position: j, updatedAt: now,
         },
       });
       subsUpserted++;

@@ -100,19 +100,59 @@ check("construction_equipment uses custom_quote", () => {
 
 console.log("\nbattery_service");
 const battery = SERVICE_SEED.find((c) => c.slug === "battery_service");
-check("has Ah-tiered batteries + boost + test", () => {
-  const expected = ["bs_boost", "bs_45ah", "bs_60ah", "bs_70ah", "bs_75ah", "bs_100ah", "bs_truck_150ah", "bs_test"];
+const EXPECTED_BATTERY_CAPACITIES = [
+  "bs_35ah", "bs_45ah", "bs_60ah", "bs_75ah",
+  "bs_90ah", "bs_100ah", "bs_120ah", "bs_150ah",
+];
+const EXPECTED_BATTERY_BRANDS = [
+  "Rocket", "Amaron", "Bosch", "Exide",
+  "AC Delco", "Solite", "Global", "Panasonic",
+];
+const EXPECTED_BATTERY_ACTIONS = [
+  "Battery Boost",
+  "Battery Replacement",
+  "Battery Testing",
+  "Alternator Check",
+  "Charging System Inspection",
+  "Installation",
+];
+check("has all 8 capacity tiers (35/45/60/75/90/100/120/150 Ah)", () => {
   assert.equal(battery.subservices.length, 8);
-  for (const slug of expected) {
+  for (const slug of EXPECTED_BATTERY_CAPACITIES) {
     assert.ok(battery.subservices.find((s) => s.slug === slug), `missing ${slug}`);
   }
 });
-check("each Ah-tier mentions brands + warranty", () => {
-  for (const slug of ["bs_45ah", "bs_60ah", "bs_70ah", "bs_75ah", "bs_100ah", "bs_truck_150ah"]) {
+check("each capacity advertises all 8 supported brands", () => {
+  for (const slug of EXPECTED_BATTERY_CAPACITIES) {
     const sub = battery.subservices.find((s) => s.slug === slug);
-    const flat = (sub.features || []).join(" ").toLowerCase();
-    assert.ok(flat.includes("brands"), `${slug} missing brands`);
-    assert.ok(flat.includes("warranty"), `${slug} missing warranty`);
+    const flat = (sub.features || []).join(" | ");
+    for (const brand of EXPECTED_BATTERY_BRANDS) {
+      assert.ok(flat.includes(brand), `${slug} missing brand ${brand}`);
+    }
+  }
+});
+check("each capacity has 'Capacity:' + 'Vehicle Type:' rows", () => {
+  for (const slug of EXPECTED_BATTERY_CAPACITIES) {
+    const sub = battery.subservices.find((s) => s.slug === slug);
+    const flat = (sub.features || []).join(" | ");
+    assert.ok(/Capacity:\s*\d+Ah/i.test(flat), `${slug} missing Capacity row`);
+    assert.ok(/Vehicle Type:/i.test(flat), `${slug} missing Vehicle Type row`);
+  }
+});
+check("each capacity exposes action-selector via booking_fields", () => {
+  for (const slug of EXPECTED_BATTERY_CAPACITIES) {
+    const sub = battery.subservices.find((s) => s.slug === slug);
+    assert.ok(Array.isArray(sub.booking_fields), `${slug} missing booking_fields`);
+    assert.equal(sub.booking_fields.length, 1, `${slug} expected exactly 1 booking_field`);
+    const f = sub.booking_fields[0];
+    assert.equal(f.key, "action");
+    assert.equal(f.type, "select");
+    assert.equal(f.required, true);
+    assert.ok(Array.isArray(f.options) && f.options.length === 6, `${slug} action options != 6`);
+    for (const action of EXPECTED_BATTERY_ACTIONS) {
+      const hit = f.options.some((o) => o.toLowerCase().includes(action.toLowerCase()));
+      assert.ok(hit, `${slug} missing action "${action}"`);
+    }
   }
 });
 
