@@ -26,13 +26,14 @@
  */
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRight, ArrowUpRight, Check, Clock, Phone, ShieldCheck, ChevronRight, Star } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, Clock, Phone, ShieldCheck, ChevronRight, Star, Search } from "lucide-react";
 import type { Metadata } from "next";
-import { fetchServiceDetail, formatNaira, type ServiceDetailDTO } from "@/lib/server/service-fetch";
+import { fetchServiceDetail, fetchCategoryPage, formatNaira, type ServiceDetailDTO, type CategoryPageDTO } from "@/lib/server/service-fetch";
 import { SERVICES } from "@/lib/services";
 import ServiceGallery from "@/components/services/ServiceGallery";
 import FaqAccordion from "@/components/services/FaqAccordion";
 import ReviewsSection from "@/components/services/ReviewsSection";
+import CategorySubGrid from "@/components/services/CategorySubGrid";
 
 // Allow ISR — revalidate every 5 minutes so admin CMS edits propagate quickly.
 export const revalidate = 300;
@@ -44,6 +45,24 @@ export const dynamicParams = true;
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://maxtonautoz.com";
 
 export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
+  // Try category metadata first.
+  const cat = await fetchCategoryPage(params.slug);
+  if (cat && cat.category.slug === params.slug) {
+    return {
+      title: `${cat.category.name} | Maxton Autoz & Services`,
+      description: cat.category.description || cat.category.short_description || `${cat.category.name} services in Lagos`,
+      openGraph: {
+        title: `${cat.category.name} | Maxton Autoz`,
+        description: cat.category.short_description || cat.category.description,
+        url: `${SITE_URL}/services/${cat.category.slug}`,
+        type: "website",
+        images: cat.category.image_url ? [{ url: cat.category.image_url }] : undefined,
+      },
+      twitter: { card: "summary_large_image" },
+      alternates: { canonical: `${SITE_URL}/services/${cat.category.slug}` },
+    };
+  }
+
   const detail = await fetchServiceDetail(params.slug);
   if (!detail) {
     const legacy = SERVICES.find((s) => s.slug === params.slug);
@@ -72,6 +91,18 @@ export async function generateMetadata({ params }: { params: { slug: string } })
 }
 
 export default async function ServiceDetail({ params }: { params: { slug: string } }) {
+  // First try the category lookup — if the slug matches a top-level category
+  // (parent_slug IS NULL) we render the category landing page (banner +
+  // sub-service grid + search). This enforces the navigation contract: parent
+  // categories are NEVER directly bookable.
+  const category = await fetchCategoryPage(params.slug);
+  if (category && category.subservices.length >= 0 && category.category.slug === params.slug) {
+    // Only treat as category if it actually came from the DB as a parent row,
+    // OR the seed catalog matched a top-level slug. fetchCategoryPage already
+    // filters by parent_slug=NULL on the DB path.
+    return <CategoryLanding data={category} />;
+  }
+
   const detail = await fetchServiceDetail(params.slug);
 
   if (!detail) {
@@ -324,6 +355,86 @@ function SchemaJsonLd({ detail }: { detail: ServiceDetailDTO }) {
         // eslint-disable-next-line react/no-danger
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbList) }}
       />
+    </>
+  );
+}
+
+/**
+ * Category landing page — rendered when /services/[slug] resolves to a
+ * top-level category (parent_slug IS NULL). Shows the category banner,
+ * description, searchable sub-service grid, and a breadcrumb. The category
+ * itself is intentionally NOT bookable — only the sub-services are.
+ */
+function CategoryLanding({ data }: { data: CategoryPageDTO }) {
+  const c = data.category;
+  const url = `${SITE_URL}/services/${c.slug}`;
+  const breadcrumb = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
+      { "@type": "ListItem", position: 2, name: "Services", item: `${SITE_URL}/services` },
+      { "@type": "ListItem", position: 3, name: c.name, item: url },
+    ],
+  };
+  const collectionJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: `${c.name} services by Maxton Autoz`,
+    itemListElement: data.subservices.slice(0, 20).map((s, i) => ({
+      "@type": "ListItem",
+      position: i + 1,
+      url: `${SITE_URL}/services/${s.slug}`,
+      name: s.name,
+    })),
+  };
+
+  return (
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumb) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd) }} />
+
+      <nav aria-label="Breadcrumb" className="bg-navy/[0.02] border-b border-ink-100">
+        <div className="container-page py-3">
+          <ol className="flex items-center gap-1 text-[12px] text-ink-500 flex-wrap">
+            <li><Link href="/" className="hover:text-navy font-semibold">Home</Link></li>
+            <li><ChevronRight size={12} aria-hidden="true" /></li>
+            <li><Link href="/services" className="hover:text-navy font-semibold">Services</Link></li>
+            <li><ChevronRight size={12} aria-hidden="true" /></li>
+            <li aria-current="page"><span className="text-navy font-extrabold">{c.name}</span></li>
+          </ol>
+        </div>
+      </nav>
+
+      {/* Banner */}
+      <section className="bg-navy text-white relative isolate overflow-hidden">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(224,185,106,0.18),transparent_55%)]" />
+        {c.image_url ? (
+          <div className="absolute inset-0">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={c.image_url} alt="" className="h-full w-full object-cover opacity-25" />
+          </div>
+        ) : null}
+        <div className="container-page py-14 md:py-20 relative">
+          <span className="eyebrow-light">• Category</span>
+          <h1 className="h1 mt-2 text-white max-w-3xl">{c.name}</h1>
+          <p className="mt-4 text-white/75 max-w-2xl text-base md:text-lg">{c.description || c.short_description}</p>
+          <div className="mt-6 flex flex-wrap items-center gap-5 text-white/70 text-sm">
+            <span className="inline-flex items-center gap-1.5"><ShieldCheck size={14} className="text-gold" /> Insured & warranted</span>
+            {c.starting_from_kobo != null ? (
+              <span className="text-gold font-bold">Starting at {formatNaira(c.starting_from_kobo)}</span>
+            ) : null}
+            <span>{c.sub_count} service{c.sub_count === 1 ? "" : "s"} in this category</span>
+          </div>
+        </div>
+      </section>
+
+      {/* Sub-services grid */}
+      <section className="section bg-ink-50">
+        <div className="container-page">
+          <CategorySubGrid subservices={data.subservices} categoryName={c.name} />
+        </div>
+      </section>
     </>
   );
 }

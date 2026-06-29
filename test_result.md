@@ -127,6 +127,19 @@ frontend:
         comment: "Booking screen now reads extras_json + extras_labels params from the new service detail flow. Pre-populates the notes input with the labeled extras. Renders a 'Service details' read-only card above the notes section listing every captured key/value (prettyKey() formats snake_case→Title Case). On submit, the parsed extras object is forwarded to the booking POST as `booking_fields` so the Netlify endpoint (Phase 2b) can persist it. Falls back to a synthetic service shell if the legacy backend doesn't know the serviceId, preventing crashes. Lint: clean."
 
 backend:
+  - task: "Home page redesign — 6 dynamic category cards + /services index + category landing"
+    implemented: true
+    working: true
+    file: "components/Services.tsx, app/services/page.tsx, app/services/[slug]/page.tsx, components/services/CategorySubGrid.tsx, lib/server/service-fetch.ts"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Homepage Services redesign SHIPPED — enforces the navigation contract Home → Category → Sub-Service → Detail → Booking. (1) components/Services.tsx — was 100% hardcoded SERVICES array (7 flat services), now a Server Component fetching the 6 top-level categories via fetchCategoriesList() (Drizzle). Each card: icon, banner (or gradient), name, short description, 'From ₦…' starting price computed from cheapest active sub-service, sub-count, View Services CTA. ISR revalidate=300. (2) /services index page — new direct-URL entry point, reuses <Services/> grid with a navy banner header + metadata. (3) /services/[slug] now SMART-ROUTES: if the slug is a top-level category (parent_slug=NULL) → renders CategoryLanding (banner + description + searchable sub-service grid + ItemList/BreadcrumbList JSON-LD); else if it's a sub-service → renders the rich detail page (already shipped in A.2); else falls back to legacy SERVICES seed; else 404. (4) lib/server/service-fetch.ts adds fetchCategoriesList() + fetchCategoryPage() (DB-direct via Drizzle, seed fallback, both wrapped in try/catch so a missing DB at build time falls back gracefully to seed). (5) Components/services/CategorySubGrid.tsx — new client component: search input, sub-service grid with Book Now CTA on EACH sub-card (only sub-services are bookable per spec). (6) Navigation contract enforced: parent category cards link to /services/<slug> (category landing), not /book. Only sub-services have Book Now buttons. (7) Verification: `npx next build` succeeds with 25 routes (0 errors), `npx tsc --noEmit` clean, ESLint clean across all 5 new/modified files, backend test suites unchanged (48 + 12 = 60/60 PASS). Fixed pre-existing db/index.ts → ./schema import resolution to be webpack-compatible."
+
+backend:
   - task: "A.2 — Service detail enrichment (Reviews, FAQs, Gallery, Related, Schema.org)"
     implemented: true
     working: true

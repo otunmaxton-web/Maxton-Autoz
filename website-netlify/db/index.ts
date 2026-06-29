@@ -19,7 +19,7 @@
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
-import * as schema from "./schema.js";
+import * as schema from "./schema";
 
 // We type `db` loosely with `any` because drizzle returns a union type that
 // doesn't play nicely with our Proxy wrapper. Every caller goes through

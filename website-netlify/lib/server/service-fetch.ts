@@ -65,7 +65,12 @@ export async function fetchServiceDetail(slug: string): Promise<ServiceDetailDTO
   const cleaned = String(slug).toLowerCase().trim();
 
   // Try DB by slug.
-  const dbRows = await db.select().from(schema.services).where(eq(schema.services.slug, cleaned)).limit(1);
+  let dbRows: (typeof schema.services.$inferSelect)[] = [];
+  try {
+    dbRows = await db.select().from(schema.services).where(eq(schema.services.slug, cleaned)).limit(1);
+  } catch (err) {
+    console.warn("[fetchServiceDetail] DB unreachable, using seed:", (err as Error)?.message);
+  }
   if (dbRows.length === 0) {
     // Seed fallback so old slugs (e.g. "roadside-assistance") still resolve.
     for (const cat of SERVICE_SEED) {
@@ -186,4 +191,191 @@ export async function fetchServiceDetail(slug: string): Promise<ServiceDetailDTO
 export function formatNaira(kobo: number | null | undefined): string {
   if (kobo == null) return "—";
   return `\u20A6${(kobo / 100).toLocaleString()}`;
+}
+
+/**
+ * List of 6 top-level service categories (parent_slug IS NULL) — for the
+ * homepage <Services/> grid and the /services index page.
+ *
+ * Computes a "starting_from_kobo" for each category by taking the cheapest
+ * active sub-service base_price; falls back to null if all sub-services are
+ * custom-quote-only.
+ */
+export type CategoryCardDTO = {
+  id: string;
+  slug: string;
+  name: string;
+  short_description: string;
+  description: string;
+  icon: string;
+  image_url: string;
+  display_order: number;
+  sub_count: number;
+  starting_from_kobo: number | null;
+};
+
+export async function fetchCategoriesList(): Promise<CategoryCardDTO[]> {
+  // 1 round-trip: load ALL active services, partition in code.
+  // Wrapped in try/catch so a missing DB at build/prerender time (env vars
+  // absent locally) doesn't blow up the homepage — we fall back to the seed.
+  let rows: (typeof schema.services.$inferSelect)[] = [];
+  try {
+    rows = await db.select().from(schema.services)
+      .where(eq(schema.services.active, true))
+      .orderBy(asc(schema.services.position), asc(schema.services.id));
+  } catch (err) {
+    console.warn("[fetchCategoriesList] DB unreachable, using seed:", (err as Error)?.message);
+    rows = [];
+  }
+
+  if (rows.length === 0) {
+    // Seed fallback so a fresh deploy never shows an empty homepage.
+    return SERVICE_SEED.map((s, i) => {
+      const prices = (s.subservices || []).map((x) => x.base_price_kobo ?? null).filter((p): p is number => p != null);
+      return {
+        id: s.slug, slug: s.slug, name: s.name,
+        short_description: s.short_description ?? "",
+        description: s.description ?? "",
+        icon: s.icon ?? "",
+        image_url: "",
+        display_order: i,
+        sub_count: (s.subservices || []).length,
+        starting_from_kobo: prices.length ? Math.min(...prices) : null,
+      };
+    });
+  }
+
+  type SvcRow = typeof schema.services.$inferSelect;
+  const roots = rows.filter((r: SvcRow) => !r.parentSlug);
+  const subsByParent = new Map<string, SvcRow[]>();
+  for (const r of rows) {
+    if (r.parentSlug) {
+      if (!subsByParent.has(r.parentSlug)) subsByParent.set(r.parentSlug, []);
+      subsByParent.get(r.parentSlug)!.push(r);
+    }
+  }
+
+  return roots.map((r: SvcRow) => {
+    const subs = subsByParent.get(r.slug) || [];
+    const prices = subs
+      .filter((s: SvcRow) => !s.customQuote && s.basePriceKobo != null)
+      .map((s: SvcRow) => s.basePriceKobo as number);
+    return {
+      id: String(r.id),
+      slug: r.slug,
+      name: r.name,
+      short_description: r.shortDescription,
+      description: r.description,
+      icon: r.icon,
+      image_url: r.imageUrl,
+      display_order: r.position,
+      sub_count: subs.length,
+      starting_from_kobo: prices.length ? Math.min(...prices) : null,
+    };
+  });
+}
+
+/**
+ * Fetch a category (parent) + all its active sub-services. Used by the
+ * category landing page rendered at /services/<category-slug>.
+ *
+ * Returns null if the slug doesn't match an active root category.
+ */
+export type CategoryPageDTO = {
+  source: "db" | "seed_fallback";
+  category: CategoryCardDTO;
+  subservices: {
+    id: string;
+    slug: string;
+    name: string;
+    short_description: string;
+    description: string;
+    icon: string;
+    image_url: string;
+    base_price_kobo: number | null;
+    min_price_kobo: number | null;
+    max_price_kobo: number | null;
+    estimated_duration_min: number | null;
+    custom_quote: boolean;
+    display_order: number;
+  }[];
+};
+
+export async function fetchCategoryPage(slug: string): Promise<CategoryPageDTO | null> {
+  if (!slug) return null;
+  const cleaned = String(slug).toLowerCase().trim();
+
+  let catRows: (typeof schema.services.$inferSelect)[] = [];
+  try {
+    catRows = await db.select().from(schema.services)
+      .where(eq(schema.services.slug, cleaned)).limit(1);
+  } catch (err) {
+    console.warn("[fetchCategoryPage] DB unreachable, using seed:", (err as Error)?.message);
+  }
+  const cat = catRows[0];
+
+  if (!cat || cat.parentSlug) {
+    // Seed fallback for unknown slugs (or if it's a sub-service slug).
+    const seedCat = SERVICE_SEED.find((s) => s.slug === cleaned);
+    if (!seedCat) return null;
+    return {
+      source: "seed_fallback",
+      category: {
+        id: cleaned, slug: cleaned, name: seedCat.name,
+        short_description: seedCat.short_description ?? "",
+        description: seedCat.description ?? "",
+        icon: seedCat.icon ?? "", image_url: "", display_order: 0,
+        sub_count: (seedCat.subservices || []).length,
+        starting_from_kobo: (seedCat.subservices || [])
+          .map((x) => x.base_price_kobo ?? null)
+          .filter((p): p is number => p != null)
+          .reduce<number | null>((a, b) => (a == null ? b : Math.min(a, b)), null),
+      },
+      subservices: (seedCat.subservices || []).map((sub, j) => ({
+        id: sub.slug, slug: sub.slug, name: sub.name,
+        short_description: sub.short_description ?? "",
+        description: sub.description ?? "",
+        icon: seedCat.icon ?? "", image_url: "",
+        base_price_kobo: sub.base_price_kobo ?? null,
+        min_price_kobo: sub.min_price_kobo ?? null,
+        max_price_kobo: sub.max_price_kobo ?? null,
+        estimated_duration_min: sub.estimated_duration_min ?? null,
+        custom_quote: sub.custom_quote ?? false,
+        display_order: j,
+      })),
+    };
+  }
+
+  const subs = await db.select().from(schema.services)
+    .where(and(eq(schema.services.parentSlug, cat.slug), eq(schema.services.active, true)))
+    .orderBy(asc(schema.services.position), asc(schema.services.id));
+
+  const prices = subs
+    .filter((s: typeof schema.services.$inferSelect) => !s.customQuote && s.basePriceKobo != null)
+    .map((s: typeof schema.services.$inferSelect) => s.basePriceKobo as number);
+
+  return {
+    source: "db",
+    category: {
+      id: String(cat.id), slug: cat.slug, name: cat.name,
+      short_description: cat.shortDescription,
+      description: cat.description,
+      icon: cat.icon, image_url: cat.imageUrl,
+      display_order: cat.position,
+      sub_count: subs.length,
+      starting_from_kobo: prices.length ? Math.min(...prices) : null,
+    },
+    subservices: subs.map((s: typeof schema.services.$inferSelect) => ({
+      id: String(s.id), slug: s.slug, name: s.name,
+      short_description: s.shortDescription,
+      description: s.description,
+      icon: s.icon, image_url: s.imageUrl,
+      base_price_kobo: s.basePriceKobo,
+      min_price_kobo: s.marketLowKobo,
+      max_price_kobo: s.marketHighKobo,
+      estimated_duration_min: s.etaMin,
+      custom_quote: s.customQuote,
+      display_order: s.position,
+    })),
+  };
 }
