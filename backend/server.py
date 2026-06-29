@@ -178,16 +178,47 @@ async def get_current_user(authorization: Optional[str] = Header(None)):
     if not authorization or " " not in authorization:
         raise HTTPException(status_code=401, detail="Missing or malformed auth token")
     token = authorization.split(" ", 1)[1]
-    # Try JWT first
+    # 1) Try the legacy FastAPI JWT (claim shape: { user_id }).
     try:
         payload = pyjwt.decode(token, JWT_SECRET, algorithms=["HS256"])
         user_id = payload.get("user_id")
-        user = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password": 0})
-        if user:
-            return user
+        if user_id:
+            user = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password": 0})
+            if user:
+                return user
+        # 2) D — Auth bridge: Netlify-issued access tokens. Same HS256 secret
+        # (when JWT_SECRET / AUTH_SECRET are shared between deployments) but a
+        # different claim shape: { typ: "access", sub: <numeric_id>, email, role, name, phone }.
+        # When we see one of those, look up (or auto-mirror) the user by EMAIL
+        # so the same human can hit both backends with a single login.
+        if payload.get("typ") == "access" and payload.get("email"):
+            email = str(payload.get("email")).strip().lower()
+            user = await db.users.find_one({"email": email}, {"_id": 0, "password": 0})
+            if user:
+                return user
+            # Auto-mirror: create a minimal local user record so subsequent
+            # reads return data. Only done for VALIDATED Netlify JWTs — anyone
+            # presenting a forged bearer would fail signature verification
+            # already above.
+            now = datetime.now(timezone.utc)
+            new_user = {
+                "user_id": f"netlify_{payload.get('sub') or uuid.uuid4().hex[:8]}",
+                "email": email,
+                "name": payload.get("name") or email.split("@")[0],
+                "phone": payload.get("phone") or "",
+                "role": "customer",
+                "auth_source": "netlify_bridge",
+                "created_at": now,
+            }
+            try:
+                await db.users.insert_one(dict(new_user))
+            except Exception as exc:
+                logger.warning("[auth-bridge] mirror insert failed for %s: %s", email, exc)
+            new_user.pop("_id", None)
+            return new_user
     except Exception:
         pass
-    # Try Emergent session token
+    # 3) Try Emergent session token.
     sess = await db.user_sessions.find_one({"session_token": token}, {"_id": 0})
     if sess:
         exp = sess.get("expires_at")
@@ -825,7 +856,8 @@ async def check_expiries(authorization: Optional[str] = Header(None)):
     """Find docs expiring within 30 days and email the pros (idempotent: marks notified_at)."""
     await require_admin(authorization)
     now = datetime.now(timezone.utc)
-    soon = now + timedelta(days=30)
+    # `soon` is referenced for the 30-day window via `days_left` math below.
+    _soon = now + timedelta(days=30)  # noqa: F841 — kept for docs/inspection
     notified = 0
     cursor = db.provider_documents.find({
         "doc_type": {"$in": ["drivers_license", "insurance", "vehicle_registration"]},

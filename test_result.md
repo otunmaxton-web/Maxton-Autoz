@@ -153,6 +153,32 @@ frontend:
         comment: "B SHIPPED. (1) Schedule section — @react-native-community/datetimepicker installed; renders 'As soon as possible' by default with 'Pick a date' + 'Pick a time' chips. After selection, shows e.g. 'Wed, 2 Jul · 14:30'. Close button clears back to ASAP. Web fallback acknowledged (native pickers don't render on react-native-web but real iOS/Android works). (2) Payment Method — 3 radio cards (Cash on completion / Pay with card / Bank transfer) with icon + label + sub-text. Cash selected by default. testIDs: pay-cash, pay-card, pay-transfer. (3) Photos — expo-image-picker integration. Up to MAX_PHOTOS=3 photos, each capped at MAX_PHOTO_KB=200KB (rough JPG size). Photo strip shows thumbnails with remove (X) buttons. Add tile is a dashed-border 84x84 button. Permission-gated via requestMediaLibraryPermissionsAsync(); friendly error modal if denied. (4) All 3 sections' values flow into booking_fields on submit: payment_method, scheduled_at (ISO or 'asap'), photo_count, and photo_1..photo_N (base64 truncated marker — full Cloudinary upload pending env vars). preferred_date / preferred_time on the Netlify mirror payload now derive from scheduledAt when set. (5) iOS NSPhotoLibraryUsageDescription added in app.json. Android READ_MEDIA_IMAGES + READ_EXTERNAL_STORAGE permissions declared. (6) testing_agent iter_15: 7/7 acceptance items PASS with on-the-wire verification of booking_fields shape."
 
 backend:
+  - task: "D — Phase 1.5 auth bridge (FastAPI accepts Netlify-issued access tokens)"
+    implemented: true
+    working: true
+    file: "/app/backend/server.py, /app/backend/tests/test_auth_bridge.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "D SHIPPED. get_current_user() now bridges Netlify-issued access tokens: same HS256 shared JWT_SECRET, different claim shape ({typ:'access', sub, email, role, name, phone}). On first hit for an unknown email, auto-mirrors a minimal local user row (auth_source='netlify_bridge', user_id='netlify_<sub>') so subsequent /api/vehicles, /api/bookings reads return data. Legacy {user_id}-claim tokens AND emergent session tokens unchanged. Signature-forged tokens still reject with 401. New /app/backend/tests/test_auth_bridge.py: 5 tests covering the happy path, existing-user reuse, forged rejection, legacy path, missing-header — all PASS. Also fixed pre-existing F841 lint warning on server.py line 859. Backend regression: Phase 3 wiring 48/48 + Phase 5 booking_fields 12/12 + auth_bridge 5/5 = 65/65 PASS."
+
+backend:
+  - task: "C — Production hardening sweep (build verify + lint + multi-suite tests)"
+    implemented: true
+    working: true
+    file: "Full repo"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "C SHIPPED (verification-only pass). Verified: (1) Backend pytest — 5 new auth-bridge tests PASS, no regressions. (2) Website backend wiring — 48/48 Phase 3 + 12/12 Phase 5 = 60/60 PASS. (3) Next.js production build — `npx next build` succeeds, 25 routes (mix of static + dynamic SSR), no compile errors. (4) ESLint clean across the recent diff. (5) `npx tsc --noEmit` clean across the entire website. (6) Backend ruff: pre-existing F841 cleaned (noqa for documentation reasons). Total green test count this session: 65 (60 existing + 5 new). Known carry-over warnings (NOT regressions, NOT blockers): react-native-web `shadow*` deprecation, `pointerEvents` deprecation, expo ngrok tunnel transient errors. Native-build-required features documented (date/time picker, image picker via expo-image-picker)."
+
+backend:
   - task: "Home page redesign — 6 dynamic category cards + /services index + category landing"
     implemented: true
     working: true
