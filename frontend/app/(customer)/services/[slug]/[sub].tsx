@@ -67,6 +67,15 @@ export default function ServiceDetailScreen() {
   const [extras, setExtras] = useState<Record<string, string>>({});
   // Visual error state per-field after attempted submit.
   const [touched, setTouched] = useState(false);
+  // A.2 parity — track which FAQ rows are expanded (multiple allowed).
+  const [openFaqIds, setOpenFaqIds] = useState<Set<number>>(new Set());
+  const toggleFaq = (id: number) => {
+    setOpenFaqIds((p) => {
+      const n = new Set(p);
+      if (n.has(id)) n.delete(id); else n.add(id);
+      return n;
+    });
+  };
 
   const fields: BookingField[] = useMemo(() => {
     const raw = service?.booking_fields;
@@ -333,6 +342,72 @@ export default function ServiceDetailScreen() {
                   </View>
                 </View>
               ) : null}
+
+              {/* A.2 parity — FAQs accordion */}
+              {service.faqs && service.faqs.length > 0 ? (
+                <View style={{ marginTop: 28 }} testID="faqs-section">
+                  <Text style={styles.sectionLabel}>FREQUENTLY ASKED</Text>
+                  <View style={styles.faqCard}>
+                    {service.faqs.map((f) => {
+                      const isOpen = openFaqIds.has(f.id);
+                      return (
+                        <Pressable
+                          key={f.id}
+                          testID={`faq-${f.id}`}
+                          onPress={() => toggleFaq(f.id)}
+                          style={[styles.faqRow, isOpen && styles.faqRowOpen]}
+                        >
+                          <View style={styles.faqHead}>
+                            <Text style={styles.faqQ} numberOfLines={isOpen ? undefined : 2}>
+                              {f.question}
+                            </Text>
+                            <Ionicons
+                              name={isOpen ? "remove-circle" : "add-circle-outline"}
+                              size={20}
+                              color={isOpen ? colors.primary : colors.textDim}
+                            />
+                          </View>
+                          {isOpen ? <Text style={styles.faqA}>{f.answer}</Text> : null}
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : null}
+
+              {/* A.2 parity — Customer reviews */}
+              {service.review_count && service.review_count > 0 ? (
+                <View style={{ marginTop: 28 }} testID="reviews-section">
+                  <View style={styles.reviewsHead}>
+                    <Text style={styles.sectionLabel}>CUSTOMER REVIEWS</Text>
+                    <View style={styles.ratingPill}>
+                      <Ionicons name="star" size={12} color={colors.primary} />
+                      <Text style={styles.ratingValue}>{(service.avg_rating || 0).toFixed(1)}</Text>
+                      <Text style={styles.ratingCount}>· {service.review_count} review{service.review_count === 1 ? "" : "s"}</Text>
+                    </View>
+                  </View>
+                  <View style={{ gap: 10, marginTop: 6 }}>
+                    {(service.reviews || []).slice(0, 5).map((r) => (
+                      <View key={r.id} style={styles.reviewCard} testID={`review-${r.id}`}>
+                        <View style={styles.reviewHead}>
+                          <Text style={styles.reviewName}>{r.name}</Text>
+                          <View style={styles.reviewStars}>
+                            {[1, 2, 3, 4, 5].map((n) => (
+                              <Ionicons
+                                key={n}
+                                name={n <= r.rating ? "star" : "star-outline"}
+                                size={11}
+                                color={n <= r.rating ? colors.primary : colors.textMuted}
+                              />
+                            ))}
+                          </View>
+                        </View>
+                        <Text style={styles.reviewBody} numberOfLines={6}>{r.comment}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
             </>
           )}
         </ScrollView>
@@ -389,6 +464,25 @@ const styles = StyleSheet.create({
   optionTextActive: { color: colors.primary, fontWeight: "800" },
   fieldErrorBorder: { borderColor: colors.danger || "#c00" },
   fieldErrorText: { color: colors.danger || "#c00", fontSize: 11, fontWeight: "700" },
+
+  // A.2 parity — FAQ accordion
+  faqCard: { marginTop: 10, backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.borderSoft, overflow: "hidden" },
+  faqRow: { paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
+  faqRowOpen: { backgroundColor: colors.primarySoft },
+  faqHead: { flexDirection: "row", alignItems: "center", gap: 10 },
+  faqQ: { flex: 1, color: colors.text, fontSize: 13, fontWeight: "800", lineHeight: 18 },
+  faqA: { marginTop: 8, color: colors.textDim, fontSize: 12, lineHeight: 18 },
+
+  // A.2 parity — Reviews
+  reviewsHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" },
+  ratingPill: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 100, backgroundColor: colors.primarySoft },
+  ratingValue: { color: colors.primary, fontSize: 12, fontWeight: "900" },
+  ratingCount: { color: colors.textDim, fontSize: 11, fontWeight: "700" },
+  reviewCard: { backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.borderSoft, padding: 14 },
+  reviewHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  reviewName: { color: colors.text, fontSize: 13, fontWeight: "800", flex: 1 },
+  reviewStars: { flexDirection: "row", gap: 1 },
+  reviewBody: { marginTop: 6, color: colors.textDim, fontSize: 12, lineHeight: 18 },
 
   ctaBar: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, backgroundColor: colors.bg, borderTopWidth: 1, borderTopColor: colors.borderSoft },
   ctaBtn: { backgroundColor: colors.primary, paddingVertical: 14, borderRadius: 100, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 8 },

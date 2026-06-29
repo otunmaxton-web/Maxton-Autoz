@@ -152,6 +152,19 @@ frontend:
         agent: "main"
         comment: "B SHIPPED. (1) Schedule section — @react-native-community/datetimepicker installed; renders 'As soon as possible' by default with 'Pick a date' + 'Pick a time' chips. After selection, shows e.g. 'Wed, 2 Jul · 14:30'. Close button clears back to ASAP. Web fallback acknowledged (native pickers don't render on react-native-web but real iOS/Android works). (2) Payment Method — 3 radio cards (Cash on completion / Pay with card / Bank transfer) with icon + label + sub-text. Cash selected by default. testIDs: pay-cash, pay-card, pay-transfer. (3) Photos — expo-image-picker integration. Up to MAX_PHOTOS=3 photos, each capped at MAX_PHOTO_KB=200KB (rough JPG size). Photo strip shows thumbnails with remove (X) buttons. Add tile is a dashed-border 84x84 button. Permission-gated via requestMediaLibraryPermissionsAsync(); friendly error modal if denied. (4) All 3 sections' values flow into booking_fields on submit: payment_method, scheduled_at (ISO or 'asap'), photo_count, and photo_1..photo_N (base64 truncated marker — full Cloudinary upload pending env vars). preferred_date / preferred_time on the Netlify mirror payload now derive from scheduledAt when set. (5) iOS NSPhotoLibraryUsageDescription added in app.json. Android READ_MEDIA_IMAGES + READ_EXTERNAL_STORAGE permissions declared. (6) testing_agent iter_15: 7/7 acceptance items PASS with on-the-wire verification of booking_fields shape."
 
+frontend:
+  - task: "Mobile A.2 parity — Sub-service detail: FAQs accordion + Customer Reviews"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/(customer)/services/[slug]/[sub].tsx, /app/frontend/src/services/website.ts"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Closed the last gap from the Service Details acceptance criteria — the mobile sub-service detail page now renders the SAME A.2 sections that landed on the website in the prior session. (1) Extended ServiceDetail TypeScript type in /app/frontend/src/services/website.ts to include faqs[], reviews[], avg_rating, review_count, gallery_images[] so the type checker accepts the new fields returned by /api/service/:slug. (2) Added FAQs accordion section on [sub].tsx — collapsible cards backed by openFaqIds Set state, multi-open allowed, smooth +/− icon swap. Hidden when faqs[] is empty. (3) Added Customer Reviews section on [sub].tsx — shows a rating pill (avg + count) at the section head plus up to 5 reviews each with reviewer name, 1-5 star row (filled gold for earned), and the review body. Hidden when review_count is 0. (4) Styles added: faqCard/faqRow/faqQ/faqA, reviewsHead/ratingPill/reviewCard/reviewStars/reviewBody — consistent with the existing card aesthetic. ESLint clean on new code. Mobile [sub].tsx now reaches feature parity with the website detail page: hero/name/description/features/pricing/ETA + dynamic booking form + FAQs + Customer Reviews + Book Now CTA. Mobile Mechanic 10 sub-services + the Nigerian market data from last session light up automatically once Postgres is re-seeded."
+
 backend:
   - task: "Service catalog enrichment — Mobile Mechanic Nigerian market data"
     implemented: true

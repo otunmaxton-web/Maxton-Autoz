@@ -292,7 +292,26 @@ export type Subservice = {
   }[];
 };
 
-export type ServiceDetail = Subservice & { parent_name: string };
+export type ServiceDetail = Subservice & {
+  parent_name: string;
+  /** A.2 — admin-curated frequently asked questions. */
+  faqs?: { id: number; question: string; answer: string }[];
+  /** A.2 — approved customer reviews. */
+  reviews?: {
+    id: number;
+    name: string;
+    rating: number;
+    comment: string;
+    photo_url: string | null;
+    created_at: string;
+  }[];
+  /** A.2 — pre-computed average across approved reviews (1 decimal). */
+  avg_rating?: number;
+  /** A.2 — count of approved reviews. */
+  review_count?: number;
+  /** A.2 — multi-image gallery (Cloudinary URLs). */
+  gallery_images?: string[];
+};
 
 export const Catalog = {
   /** GET /api/services -> flat list of active categories. */
