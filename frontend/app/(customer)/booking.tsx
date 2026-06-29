@@ -1,8 +1,10 @@
 import { useEffect, useState, useMemo } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, TextInput, Modal, Platform } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, TextInput, Modal, Platform, Image } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
+import DateTimePicker from "@react-native-community/datetimepicker";
 import { api, colors, formatPrice, DEFAULT_LOCATION } from "@/src/api";
 import { track, FirebaseEvents } from "@/src/analytics";
 import { useAuth } from "@/src/context/AuthContext";
@@ -54,6 +56,20 @@ export default function Booking() {
   // sees the service-specific details immediately on the booking row.
   const [notes, setNotes] = useState<string>(typeof extras_labels === "string" ? extras_labels : "");
   const [busy, setBusy] = useState(false);
+
+  // B — Mobile booking polish: scheduling, payment method, optional photos.
+  // Defaults are "ASAP" (no date) + "Cash on completion" so a one-tap rescue
+  // (Emergency CTA flow) still works without any extra interaction.
+  const [scheduledAt, setScheduledAt] = useState<Date | null>(null);
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showTimePicker, setShowTimePicker] = useState(false);
+  type PayMethod = "cash" | "card" | "transfer";
+  const [payMethod, setPayMethod] = useState<PayMethod>("cash");
+  type Photo = { uri: string; base64: string };
+  const [photos, setPhotos] = useState<Photo[]>([]);
+  // Photo upload limits — keeps Netlify payloads bounded (each ~50KB base64).
+  const MAX_PHOTOS = 3;
+  const MAX_PHOTO_KB = 200;
 
   /**
    * Cross-platform confirmation banner. `Alert.alert` is a no-op on
@@ -116,6 +132,79 @@ export default function Booking() {
   const displayPrice = chosenSub ? chosenSub.price : service?.base_price;
   const displayEta = chosenSub ? chosenSub.eta_min : service?.eta_min;
 
+  // Insert/replace photos via the OS image picker. Each photo is stored as a
+  // base64 string in memory (small thumbnails). When Cloudinary keys are
+  // configured we'll swap this for a signed-upload pipeline.
+  const addPhoto = async () => {
+    if (photos.length >= MAX_PHOTOS) {
+      setFeedback({
+        kind: "error", title: "Photo limit reached",
+        message: `You can attach up to ${MAX_PHOTOS} photos per booking.`,
+        primary: { label: "OK", onPress: dismissFeedback },
+      });
+      return;
+    }
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      setFeedback({
+        kind: "error", title: "Photo access needed",
+        message: "Grant photo library access in Settings to attach images.",
+        primary: { label: "OK", onPress: dismissFeedback },
+      });
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"], quality: 0.55, base64: true, allowsEditing: false, exif: false,
+    });
+    if (result.canceled || !result.assets?.[0]) return;
+    const a = result.assets[0];
+    if (!a.base64) return;
+    const sizeKb = Math.ceil(a.base64.length * 0.75 / 1024); // rough JPG size
+    if (sizeKb > MAX_PHOTO_KB) {
+      setFeedback({
+        kind: "error", title: "Photo too large",
+        message: `Each photo must be under ${MAX_PHOTO_KB}KB. This one is ${sizeKb}KB. Try a smaller shot.`,
+        primary: { label: "OK", onPress: dismissFeedback },
+      });
+      return;
+    }
+    setPhotos((p) => [...p, { uri: a.uri, base64: `data:image/jpeg;base64,${a.base64}` }]);
+  };
+  const removePhoto = (idx: number) => setPhotos((p) => p.filter((_, i) => i !== idx));
+
+  const PAY_OPTIONS: { id: PayMethod; label: string; icon: keyof typeof Ionicons.glyphMap; sub: string }[] = [
+    { id: "cash", label: "Cash on completion", icon: "cash-outline", sub: "Pay the technician after the job is done" },
+    { id: "card", label: "Pay with card", icon: "card-outline", sub: "Secure online payment (Paystack)" },
+    { id: "transfer", label: "Bank transfer", icon: "swap-horizontal-outline", sub: "Bank details sent on confirmation" },
+  ];
+
+  const formatSchedule = (d: Date | null): string => {
+    if (!d) return "As soon as possible";
+    const day = d.toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short" });
+    const tm = d.toLocaleTimeString("en-NG", { hour: "2-digit", minute: "2-digit" });
+    return `${day} · ${tm}`;
+  };
+
+  const onPickDate = (_e: unknown, picked?: Date) => {
+    setShowDatePicker(Platform.OS === "ios"); // keep inline on iOS, dismiss on Android
+    if (picked) {
+      const base = scheduledAt || new Date();
+      const next = new Date(base);
+      next.setFullYear(picked.getFullYear(), picked.getMonth(), picked.getDate());
+      setScheduledAt(next);
+    }
+  };
+  const onPickTime = (_e: unknown, picked?: Date) => {
+    setShowTimePicker(Platform.OS === "ios");
+    if (picked) {
+      const base = scheduledAt || new Date();
+      const next = new Date(base);
+      next.setHours(picked.getHours(), picked.getMinutes(), 0, 0);
+      setScheduledAt(next);
+    }
+  };
+  const clearSchedule = () => setScheduledAt(null);
+
   const confirm = async () => {
     if (subservices.length > 0 && !selectedSub) {
       setFeedback({
@@ -135,6 +224,21 @@ export default function Booking() {
       if (extras_json) {
         try { const p = JSON.parse(String(extras_json)); if (p && typeof p === "object" && !Array.isArray(p)) parsedExtras = p; } catch {}
       }
+
+      // B — Mobile booking polish: pack scheduling, payment method, and
+      // (optionally) up to MAX_PHOTOS small base64 thumbnails into the
+      // booking_fields JSON so they reach the dispatcher console + Postgres.
+      const polishFields: Record<string, string> = {
+        ...(parsedExtras || {}),
+        payment_method: payMethod,
+        scheduled_at: scheduledAt ? scheduledAt.toISOString() : "asap",
+        photo_count: String(photos.length),
+      };
+      photos.slice(0, MAX_PHOTOS).forEach((p, i) => {
+        // Truncate to a short marker for now — full Cloudinary upload TBD when
+        // CLOUDINARY_CLOUD_NAME / UPLOAD_PRESET arrive on Netlify.
+        polishFields[`photo_${i + 1}`] = p.base64.slice(0, 240);
+      });
 
       // Phase 2b — dual-write strategy (resilient against the Phase 1 auth gap):
       //   1. POST to legacy FastAPI /bookings → unlocks mock GPS dispatch + tracking.
@@ -179,10 +283,12 @@ export default function Booking() {
           location_address: DEFAULT_LOCATION.address,
           notes,
           emergency: emergency === "1",
-          ...(parsedExtras ? { booking_fields: parsedExtras } : {}),
+          ...(scheduledAt ? { scheduled_at: scheduledAt.toISOString() } : {}),
+          payment_method: payMethod,
+          booking_fields: polishFields,
         }),
         netlifyPayload
-          ? WebsiteBookings.create(netlifyPayload).then((r) => ({ data: r }))
+          ? WebsiteBookings.create({ ...netlifyPayload, booking_fields: polishFields, preferred_date: scheduledAt ? scheduledAt.toISOString().slice(0, 10) : netlifyPayload.preferred_date, preferred_time: scheduledAt ? scheduledAt.toTimeString().slice(0, 5) : netlifyPayload.preferred_time }).then((r) => ({ data: r }))
           : Promise.reject(new Error("no_netlify_payload")),
       ]);
 
@@ -332,6 +438,115 @@ export default function Booking() {
             })}
           </View>
         )}
+
+        {/* B — Schedule (date + time) */}
+        <Text style={styles.sectionTitle}>When do you need help?</Text>
+        <View style={styles.outerWrap}>
+          <View style={styles.polishCard}>
+            <View style={styles.polishRow}>
+              <Ionicons name="calendar-outline" size={18} color={colors.primary} />
+              <Text style={styles.polishTitle}>{formatSchedule(scheduledAt)}</Text>
+              {scheduledAt ? (
+                <TouchableOpacity onPress={clearSchedule} testID="clear-schedule" hitSlop={8}>
+                  <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+                </TouchableOpacity>
+              ) : null}
+            </View>
+            <View style={styles.scheduleBtns}>
+              <TouchableOpacity testID="pick-date" onPress={() => setShowDatePicker(true)} style={styles.scheduleBtn}>
+                <Ionicons name="calendar" size={14} color={colors.primary} />
+                <Text style={styles.scheduleBtnText}>{scheduledAt ? "Change date" : "Pick a date"}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity testID="pick-time" onPress={() => setShowTimePicker(true)} style={styles.scheduleBtn}>
+                <Ionicons name="time" size={14} color={colors.primary} />
+                <Text style={styles.scheduleBtnText}>{scheduledAt ? "Change time" : "Pick a time"}</Text>
+              </TouchableOpacity>
+            </View>
+            {showDatePicker ? (
+              <DateTimePicker
+                value={scheduledAt || new Date()}
+                mode="date"
+                minimumDate={new Date()}
+                onChange={onPickDate}
+                testID="datetime-date"
+              />
+            ) : null}
+            {showTimePicker ? (
+              <DateTimePicker
+                value={scheduledAt || new Date()}
+                mode="time"
+                onChange={onPickTime}
+                testID="datetime-time"
+              />
+            ) : null}
+          </View>
+        </View>
+
+        {/* B — Payment method */}
+        <Text style={styles.sectionTitle}>Payment method</Text>
+        <View style={styles.outerWrap}>
+          <View style={[styles.polishCard, { gap: 8 }]}>
+            {PAY_OPTIONS.map((opt) => {
+              const active = payMethod === opt.id;
+              return (
+                <TouchableOpacity
+                  key={opt.id}
+                  testID={`pay-${opt.id}`}
+                  onPress={() => setPayMethod(opt.id)}
+                  activeOpacity={0.7}
+                  style={[styles.payRow, active && styles.payRowActive]}
+                >
+                  <View style={[styles.payIcon, active && styles.payIconActive]}>
+                    <Ionicons name={opt.icon} size={18} color={active ? colors.onPrimary : colors.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.payLabel}>{opt.label}</Text>
+                    <Text style={styles.paySub}>{opt.sub}</Text>
+                  </View>
+                  <View style={[styles.radioOuter, active && styles.radioOuterActive]}>
+                    {active ? <View style={styles.radioInner} /> : null}
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* B — Photos */}
+        <Text style={styles.sectionTitle}>Photos (optional)</Text>
+        <View style={styles.outerWrap}>
+          <View style={styles.polishCard}>
+            <Text style={styles.photosHint}>
+              Up to {MAX_PHOTOS} photos help the technician prepare. Keep them under {MAX_PHOTO_KB}KB each.
+            </Text>
+            <View style={styles.photoStrip}>
+              {photos.map((p, i) => (
+                <View key={i} style={styles.photoThumb}>
+                  <Image source={{ uri: p.uri }} style={styles.photoImg} />
+                  <TouchableOpacity
+                    testID={`remove-photo-${i}`}
+                    onPress={() => removePhoto(i)}
+                    style={styles.photoRemove}
+                    hitSlop={6}
+                  >
+                    <Ionicons name="close" size={12} color="#fff" />
+                  </TouchableOpacity>
+                </View>
+              ))}
+              {photos.length < MAX_PHOTOS ? (
+                <TouchableOpacity
+                  testID="add-photo"
+                  onPress={addPhoto}
+                  activeOpacity={0.7}
+                  style={styles.photoAdd}
+                >
+                  <Ionicons name="add" size={26} color={colors.primary} />
+                  <Text style={styles.photoAddText}>Add</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          </View>
+        </View>
 
         {/* Pickup location */}
         <Text style={styles.sectionTitle}>Pickup location</Text>
@@ -504,7 +719,27 @@ const styles = StyleSheet.create({
   modalMsg: { color: colors.textDim, fontSize: 14, textAlign: "center", lineHeight: 20, marginTop: 8 },
   modalActions: { flexDirection: "row", gap: 10, marginTop: 18, width: "100%" },
   modalBtn: { flex: 1, paddingVertical: 12, borderRadius: 100, alignItems: "center", justifyContent: "center" },
-  modalBtnGhost: { backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.borderSoft },
-  modalBtnPrimary: { backgroundColor: colors.primary },
-  modalBtnText: { fontSize: 14, fontWeight: "800", letterSpacing: 0.3 },
+  // B — Mobile booking polish (Schedule + Payment + Photos)
+  polishCard: { backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.borderSoft, padding: 16, gap: 12 },
+  polishRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  polishTitle: { flex: 1, color: colors.text, fontSize: 14, fontWeight: "800" },
+  scheduleBtns: { flexDirection: "row", gap: 8 },
+  scheduleBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 10, borderRadius: 100, backgroundColor: colors.primarySoft },
+  scheduleBtnText: { color: colors.primary, fontSize: 12, fontWeight: "800" },
+  payRow: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 12, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.borderSoft },
+  payRowActive: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+  payIcon: { width: 36, height: 36, borderRadius: 10, justifyContent: "center", alignItems: "center", backgroundColor: colors.primarySoft },
+  payIconActive: { backgroundColor: colors.primary },
+  payLabel: { color: colors.text, fontSize: 14, fontWeight: "800" },
+  paySub: { color: colors.textDim, fontSize: 11, marginTop: 1 },
+  radioOuter: { width: 18, height: 18, borderRadius: 100, borderWidth: 2, borderColor: colors.borderSoft, justifyContent: "center", alignItems: "center" },
+  radioOuterActive: { borderColor: colors.primary },
+  radioInner: { width: 8, height: 8, borderRadius: 100, backgroundColor: colors.primary },
+  photosHint: { color: colors.textDim, fontSize: 12, lineHeight: 17 },
+  photoStrip: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  photoThumb: { width: 84, height: 84, borderRadius: 10, overflow: "hidden", position: "relative" },
+  photoImg: { width: "100%", height: "100%" },
+  photoRemove: { position: "absolute", top: 4, right: 4, width: 20, height: 20, borderRadius: 100, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "center", alignItems: "center" },
+  photoAdd: { width: 84, height: 84, borderRadius: 10, borderWidth: 2, borderColor: colors.borderSoft, borderStyle: "dashed", justifyContent: "center", alignItems: "center", gap: 2 },
+  photoAddText: { color: colors.primary, fontSize: 11, fontWeight: "700" },
 });

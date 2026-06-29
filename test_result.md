@@ -103,6 +103,19 @@
 #====================================================================================================
 
 frontend:
+  - task: "Mobile audit — enforce nav contract + Notifications tab"
+    implemented: true
+    working: "NA"
+    file: "app/(customer)/home.tsx, app/(customer)/_layout.tsx, app/(customer)/notifications.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Mobile nav contract closed. (1) Home Emergency CTA + 4 Quick Tiles (Tow/Battery/Tire/Mechanic) now route to /(customer)/services/[slug] (category landing) instead of directly to /booking — enforces 'Home → Category → Sub-Service → Detail → Booking'. Quick Tiles updated to use category slugs (light_duty_tow, battery_service, tire_change, mobile_mechanic) matching the website catalog. Lockout removed from the quick set since it's a sub-service of mobile_mechanic now. (2) New bottom-nav tab: Notifications (Inbox) — 5 tabs total: Home / AI Help / History / Inbox / Account. Backed by /app/(customer)/notifications.tsx — clean inbox UI driven from booking status changes (completed/cancelled/in_progress/pending tones+icons), tap row → /tracking. Friendly empty state. Pull-to-refresh. (3) Browse Services list on home was already correct (6 categories only, no sub-service leaks). (4) Lint clean across home.tsx, _layout.tsx, notifications.tsx."
+
+frontend:
   - task: "Phase 5 Booking Intelligence — Dynamic Service Detail Form"
     implemented: true
     working: "NA"

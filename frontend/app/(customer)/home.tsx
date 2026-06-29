@@ -43,11 +43,23 @@ function greetingWord() {
   return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
 
-const QUICK_ACTIONS: { id: string; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { id: "tow_light", label: "Tow", icon: "car-sport-outline" },
-  { id: "battery_boost", label: "Battery", icon: "battery-charging-outline" },
-  { id: "tire_change", label: "Tire", icon: "disc-outline" },
-  { id: "lockout", label: "Lockout", icon: "lock-closed-outline" },
+/**
+ * Quick rescue shortcuts on the home screen. Per the navigation contract
+ * (Home → Category → Sub-Service → Detail → Booking) these tiles route to
+ * the relevant CATEGORY LANDING, not directly to a booking. The category
+ * page surfaces the sub-services where the customer picks one to actually
+ * book — keeping a clean "category cards on home, only sub-services bookable"
+ * hierarchy.
+ *
+ * Each tile's `slug` matches a top-level category slug in the website
+ * catalog (parent_slug IS NULL). The legacy FastAPI ID is kept as a fallback
+ * label only.
+ */
+const QUICK_ACTIONS: { slug: string; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { slug: "light_duty_tow", label: "Tow", icon: "car-sport-outline" },
+  { slug: "battery_service", label: "Battery", icon: "battery-charging-outline" },
+  { slug: "tire_change", label: "Tire", icon: "disc-outline" },
+  { slug: "mobile_mechanic", label: "Mechanic", icon: "construct-outline" },
 ];
 
 export default function Home() {
@@ -105,6 +117,15 @@ export default function Home() {
   const goBook = (id: string, emergency = false) =>
     router.push({ pathname: "/(customer)/booking", params: { serviceId: id, ...(emergency ? { emergency: "1" } : {}) } });
 
+  /**
+   * Navigate to a category landing page so the customer can pick a specific
+   * sub-service. This enforces the Home → Category → Sub-Service → Detail →
+   * Booking contract instead of one-tapping straight into a booking with a
+   * generic legacy service id.
+   */
+  const goCategory = (slug: string) =>
+    router.push({ pathname: "/(customer)/services/[slug]", params: { slug } });
+
   const relTime = (iso?: string) => {
     if (!iso) return "";
     const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
@@ -145,9 +166,11 @@ export default function Home() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.textDim} />}
         showsVerticalScrollIndicator={false}
       >
-        {/* 2. Emergency Request CTA */}
+        {/* 2. Emergency Request CTA — routes to the Light Duty Tow category
+            landing so the user picks the right tow sub-service (Local Tow,
+            Highway Tow, etc.) before booking. */}
         <View style={styles.outerWrap}>
-          <TouchableOpacity testID="request-tow-cta" onPress={() => goBook("tow_light", true)} activeOpacity={0.9} style={styles.ctaCard}>
+          <TouchableOpacity testID="request-tow-cta" onPress={() => goCategory("light_duty_tow")} activeOpacity={0.9} style={styles.ctaCard}>
             <View style={styles.ctaIcon}><Ionicons name="warning" size={22} color={colors.onPrimary} /></View>
             <View style={{ flex: 1 }}>
               <Text style={styles.ctaTitle}>Request towing now</Text>
@@ -156,10 +179,12 @@ export default function Home() {
             <Ionicons name="chevron-forward" size={22} color="rgba(255,255,255,0.85)" />
           </TouchableOpacity>
 
-          {/* 3. Quick Service Buttons */}
+          {/* 3. Quick Service shortcuts — open the relevant category landing
+              so the customer can pick the exact sub-service. Per the nav
+              contract: only sub-services are bookable, not the category. */}
           <View style={styles.quickRow}>
             {QUICK_ACTIONS.map(q => (
-              <TouchableOpacity key={q.id} testID={`quick-${q.id}`} onPress={() => goBook(q.id)} activeOpacity={0.7} style={styles.quickTile}>
+              <TouchableOpacity key={q.slug} testID={`quick-${q.slug}`} onPress={() => goCategory(q.slug)} activeOpacity={0.7} style={styles.quickTile}>
                 <View style={styles.quickIcon}><Ionicons name={q.icon} size={20} color={colors.primary} /></View>
                 <Text style={styles.quickLabel}>{q.label}</Text>
               </TouchableOpacity>
