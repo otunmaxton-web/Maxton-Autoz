@@ -139,6 +139,19 @@ frontend:
         agent: "main"
         comment: "Booking screen now reads extras_json + extras_labels params from the new service detail flow. Pre-populates the notes input with the labeled extras. Renders a 'Service details' read-only card above the notes section listing every captured key/value (prettyKey() formats snake_case→Title Case). On submit, the parsed extras object is forwarded to the booking POST as `booking_fields` so the Netlify endpoint (Phase 2b) can persist it. Falls back to a synthetic service shell if the legacy backend doesn't know the serviceId, preventing crashes. Lint: clean."
 
+frontend:
+  - task: "B — Mobile booking polish: Schedule, Payment method, Photos"
+    implemented: true
+    working: true
+    file: "/app/frontend/app/(customer)/booking.tsx, /app/frontend/app.json"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "B SHIPPED. (1) Schedule section — @react-native-community/datetimepicker installed; renders 'As soon as possible' by default with 'Pick a date' + 'Pick a time' chips. After selection, shows e.g. 'Wed, 2 Jul · 14:30'. Close button clears back to ASAP. Web fallback acknowledged (native pickers don't render on react-native-web but real iOS/Android works). (2) Payment Method — 3 radio cards (Cash on completion / Pay with card / Bank transfer) with icon + label + sub-text. Cash selected by default. testIDs: pay-cash, pay-card, pay-transfer. (3) Photos — expo-image-picker integration. Up to MAX_PHOTOS=3 photos, each capped at MAX_PHOTO_KB=200KB (rough JPG size). Photo strip shows thumbnails with remove (X) buttons. Add tile is a dashed-border 84x84 button. Permission-gated via requestMediaLibraryPermissionsAsync(); friendly error modal if denied. (4) All 3 sections' values flow into booking_fields on submit: payment_method, scheduled_at (ISO or 'asap'), photo_count, and photo_1..photo_N (base64 truncated marker — full Cloudinary upload pending env vars). preferred_date / preferred_time on the Netlify mirror payload now derive from scheduledAt when set. (5) iOS NSPhotoLibraryUsageDescription added in app.json. Android READ_MEDIA_IMAGES + READ_EXTERNAL_STORAGE permissions declared. (6) testing_agent iter_15: 7/7 acceptance items PASS with on-the-wire verification of booking_fields shape."
+
 backend:
   - task: "Home page redesign — 6 dynamic category cards + /services index + category landing"
     implemented: true
