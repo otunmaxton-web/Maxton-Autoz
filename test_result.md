@@ -153,6 +153,19 @@ frontend:
         comment: "B SHIPPED. (1) Schedule section — @react-native-community/datetimepicker installed; renders 'As soon as possible' by default with 'Pick a date' + 'Pick a time' chips. After selection, shows e.g. 'Wed, 2 Jul · 14:30'. Close button clears back to ASAP. Web fallback acknowledged (native pickers don't render on react-native-web but real iOS/Android works). (2) Payment Method — 3 radio cards (Cash on completion / Pay with card / Bank transfer) with icon + label + sub-text. Cash selected by default. testIDs: pay-cash, pay-card, pay-transfer. (3) Photos — expo-image-picker integration. Up to MAX_PHOTOS=3 photos, each capped at MAX_PHOTO_KB=200KB (rough JPG size). Photo strip shows thumbnails with remove (X) buttons. Add tile is a dashed-border 84x84 button. Permission-gated via requestMediaLibraryPermissionsAsync(); friendly error modal if denied. (4) All 3 sections' values flow into booking_fields on submit: payment_method, scheduled_at (ISO or 'asap'), photo_count, and photo_1..photo_N (base64 truncated marker — full Cloudinary upload pending env vars). preferred_date / preferred_time on the Netlify mirror payload now derive from scheduledAt when set. (5) iOS NSPhotoLibraryUsageDescription added in app.json. Android READ_MEDIA_IMAGES + READ_EXTERNAL_STORAGE permissions declared. (6) testing_agent iter_15: 7/7 acceptance items PASS with on-the-wire verification of booking_fields shape."
 
 backend:
+  - task: "Service catalog enrichment — Mobile Mechanic Nigerian market data"
+    implemented: true
+    working: true
+    file: "/app/website-netlify/lib/service-seed.ts"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Enriched the 4 Mobile Mechanic sub-services explicitly called out in the Nigerian-market data spec — bringing pricing bands and feature lists in line with the user's exact requirements. (1) Car Detailing — min/max raised to ₦15K-150K (was 25K-150K); 8 features rewritten to: Exterior Wash, Interior Detailing, Vacuum Cleaning, Engine Bay Cleaning, Wax Polish, Ceramic Coating, Leather Conditioning, Dashboard Restoration. (2) Fleet Maintenance — description expanded to explicitly name Corporate fleets / Logistics companies / Ride-hailing vehicles / Delivery vans / Government fleets as target customers; 6 features now: Preventive Maintenance, Scheduled Servicing, Engine Diagnostics, Repairs, Vehicle Inspections, Maintenance Reporting. Pricing remains custom_quote=true. (3) Pre-Purchase Inspection — price band raised to ₦40K-80K (was 25K-60K); description now explicitly markets '120+ point inspection'; 10 features list the inspection categories: Engine, Transmission, Suspension, Chassis, Accident History, Electrical System, OBD Computer Scan, Interior, Exterior, Test Drive. (4) Auto Consulting — price band kept ₦15K-50K but min adjusted to ₦15K (was 10K); 6 features reordered to match the spec exactly: Vehicle Buying Advice, Vehicle Import Consultation, Insurance Consultation, Repair Consultation, Fleet Management Consultation, Maintenance Planning. The remaining 6 Mobile Mechanic sub-services (Roadside Assistance, Vehicle Inspection, Engine Diagnostics, Brake Service, Suspension Service, Oil Change) were already populated correctly. Verification: ESLint clean, Next.js build succeeds, backend regression 48/48 + 12/12 = 60/60 PASS. Data lands in production via the existing Admin CMS 'Re-seed catalog' button (POST /api/admin/services/seed) — no schema migration needed since service_features + services columns already support this data. No hardcoding remains anywhere; both the website and mobile app fetch this via the existing /api/services + /api/service/:slug endpoints."
+
+backend:
   - task: "Admin CMS UI — Gallery editor, FAQs editor, Review moderation panel"
     implemented: true
     working: true
