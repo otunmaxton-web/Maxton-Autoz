@@ -21,7 +21,7 @@
  */
 import { useEffect, useState, useCallback, useMemo } from "react";
 import {
-  View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet,
+  View, Text, TouchableOpacity, ScrollView, StyleSheet,
   RefreshControl, Platform, Image, ImageBackground,
 } from "react-native";
 import { useRouter } from "expo-router";
@@ -86,7 +86,10 @@ export default function Home() {
   const [vehicle, setVehicle] = useState<PrimaryVehicle | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [query, setQuery] = useState("");
+  // Static query — no longer filtered on-screen because search now routes
+  // to the AI Assistant. Kept as `""` so the existing filter logic below
+  // remains a no-op without further refactor.
+  const query = "";
 
   const load = useCallback(async () => {
     try {
@@ -191,23 +194,19 @@ export default function Home() {
           <Text style={styles.name}>{firstName}.</Text>
           <Text style={styles.heroSub}>What can we fix for you today?</Text>
 
-          <View style={styles.searchWrap}>
-            <Ionicons name="search" size={18} color={T.ink500} />
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder="What service do you need today?"
-              placeholderTextColor={T.ink400}
-              style={styles.searchInput}
-              returnKeyType="search"
-              testID="home-search"
-            />
-            {query ? (
-              <TouchableOpacity onPress={() => setQuery("")} testID="home-search-clear">
-                <Ionicons name="close-circle" size={18} color={T.ink400} />
-              </TouchableOpacity>
-            ) : null}
-          </View>
+          {/* Compact search → routes to AI Assistant (tap-to-launch shortcut). */}
+          <TouchableOpacity
+            onPress={() => router.push("/(customer)/diagnose")}
+            activeOpacity={0.85}
+            style={styles.searchWrap}
+            testID="home-search"
+          >
+            <Ionicons name="sparkles" size={15} color={T.navy} />
+            <Text style={styles.searchPlaceholder} numberOfLines={1}>Ask the AI assistant…</Text>
+            <View style={styles.searchArrow}>
+              <Ionicons name="arrow-forward" size={13} color={T.white} />
+            </View>
+          </TouchableOpacity>
         </SafeAreaView>
 
         {/* ── 2. Active booking strip ──────────────────────────────────── */}
@@ -414,15 +413,21 @@ const styles = StyleSheet.create({
   name: { color: T.white, fontSize: 38, fontWeight: "900", letterSpacing: -1.4, marginTop: 2 },
   heroSub: { color: "rgba(255,255,255,0.74)", fontSize: 14, marginTop: 6, fontWeight: "500" },
   searchWrap: {
-    flexDirection: "row", alignItems: "center", gap: 10,
-    backgroundColor: T.white, borderRadius: 16, paddingHorizontal: 16, height: 54, marginTop: 22,
+    flexDirection: "row", alignItems: "center", gap: 8,
+    backgroundColor: T.white, borderRadius: 100,
+    paddingLeft: 14, paddingRight: 5, height: 38,
+    alignSelf: "flex-start", marginTop: 20, minWidth: 220, maxWidth: "92%",
     ...Platform.select({
-      ios: { shadowColor: "#000", shadowOpacity: 0.14, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } },
-      android: { elevation: 6 },
+      ios: { shadowColor: "#000", shadowOpacity: 0.10, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+      android: { elevation: 4 },
       default: {},
     }),
   },
-  searchInput: { flex: 1, color: T.ink700, fontSize: 14, paddingVertical: 0 },
+  searchPlaceholder: { flex: 1, color: T.ink500, fontSize: 12.5, fontWeight: "600" },
+  searchArrow: {
+    width: 28, height: 28, borderRadius: 14, backgroundColor: T.navy,
+    alignItems: "center", justifyContent: "center",
+  },
 
   /* Active booking strip */
   activeStrip: {
