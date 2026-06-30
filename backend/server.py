@@ -348,7 +348,25 @@ def password_reset_email_html(name: str, reset_link: str) -> str:
 
 
 # --- Services catalog (Nigeria pricing, stored in kobo) ---
+# CANONICAL SLUGS: must match website seed (/app/website-netlify/lib/service-seed.ts).
+# Legacy aliases (mechanic / tow_light / tow_heavy / etc.) are kept as duplicate
+# entries so older mobile builds continue to book successfully.
 SERVICES = [
+    # ─── Website canonical slugs ──────────────────────────────────────
+    {"id": "mobile_mechanic", "name": "Mobile Mechanic", "category": "mechanic", "icon": "wrench", "base_price": 2000000, "eta_min": 35, "desc": "Certified mechanic at your location", "subservices": [
+        {"id": "mm_vehicle_inspection", "name": "Vehicle Inspection", "desc": "60-point inspection + written report", "price": 2500000, "market_low": 2000000, "market_high": 4500000, "eta_min": 60},
+        {"id": "mm_engine_diagnostics", "name": "Engine Diagnostics", "desc": "OBD-II scan + expert analysis", "price": 2000000, "market_low": 1500000, "market_high": 3500000, "eta_min": 45},
+        {"id": "mm_brake_service", "name": "Brake Service", "desc": "Pads, rotors and brake fluid", "price": 3500000, "market_low": 2500000, "market_high": 8500000, "eta_min": 90},
+        {"id": "mm_suspension_service", "name": "Suspension Service", "desc": "Shocks, struts, ball joints", "price": 4500000, "market_low": 3000000, "market_high": 12000000, "eta_min": 120},
+        {"id": "mm_fleet_maintenance", "name": "Fleet Maintenance", "desc": "Custom quote for corporate fleets", "price": 0, "market_low": 0, "market_high": 0, "eta_min": 0},
+    ]},
+    {"id": "light_duty_tow", "name": "Light Duty Tow", "category": "tow", "icon": "truck", "base_price": 1800000, "eta_min": 25, "desc": "Sedan / SUV / pickup towing within Lagos"},
+    {"id": "heavy_duty_tow", "name": "Heavy Duty Tow", "category": "tow", "icon": "truck", "base_price": 5500000, "eta_min": 40, "desc": "Trucks, buses, heavy equipment"},
+    {"id": "tire_change", "name": "Tire Change", "category": "tire", "icon": "circle", "base_price": 1000000, "eta_min": 20, "desc": "Tire replacement, rotation, balancing"},
+    {"id": "battery_service", "name": "Battery Service", "category": "battery", "icon": "battery-charging", "base_price": 700000, "eta_min": 15, "desc": "Boost, test, or replace your battery"},
+    {"id": "car_rental_fleet", "name": "Car Rental Fleet", "category": "rental", "icon": "car", "base_price": 1500000, "eta_min": 45, "desc": "Sedans, SUVs, pickups, luxury, vans"},
+
+    # ─── Legacy aliases (kept for older mobile builds) ────────────────
     {"id": "mechanic", "name": "Mobile Mechanic", "category": "mechanic", "icon": "wrench", "base_price": 2000000, "eta_min": 35, "desc": "Certified mechanic at your location", "subservices": [
         {"id": "mech_inspection", "name": "Inspection", "desc": "Full vehicle inspection & report", "price": 800000, "market_low": 500000, "market_high": 1000000, "eta_min": 30},
         {"id": "mech_diagnostic", "name": "Diagnostic", "desc": "OBD-II computer scan + fault analysis", "price": 1500000, "market_low": 1000000, "market_high": 2000000, "eta_min": 35},
@@ -357,7 +375,6 @@ SERVICES = [
     ]},
     {"id": "tow_light", "name": "Light-Duty Tow", "category": "tow", "icon": "truck", "base_price": 1800000, "eta_min": 25, "desc": "Standard car towing within Lagos (up to 15 km)"},
     {"id": "tow_heavy", "name": "Heavy-Duty Tow", "category": "tow", "icon": "truck", "base_price": 5500000, "eta_min": 40, "desc": "Trucks, SUVs, and heavy vehicles"},
-    {"id": "tire_change", "name": "Tire Change", "category": "tire", "icon": "circle", "base_price": 1000000, "eta_min": 20, "desc": "Flat tire replacement with spare"},
     {"id": "battery_boost", "name": "Battery Boost", "category": "battery", "icon": "battery-charging", "base_price": 700000, "eta_min": 15, "desc": "Jump start your dead battery"},
     {"id": "car_rental", "name": "Car Rental", "category": "rental", "icon": "car", "base_price": 1500000, "eta_min": 45, "desc": "On-demand car rental — daily / hourly", "subservices": [
         {"id": "rental_sedan", "name": "Sedan / Car", "desc": "Compact sedan (Toyota Corolla / Honda Civic class)", "price": 1500000, "market_low": 1200000, "market_high": 2500000, "eta_min": 45},

@@ -1,0 +1,47 @@
+{
+  "summary": "Mobile↔Website catalog parity tested on Expo web preview (mobile viewport). Scenarios 1, 2, 3, 4 PASS for the mobile_mechanic flow. Scenarios 5, 6, 7 FAIL because production https://maxtonautoz.com/api/services/{slug} is in 'source: seed_fallback' mode and returns Mobile Mechanic data for EVERY slug (light_duty_tow, battery_service, car_rental_fleet, etc). /api/service/{slug} likewise returns the mobile_mechanic CATEGORY for any sub slug. The mobile catalog client normalises both shapes correctly — the failure is upstream (website Netlify function falling back to a broken seed because Postgres is unreachable or seed loader returns first item only). Scenario 8 rental card surfaces wrong chips (mm_* subservices) for the same reason. Scenario 9 (mechanic onboarding) shows a RED-SCREEN React error: 'Maximum update depth exceeded' — specialty chips never render; 0 testIDs found. Home page itself loads cleanly and no legacy 'Lockout' tile appears. Several non-blocking console warnings: 'shadow*' style props deprecated; props.pointerEvents deprecated. No deprecated expo packages detected in tested screens.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "https://maxtonautoz.com/api/services/{slug}", "issue": "Returns source:'seed_fallback' with mobile_mechanic data for ANY slug (light_duty_tow, battery_service, car_rental_fleet, tire_change, heavy_duty_tow). Postgres appears unreachable from prod Netlify functions OR seed-fallback handler ignores the slug param and always returns the first category.", "priority": "CRITICAL"},
+      {"endpoint": "https://maxtonautoz.com/api/service/{slug}", "issue": "Returns the parent category (mobile_mechanic) instead of the requested subservice. Detail page for any sub slug (e.g. ldt_sedan_tow, mm_vehicle_inspection) shows Mobile Mechanic description + base_price_kobo=null.", "priority": "CRITICAL"}
+    ],
+    "minor": [
+      {"endpoint": "/api/vehicles, /api/bookings (legacy FastAPI)", "issue": "401 from unauthenticated home load — already expected for guest preview, but pollutes console."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "(mechanic)/onboarding.tsx", "issue": "RED-SCREEN React error: 'Maximum update depth exceeded. This can happen when a component repeatedly calls setState inside componentWillUpdate or componentDidUpdate.' Page redirects to /onboarding (auth gate) and infinite-loop renders; SPECIALTY chips never mount — every [data-testid=\"specialty-*\"] count=0. Likely caused by a route guard / useEffect dependency in the (mechanic) layout, not the onboarding screen itself.", "testID": "mechanic-onboarding", "priority": "HIGH"},
+      {"component": "(customer)/services/[slug].tsx", "issue": "When upstream catalog returns the wrong category, the page still confidently shows the Mobile Mechanic hero on /services/light_duty_tow, /services/battery_service, /services/car_rental_fleet. No mismatch guard: if r.category.slug !== requested slug, show a 'temporarily unavailable' state instead of misleading content.", "testID": "category-{slug}", "priority": "HIGH"},
+      {"component": "home.tsx rental card", "issue": "Chips show Mobile Mechanic subservices (Roadside Assistance, Vehicle Inspection, …) under 'Car Rental Fleet' because Catalog.category('car_rental_fleet') returns mm subservices. Same upstream cause; client should guard against subservice.parent_slug mismatch.", "testID": "rental-card", "priority": "HIGH"}
+    ],
+    "integration_issues": [
+      {"flow": "Home → Category (light_duty_tow / battery_service / car_rental_fleet) → Sub → Booking", "issue": "Entire flow visually points users into Mobile Mechanic sub-services regardless of which category they tapped. Catalog parity is broken end-to-end for 5 of 6 categories.", "affected_testIDs": ["category-light_duty_tow", "category-battery_service", "category-car_rental_fleet", "category-tire_change", "category-heavy_duty_tow"]},
+      {"flow": "Booking screen via website service_slug", "issue": "Catalog.service(slug) returns parent category shape (no base_price_kobo, no estimated_duration_min), so the booking summary shows '₦0' / '~0 min' for any non-mm sub. Confirmed via the live booking screenshot when arriving from a non-mm sub."}
+    ],
+    "design_issues": [
+      {"screen": "global", "issues": ["'shadow*' style props deprecated warnings repeated many times. Migrate to boxShadow.", "props.pointerEvents deprecated. Move to style.pointerEvents."]}
+    ],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/test_reports/iteration_18.json"],
+  "action_items": [
+    "FIX the production website API: /api/services/{slug} and /api/service/{slug} must honour the slug parameter. Currently they return source:'seed_fallback' = mobile_mechanic for every slug. Likely fixes: (a) ensure NETLIFY_DATABASE_URL is set in production, (b) fix the seed-fallback handler in /app/website-netlify to filter by slug instead of returning seed[0].",
+    "Add a client-side guard in services/[slug].tsx: if `r.category.slug !== requested slug` OR subservices[0].parent_slug !== slug → show 'Catalog temporarily unavailable, please retry' instead of rendering Mobile Mechanic content under a different category title.",
+    "Add the same guard inside home.tsx rentalSubs effect — only set chips when sub.parent_slug === 'car_rental_fleet'.",
+    "Debug the (mechanic)/onboarding 'Maximum update depth exceeded' red-screen. Inspect the (mechanic)/_layout.tsx auth-gate effect; suspect a setState in an effect whose dependency array includes the value it sets. The unauthenticated redirect to /onboarding is likely triggering a render loop. Onboarding itself looks clean; bug is in the layout.",
+    "Migrate deprecated style usages: replace shadow* props with boxShadow and move pointerEvents to style.pointerEvents to silence warnings."
+  ],
+  "critical_code_review_comments": [
+    "src/services/website.ts Catalog.category normalises both shapes correctly — the issue is upstream payload, not client code.",
+    "booking.tsx assumes Catalog.service returns the requested subservice; when the API returns the parent category, displayPrice/displayEta silently fall to 0 with no UI warning to the user.",
+    "home.tsx + services/[slug].tsx should treat parent_slug mismatch on returned subservices as an error state rather than rendering them."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (frontend-only scope)", "frontend": "~45% (4 of 9 scenarios pass; 5 fail due to upstream + 1 red-screen)"},
+  "seed_data_creation": "none",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Production https://maxtonautoz.com/api/services/{slug} and /api/service/{slug} are returning source:'seed_fallback' = Mobile Mechanic for every slug. Verify the website Netlify function with: curl https://maxtonautoz.com/api/services/light_duty_tow | python -m json.tool (should show light_duty_tow, currently shows mobile_mechanic). After website fix is deployed, re-run scenarios 5, 6, 7, 8. Scenario 9 needs a separate mobile-side fix for the (mechanic) auth-gate infinite render loop. Scenarios 1-4 already pass for mobile_mechanic.",
+  "rca_of_issue": "Root cause: The production Netlify function for /api/services/:slug is hitting its seed_fallback branch (response carries `source: 'seed_fallback'`) and that fallback returns the SAME Mobile Mechanic payload for every requested slug. Repro: `curl https://maxtonautoz.com/api/services/battery_service | python -m json.tool` shows services[0].slug = 'mobile_mechanic'. The mobile catalog client (src/services/website.ts) correctly normalises both `{category, subservices}` and `{services:[{...subservices}]}` shapes — it has no bug. The mobile UI then renders whatever the API returns, so 5 of 6 category landings show Mobile Mechanic content. Mitigation: (1) Deploy fix to the website seed-fallback handler so it filters by slug; (2) Ensure NETLIFY_DATABASE_URL is connected so Postgres is reachable and the seed_fallback path isn't taken at all; (3) Defensive client guard against parent_slug/slug mismatch."
+}

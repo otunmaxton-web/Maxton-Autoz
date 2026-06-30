@@ -7,7 +7,6 @@ import { api, colors, formatPrice, DEFAULT_LOCATION } from "@/src/api";
 import { useAuth } from "@/src/context/AuthContext";
 import { Catalog, type ServiceCategory } from "@/src/services/website";
 
-type Service = { id: string; name: string; category: string; icon: string; base_price: number; eta_min: number; desc: string; subservices?: any[] };
 type Booking = { booking_id: string; service_id: string; service_name?: string; status: string; price?: number; created_at?: string; provider_name?: string };
 type Vehicle = { vehicle_id: string; year: number; make: string; model: string; plate: string; color: string };
 
@@ -27,15 +26,6 @@ function iconForCatalog(name: string): keyof typeof Ionicons.glyphMap {
     clipboard: "clipboard-outline",
   };
   return m[name] || "construct-outline";
-}
-
-function serviceIcon(id: string, cat: string): keyof typeof Ionicons.glyphMap {
-  const m: Record<string, keyof typeof Ionicons.glyphMap> = {
-    mechanic: "construct-outline", tow_light: "car-sport-outline", tow_heavy: "bus-outline",
-    tire_change: "disc-outline", battery_boost: "battery-charging-outline",
-    car_rental: "key-outline", lockout: "lock-closed-outline",
-  };
-  return m[id] || m[cat] || "construct-outline";
 }
 
 function greetingWord() {
@@ -65,7 +55,6 @@ const QUICK_ACTIONS: { slug: string; label: string; icon: keyof typeof Ionicons.
 export default function Home() {
   const router = useRouter();
   const { user } = useAuth();
-  const [services, setServices] = useState<Service[]>([]);
   const [webCategories, setWebCategories] = useState<ServiceCategory[]>([]);
   const [providers, setProviders] = useState<any[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -77,17 +66,17 @@ export default function Home() {
   const load = useCallback(async () => {
     try {
       // Website catalog (Phase 5B canonical source) + FastAPI legacy for
-      // rescue/booking/provider/vehicles. Catalog is best-effort -- if it
-      // fails the screen still renders with FastAPI services.
-      const [cats, s, p, b, v] = await Promise.all([
+      // Phase 5B catalog parity: the website catalog (Postgres) is the single
+      // source of truth for services. The mobile no longer pulls from the
+      // legacy FastAPI /services endpoint. Bookings/providers/vehicles are
+      // kept on FastAPI for now (dispatch + tracking).
+      const [cats, p, b, v] = await Promise.all([
         Catalog.categories().catch(() => [] as ServiceCategory[]),
-        api.get("/services"),
         api.get(`/providers/nearby?lat=${DEFAULT_LOCATION.lat}&lng=${DEFAULT_LOCATION.lng}`),
         api.get("/bookings").catch(() => ({ data: { bookings: [] } })),
         api.get("/vehicles").catch(() => ({ data: { vehicles: [] } })),
       ]);
       setWebCategories(cats);
-      setServices(s.data.services);
       setProviders(p.data.providers);
       setBookings(b.data.bookings || []);
       setVehicles(v.data.vehicles || []);
@@ -100,8 +89,37 @@ export default function Home() {
   const primaryVehicle = vehicles[0];
   const activeBooking = useMemo(() => bookings.find(b => !["completed", "cancelled"].includes(b.status)), [bookings]);
   const recentActivity = useMemo(() => bookings.slice(0, 4), [bookings]);
-  const carRental = services.find(s => s.id === "car_rental");
-  const rentalTypes = useMemo(() => carRental?.subservices || [], [carRental]);
+  // Phase 5B parity: rental section reads from the website catalog (Postgres)
+  // so adding a new rental sub-service in Admin → Services immediately appears
+  // here. No more legacy FastAPI carRental lookup.
+  const rentalCategory = useMemo(
+    () => webCategories.find((c) => c.slug === "car_rental_fleet") || null,
+    [webCategories],
+  );
+  const [rentalSubs, setRentalSubs] = useState<{ id: string; slug: string; name: string; price: number }[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (!rentalCategory) { setRentalSubs([]); return; }
+      try {
+        const r = await Catalog.category(rentalCategory.slug);
+        if (!cancelled) {
+          setRentalSubs(
+            (r.subservices || []).slice(0, 4).map((s) => ({
+              id: s.id,
+              slug: s.slug,
+              name: s.name,
+              // Use min/base price (kobo) → naira (formatPrice expects kobo).
+              price: s.base_price_kobo ?? s.min_price_kobo ?? 0,
+            })),
+          );
+        }
+      } catch {
+        if (!cancelled) setRentalSubs([]);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [rentalCategory]);
 
   // Mock vehicle health (could come from telematics later)
   const vehicleHealth = useMemo(() => {
@@ -116,6 +134,9 @@ export default function Home() {
 
   const goBook = (id: string, emergency = false) =>
     router.push({ pathname: "/(customer)/booking", params: { serviceId: id, ...(emergency ? { emergency: "1" } : {}) } });
+  // Retained for legacy deep-links from notifications/share intents. Unused
+  // by the home tiles which now use goCategory (catalog-driven).
+  void goBook;
 
   /**
    * Navigate to a category landing page so the customer can pick a specific
@@ -330,42 +351,44 @@ export default function Home() {
             );
           })()
         ) : (
-          // Fallback: render legacy FastAPI services list (existing behaviour)
-          <View style={styles.list}>
-            {services.filter((s) => s.id !== "car_rental").map((s, i, arr) => (
-              <TouchableOpacity key={s.id} testID={`service-${s.id}`} onPress={() => goBook(s.id)}
-                style={[styles.row, i !== arr.length - 1 && styles.rowDivider]} activeOpacity={0.55}>
-                <View style={styles.rowIcon}><Ionicons name={serviceIcon(s.id, s.category)} size={20} color={colors.primary} /></View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.rowTitle}>{s.name}</Text>
-                  <Text style={styles.rowSub} numberOfLines={1}>{s.desc}</Text>
-                </View>
-                <View style={{ alignItems: "flex-end" }}>
-                  <Text style={styles.rowPrice}>From {formatPrice(s.base_price)}</Text>
-                  <Text style={styles.rowEta}>~{s.eta_min} min</Text>
-                </View>
-              </TouchableOpacity>
-            ))}
+          // No legacy fallback — the website catalog (Postgres) is the single
+          // source of truth. If it fails to load, show an empty state rather
+          // than mobile-only hardcoded definitions.
+          <View style={styles.catEmpty}>
+            <Ionicons name="cloud-offline-outline" size={36} color={colors.textMuted} />
+            <Text style={styles.catEmptyTitle}>Catalog unavailable</Text>
+            <Text style={styles.catEmptySub}>
+              Pull down to refresh. We&apos;ll reconnect to the service catalog as soon as the network is back.
+            </Text>
           </View>
         )}
 
-        {/* 8. Rental Availability */}
-        {carRental && (
+        {/* 8. Rental Availability — sourced from website catalog (Postgres). */}
+        {rentalCategory && (
           <>
             <Text style={styles.sectionTitle}>RENTAL AVAILABILITY</Text>
             <View style={styles.outerWrap}>
-              <TouchableOpacity onPress={() => goBook("car_rental")} testID="rental-card" activeOpacity={0.85} style={styles.rentalCard}>
+              <TouchableOpacity
+                onPress={() => goCategory(rentalCategory.slug)}
+                testID="rental-card"
+                activeOpacity={0.85}
+                style={styles.rentalCard}
+              >
                 <View style={styles.rentalHeader}>
                   <View style={styles.rentalIcon}><Ionicons name="key" size={22} color={colors.primary} /></View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.rowTitle}>Car rental fleet</Text>
-                    <Text style={styles.rowSub}>{rentalTypes.length} vehicle types available now</Text>
+                    <Text style={styles.rowTitle}>{rentalCategory.name}</Text>
+                    <Text style={styles.rowSub}>
+                      {rentalSubs.length > 0
+                        ? `${rentalSubs.length} vehicle types available now`
+                        : rentalCategory.short_description}
+                    </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
                 </View>
-                {rentalTypes.length > 0 && (
+                {rentalSubs.length > 0 && (
                   <View style={styles.rentalChips}>
-                    {rentalTypes.slice(0, 4).map((r: any) => (
+                    {rentalSubs.map((r) => (
                       <View key={r.id} style={styles.rentalChip}>
                         <View style={styles.rentalChipDot} />
                         <Text style={styles.rentalChipText}>{r.name}</Text>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert,
   ActivityIndicator, KeyboardAvoidingView, Platform,
@@ -7,18 +7,42 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { colors } from "@/src/api";
-import { Mechanics } from "@/src/services/website";
+import { Mechanics, Catalog, type ServiceCategory } from "@/src/services/website";
 
-const SPECIALTIES = [
-  "mechanic", "towing", "battery", "lockout", "tire", "roadside", "inspection",
-];
+/**
+ * Mechanic onboarding screen.
+ *
+ * Specialties are loaded LIVE from the website service catalog (Postgres)
+ * so the mobile app never falls out of sync with the website / admin
+ * dashboard. When a new category is added by Admin → Services, mechanics
+ * can immediately pick it up here. No hardcoded slugs.
+ */
 
 export default function MechanicOnboarding() {
   const router = useRouter();
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [categories, setCategories] = useState<ServiceCategory[]>([]);
+  const [catLoading, setCatLoading] = useState(true);
   const [licenseNumber, setLicenseNumber] = useState("");
   const [insurancePolicy, setInsurancePolicy] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const cats = await Catalog.categories();
+        if (!cancelled) setCategories(cats);
+      } catch {
+        // Catalog unavailable — fail gracefully with empty list. The page
+        // still works (the user can submit nothing and we show a friendly
+        // message instead of a hardcoded fallback).
+      } finally {
+        if (!cancelled) setCatLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   const toggle = (slug: string) => {
     setPicked((cur) => {
@@ -59,22 +83,33 @@ export default function MechanicOnboarding() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
           <Text style={styles.label}>SPECIALTIES</Text>
-          <View style={styles.chips}>
-            {SPECIALTIES.map((s) => {
-              const on = picked.has(s);
-              return (
-                <TouchableOpacity
-                  key={s}
-                  testID={`specialty-${s}`}
-                  onPress={() => toggle(s)}
-                  style={[styles.chip, on && styles.chipOn]}
-                  activeOpacity={0.7}
-                >
-                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{s.toUpperCase()}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+          {catLoading ? (
+            <View style={{ paddingVertical: 12, flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <ActivityIndicator size="small" color={colors.primary} />
+              <Text style={{ color: colors.textDim, fontSize: 12 }}>Loading service catalog…</Text>
+            </View>
+          ) : categories.length === 0 ? (
+            <Text style={{ color: colors.textDim, fontSize: 12, marginBottom: 8 }}>
+              Service catalog is currently unavailable. Please check your internet and pull to refresh.
+            </Text>
+          ) : (
+            <View style={styles.chips}>
+              {categories.map((c) => {
+                const on = picked.has(c.slug);
+                return (
+                  <TouchableOpacity
+                    key={c.slug}
+                    testID={`specialty-${c.slug}`}
+                    onPress={() => toggle(c.slug)}
+                    style={[styles.chip, on && styles.chipOn]}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.chipText, on && styles.chipTextOn]}>{c.name.toUpperCase()}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
 
           <Text style={styles.label}>LICENSE NUMBER (OPTIONAL)</Text>
           <TextInput

@@ -326,19 +326,62 @@ export type ServiceDetail = Subservice & {
 };
 
 export const Catalog = {
-  /** GET /api/services -> flat list of active categories. */
+  /**
+   * GET /api/services -> flat list of active top-level categories.
+   *
+   * The Netlify endpoint returns the array under the `services` key for
+   * historical reasons (it's actually the list of top-level service
+   * categories). We also accept the future-proof `categories` key so
+   * older or newer deploys both work.
+   */
   categories: () =>
-    websiteApi.get<{ ok: boolean; categories: ServiceCategory[] }>("/services").then((r) => r.data.categories || []),
-  /** GET /api/services/:categoryId -> category info + active subservices with features. */
-  category: (slug: string) =>
     websiteApi
-      .get<{ ok: boolean; category: ServiceCategory; subservices: Subservice[] }>(`/services/${encodeURIComponent(slug)}`)
-      .then((r) => r.data),
-  /** GET /api/service/:serviceId -> single subservice detail with features. */
-  service: (idOrSlug: string) =>
-    websiteApi
-      .get<{ ok: boolean; service: ServiceDetail }>(`/service/${encodeURIComponent(idOrSlug)}`)
-      .then((r) => r.data.service),
+      .get<{ ok: boolean; categories?: ServiceCategory[]; services?: ServiceCategory[] }>("/services")
+      .then((r) => r.data.categories ?? r.data.services ?? []),
+  /**
+   * GET /api/services/:slug -> category info + active subservices.
+   *
+   * The Netlify endpoint historically returned either:
+   *   { ok, category, subservices }   — old shape
+   *   { ok, services: [{ ...category, subservices }] } — current shape
+   * We normalise both into the simpler shape callers expect.
+   */
+  category: async (slug: string) => {
+    const r = await websiteApi.get<{
+      ok: boolean;
+      category?: ServiceCategory;
+      subservices?: Subservice[];
+      services?: (ServiceCategory & { subservices?: Subservice[] })[];
+    }>(`/services/${encodeURIComponent(slug)}`);
+    const d = r.data;
+    if (d.category) {
+      return { ok: !!d.ok, category: d.category, subservices: d.subservices || [] };
+    }
+    const first = Array.isArray(d.services) ? d.services[0] : null;
+    if (first) {
+      const { subservices, ...catFields } = first;
+      return { ok: !!d.ok, category: catFields as ServiceCategory, subservices: subservices || [] };
+    }
+    return { ok: !!d.ok, category: null as unknown as ServiceCategory, subservices: [] };
+  },
+  /**
+   * GET /api/service/:slugOrId -> single subservice detail with features.
+   *
+   * Normalises both response shapes:
+   *   { ok, service }
+   *   { ok, services: [service] }
+   */
+  service: async (idOrSlug: string) => {
+    const r = await websiteApi.get<{
+      ok: boolean;
+      service?: ServiceDetail;
+      services?: ServiceDetail[];
+    }>(`/service/${encodeURIComponent(idOrSlug)}`);
+    if (r.data.service) return r.data.service;
+    const first = Array.isArray(r.data.services) ? r.data.services[0] : null;
+    if (first) return first;
+    throw new Error("service_not_found");
+  },
 };
 
 /* ───── shared business types ───── */

@@ -8,7 +8,7 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { api, colors, formatPrice, DEFAULT_LOCATION } from "@/src/api";
 import { track, FirebaseEvents } from "@/src/analytics";
 import { useAuth } from "@/src/context/AuthContext";
-import { Bookings as WebsiteBookings } from "@/src/services/website";
+import { Bookings as WebsiteBookings, Catalog } from "@/src/services/website";
 
 type SubService = { id: string; name: string; desc: string; price: number; market_low: number; market_high: number; eta_min: number };
 
@@ -37,12 +37,20 @@ export default function Booking() {
     serviceId,
     emergency,
     service_name: serviceNameOverride,
+    service_slug,
+    category_slug,
+    base_price_kobo,
+    custom_quote: customQuoteParam,
     extras_json,
     extras_labels,
   } = useLocalSearchParams<{
     serviceId: string;
     emergency?: string;
     service_name?: string;
+    service_slug?: string;
+    category_slug?: string;
+    base_price_kobo?: string;
+    custom_quote?: string;
     extras_json?: string;
     extras_labels?: string;
   }>();
@@ -103,14 +111,64 @@ export default function Booking() {
 
   useEffect(() => {
     (async () => {
-      // Phase 1 unified auth — /api/services is public on FastAPI but
-      // /api/vehicles requires the legacy Bearer (which the Netlify token
-      // may not satisfy). Wrap both calls so a 401 here does NOT crash the
-      // whole booking screen; mirrors the resilient pattern in home.tsx.
-      const [s, v] = await Promise.all([
-        api.get("/services").catch(() => ({ data: { services: [] } })),
-        api.get("/vehicles").catch(() => ({ data: { vehicles: [] } })),
-      ]);
+      // Catalog-first: if the previous screen forwarded a website service_slug
+      // (Phase 5B navigation contract — Home → Category → Sub-Service → Booking)
+      // we resolve the service via the website Catalog API (Postgres source of
+      // truth). This guarantees mobile-website parity: same name, description,
+      // price, ETA, booking_fields, EVERY time.
+      //
+      // We only fall back to the FastAPI /services list when the legacy
+      // serviceId path is used (e.g. legacy home tiles or deep-links).
+      const websiteSlug = typeof service_slug === "string" && service_slug ? service_slug : "";
+      const websiteName = typeof serviceNameOverride === "string" && serviceNameOverride ? serviceNameOverride : "";
+      const websitePriceKobo = base_price_kobo ? Number(base_price_kobo) : NaN;
+      const isCustomQuote = customQuoteParam === "1";
+
+      // Vehicles — auth-protected. Keep resilient to 401 (FastAPI auth gap).
+      const vehiclesPromise = api.get("/vehicles").catch(() => ({ data: { vehicles: [] } }));
+
+      if (websiteSlug) {
+        // Try the Catalog API for the freshest service data.
+        let synthesized: any = {
+          id: websiteSlug,
+          slug: websiteSlug,
+          name: websiteName || websiteSlug,
+          desc: "",
+          category: typeof category_slug === "string" ? category_slug : websiteSlug,
+          base_price: Number.isFinite(websitePriceKobo) ? websitePriceKobo : 0,
+          eta_min: 0,
+          subservices: [],
+          custom_quote: isCustomQuote,
+        };
+        try {
+          const detail = await Catalog.service(websiteSlug);
+          synthesized = {
+            id: detail.slug,
+            slug: detail.slug,
+            name: detail.name,
+            desc: detail.description || detail.short_description || "",
+            category: detail.category || category_slug || detail.parent_slug,
+            base_price: detail.base_price_kobo ?? detail.min_price_kobo ?? 0,
+            eta_min: detail.estimated_duration_min ?? 0,
+            subservices: [],
+            custom_quote: !!detail.custom_quote,
+            min_price_kobo: detail.min_price_kobo,
+            max_price_kobo: detail.max_price_kobo,
+          };
+        } catch {
+          // Catalog miss — keep synthesized fallback (no crash).
+        }
+        const v = await vehiclesPromise;
+        setService(synthesized);
+        const vehList = Array.isArray(v.data.vehicles) ? v.data.vehicles : [];
+        setVehicles(vehList);
+        if (vehList[0]) setSelectedVehicle(vehList[0].vehicle_id);
+        return;
+      }
+
+      // Legacy path — pull from FastAPI services list by id.
+      const s = await api.get("/services").catch(() => ({ data: { services: [] } }));
+      const v = await vehiclesPromise;
       const svc = s.data.services.find((x: any) => x.id === serviceId);
       setService(svc || (serviceNameOverride ? {
         id: String(serviceId || ""),
@@ -125,7 +183,7 @@ export default function Booking() {
       setVehicles(vehList);
       if (vehList[0]) setSelectedVehicle(vehList[0].vehicle_id);
     })();
-  }, [serviceId, serviceNameOverride]);
+  }, [serviceId, serviceNameOverride, service_slug, category_slug, base_price_kobo, customQuoteParam]);
 
   const subservices: SubService[] = useMemo(() => service?.subservices || [], [service]);
   const chosenSub = useMemo(() => subservices.find(s => s.id === selectedSub) || null, [subservices, selectedSub]);
