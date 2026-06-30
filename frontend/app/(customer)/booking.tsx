@@ -190,6 +190,32 @@ export default function Booking() {
   const displayPrice = chosenSub ? chosenSub.price : service?.base_price;
   const displayEta = chosenSub ? chosenSub.eta_min : service?.eta_min;
 
+  // Booking wizard progress — derives current step from form state. Used
+  // to render the navy step-indicator at the top of the screen. Steps:
+  //   1. Job type   — done when there's a service (or sub-service if catalog has subs)
+  //   2. Vehicle    — done when selectedVehicle is set
+  //   3. Schedule   — done when scheduledAt is set OR "ASAP" is the only option
+  //   4. Location   — always considered done (uses GPS default)
+  //   5. Payment    — done when payMethod is set (defaults to "cash")
+  //   6. Confirm    — final step; reached when busy or after submit
+  const progress = useMemo(() => {
+    const hasJob = subservices.length === 0 ? !!service : !!selectedSub;
+    const hasVehicle = !!selectedVehicle;
+    const hasSchedule = scheduledAt !== null; // ASAP also counts only when picked
+    const hasPay = !!payMethod;
+    const steps = [
+      { key: "job", label: "Job", done: hasJob },
+      { key: "vehicle", label: "Vehicle", done: hasVehicle },
+      { key: "schedule", label: "Schedule", done: hasSchedule },
+      { key: "location", label: "Location", done: true },
+      { key: "payment", label: "Pay", done: hasPay },
+      { key: "review", label: "Review", done: false },
+    ];
+    // Active step = first un-done step (or last "review" once all are done)
+    const activeIdx = steps.findIndex((s) => !s.done);
+    return { steps, activeIdx: activeIdx === -1 ? steps.length - 1 : activeIdx };
+  }, [service, selectedSub, selectedVehicle, scheduledAt, payMethod, subservices.length]);
+
   // Insert/replace photos via the OS image picker. Each photo is stored as a
   // base64 string in memory (small thumbnails). When Cloudinary keys are
   // configured we'll swap this for a signed-upload pipeline.
@@ -409,6 +435,40 @@ export default function Booking() {
           </View>
         </View>
       </SafeAreaView>
+
+      {/* Phase 3 — Booking wizard progress indicator. Stays in-flow under
+          the navy hero so the user always sees what stage they're on. */}
+      <View style={styles.stepBar} testID="booking-progress">
+        {progress.steps.map((s, i) => {
+          const isActive = i === progress.activeIdx;
+          const isDone = s.done;
+          return (
+            <View key={s.key} style={styles.stepCol}>
+              <View style={styles.stepRow}>
+                <View
+                  style={[
+                    styles.stepDot,
+                    isActive && styles.stepDotActive,
+                    isDone && !isActive && styles.stepDotDone,
+                  ]}
+                >
+                  {isDone ? (
+                    <Ionicons name="checkmark" size={11} color="#FFFFFF" />
+                  ) : (
+                    <Text style={[styles.stepDotText, isActive && styles.stepDotTextActive]}>{i + 1}</Text>
+                  )}
+                </View>
+                {i < progress.steps.length - 1 ? (
+                  <View style={[styles.stepLine, isDone && styles.stepLineDone]} />
+                ) : null}
+              </View>
+              <Text style={[styles.stepLabel, (isActive || isDone) && styles.stepLabelActive]} numberOfLines={1}>
+                {s.label}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
 
       <ScrollView contentContainerStyle={{ paddingTop: 20, paddingBottom: 140 }} showsVerticalScrollIndicator={false}>
         {/* Price + ETA summary */}
@@ -800,4 +860,32 @@ const styles = StyleSheet.create({
   photoRemove: { position: "absolute", top: 4, right: 4, width: 20, height: 20, borderRadius: 100, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "center", alignItems: "center" },
   photoAdd: { width: 84, height: 84, borderRadius: 10, borderWidth: 2, borderColor: colors.borderSoft, borderStyle: "dashed", justifyContent: "center", alignItems: "center", gap: 2 },
   photoAddText: { color: colors.primary, fontSize: 11, fontWeight: "700" },
+
+  /* Phase 3 — Booking progress stepper */
+  stepBar: {
+    flexDirection: "row", alignItems: "flex-start",
+    paddingHorizontal: 16, paddingTop: 14, paddingBottom: 14,
+    backgroundColor: "#FFFFFF",
+    borderBottomWidth: 1, borderBottomColor: "#EEF1F4",
+  },
+  stepCol: { flex: 1, alignItems: "center" },
+  stepRow: { flexDirection: "row", alignItems: "center", width: "100%" },
+  stepDot: {
+    width: 22, height: 22, borderRadius: 11,
+    borderWidth: 1.5, borderColor: "#E1E5EB",
+    backgroundColor: "#FFFFFF",
+    alignItems: "center", justifyContent: "center",
+    marginLeft: "auto", marginRight: "auto",
+  },
+  stepDotActive: { borderColor: "#0A2540", backgroundColor: "#FFFFFF" },
+  stepDotDone:   { borderColor: "#0A2540", backgroundColor: "#0A2540" },
+  stepDotText:       { color: "#9AA4B0", fontSize: 10, fontWeight: "900" },
+  stepDotTextActive: { color: "#0A2540" },
+  stepLine: {
+    position: "absolute", left: "50%", right: "-50%", top: 10, height: 2,
+    backgroundColor: "#E1E5EB", zIndex: -1,
+  },
+  stepLineDone: { backgroundColor: "#0A2540" },
+  stepLabel:       { color: "#9AA4B0", fontSize: 9.5, fontWeight: "800", marginTop: 5, letterSpacing: 0.4 },
+  stepLabelActive: { color: "#0A2540" },
 });
