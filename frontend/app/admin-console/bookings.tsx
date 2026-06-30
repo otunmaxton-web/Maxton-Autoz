@@ -1,369 +1,249 @@
 /**
- * Admin — Bookings list with status filter + detail drawer.
+ * Admin — Bookings (1:1 port of /admin/bookings on website).
  *
- * Filters: status pills (all / pending / confirmed / in_progress / completed / cancelled)
- *          + free-text search (name / email / phone)
- *
- * Tap a row to open the detail bottom sheet (view + change status + delete).
- *
- * API:
- *   GET    /api/admin/bookings?status=...&q=...   list
- *   PATCH  /api/admin/bookings?id=N               { status, notes? }
- *   DELETE /api/admin/bookings?id=N
+ * Endpoint: GET/PATCH/DELETE /api/admin/bookings
  */
-import { useEffect, useState, useCallback, useMemo } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
-  View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator,
-  RefreshControl, Alert, TextInput, Modal, KeyboardAvoidingView, Platform,
+  View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator,
+  RefreshControl, Alert, ScrollView, Modal, Pressable,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { Stack, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { colors } from "@/src/api";
+import AdminShell, { ADMIN_THEME as T } from "@/src/components/AdminShell";
 import { websiteApi } from "@/src/services/website";
 
 type Booking = {
-  id: string;
-  _id: string;
-  name: string;
-  email: string;
-  phone: string;
-  service: string;
-  vehicle: string;
-  preferred_date: string | null;
-  preferred_time: string | null;
-  location: string | null;
-  notes: string | null;
-  status: string;
-  user_id: string | null;
-  created_at: string;
+  id: string; _id: string;
+  name: string; email: string; phone: string;
+  service: string; vehicle: string;
+  preferred_date: string; preferred_time: string;
+  location: string; notes: string;
+  status: string; user_id: string | null; created_at: string;
 };
 
-const STATUS_TABS = [
-  { key: "", label: "All" },
-  { key: "pending", label: "Pending" },
-  { key: "confirmed", label: "Confirmed" },
-  { key: "in_progress", label: "In Progress" },
-  { key: "completed", label: "Completed" },
-  { key: "cancelled", label: "Cancelled" },
-];
-
-const STATUS_COLOR: Record<string, string> = {
-  pending: "#E0B96A",
-  confirmed: "#3B82F6",
-  in_progress: "#8B5CF6",
-  completed: "#16A34A",
-  cancelled: "#DC2626",
+const STATUSES = ["pending", "confirmed", "in_progress", "completed", "cancelled"] as const;
+const STATUS_STYLE: Record<string, { bg: string; fg: string }> = {
+  pending:     { bg: T.amber100,  fg: T.amber800 },
+  confirmed:   { bg: T.emerald50, fg: T.emerald700 },
+  in_progress: { bg: T.sky100,    fg: T.sky800 },
+  completed:   { bg: T.ink100,    fg: T.ink700 },
+  cancelled:   { bg: T.rose50,    fg: T.rose700 },
 };
 
 export default function AdminBookings() {
-  const router = useRouter();
-  const [rows, setRows] = useState<Booking[]>([]);
-  const [status, setStatus] = useState("");
-  const [query, setQuery] = useState("");
-  const [debouncedQ, setDebouncedQ] = useState("");
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<string>("");
+  const [statusModal, setStatusModal] = useState<Booking | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState("");
-  const [opening, setOpening] = useState<Booking | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [notesDraft, setNotesDraft] = useState("");
-
-  useEffect(() => {
-    const t = setTimeout(() => setDebouncedQ(query.trim()), 350);
-    return () => clearTimeout(t);
-  }, [query]);
+  const [err, setErr] = useState("");
+  const [busyId, setBusyId] = useState("");
 
   const load = useCallback(async () => {
+    setErr("");
     try {
-      setError("");
-      const params = new URLSearchParams();
-      if (status) params.set("status", status);
-      if (debouncedQ) params.set("q", debouncedQ);
-      const r = await websiteApi.get(`/admin/bookings${params.toString() ? "?" + params.toString() : ""}`);
-      setRows(Array.isArray(r.data?.bookings) ? r.data.bookings : []);
+      const p = new URLSearchParams();
+      if (q.trim()) p.set("q", q.trim());
+      if (filter) p.set("status", filter);
+      const r = await websiteApi.get(`/admin/bookings${p.toString() ? "?" + p : ""}`);
+      setBookings(Array.isArray(r.data?.bookings) ? r.data.bookings : []);
     } catch (e: any) {
-      const code = e?.response?.status;
-      setError(code === 403 ? "Admin access only." : (e?.response?.data?.error || "Failed to load"));
+      setErr(e?.response?.status === 403 ? "Admin access only." : (e?.response?.data?.error || "Network error."));
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [status, debouncedQ]);
+  }, [q, filter]);
   useEffect(() => { load(); }, [load]);
 
-  const open = (b: Booking) => {
-    setOpening(b);
-    setNotesDraft(b.notes || "");
-  };
-
-  const changeStatus = async (next: string) => {
-    if (!opening) return;
-    setBusy(true);
+  const updateStatus = async (b: Booking, status: string) => {
+    setBusyId(b._id);
+    setStatusModal(null);
     try {
-      const r = await websiteApi.patch(`/admin/bookings?id=${opening._id}`, { status: next, notes: notesDraft });
-      const updated = r.data?.booking as Booking;
-      setRows((rs) => rs.map((x) => (x._id === opening._id ? updated : x)));
-      setOpening(updated);
+      await websiteApi.patch(`/admin/bookings?id=${b._id}`, { status });
+      setBookings((bs) => bs.map((x) => x._id === b._id ? { ...x, status } : x));
     } catch (e: any) {
       Alert.alert("Could not update", e?.response?.data?.error || "Try again.");
-    } finally {
-      setBusy(false);
-    }
+    } finally { setBusyId(""); }
   };
-  const remove = () => {
-    if (!opening) return;
-    Alert.alert("Delete booking?", "This is permanent.", [
-      { text: "Keep" },
+  const remove = (b: Booking) => {
+    Alert.alert("Delete booking?", `Delete booking ${b.id}?`, [
+      { text: "Cancel" },
       {
         text: "Delete",
         style: "destructive",
         onPress: async () => {
-          setBusy(true);
+          setBusyId(b._id);
           try {
-            await websiteApi.delete(`/admin/bookings?id=${opening._id}`);
-            setRows((rs) => rs.filter((x) => x._id !== opening._id));
-            setOpening(null);
+            await websiteApi.delete(`/admin/bookings?id=${b._id}`);
+            setBookings((bs) => bs.filter((x) => x._id !== b._id));
           } catch (e: any) {
             Alert.alert("Could not delete", e?.response?.data?.error || "Try again.");
-          } finally {
-            setBusy(false);
-          }
+          } finally { setBusyId(""); }
         },
       },
     ]);
   };
 
-  const summary = useMemo(() => {
-    const counts: Record<string, number> = {};
-    rows.forEach((r) => { counts[r.status] = (counts[r.status] || 0) + 1; });
-    return counts;
-  }, [rows]);
-
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }} testID="admin-bookings">
-      <Stack.Screen options={{ headerShown: false }} />
-      <SafeAreaView edges={["top"]} style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} testID="bookings-back">
-          <Ionicons name="chevron-back" size={22} color={colors.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Bookings</Text>
-        <View style={{ width: 36 }} />
-      </SafeAreaView>
+    <AdminShell refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={T.navy} />}>
+      <Text style={s.h1}>Bookings.</Text>
+      <Text style={s.subtitle}>Review and update service bookings from every customer.</Text>
 
-      <View style={styles.searchWrap}>
-        <Ionicons name="search" size={16} color={colors.textMuted} />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search name / email / phone…"
-          placeholderTextColor={colors.textMuted}
-          style={styles.search}
-          autoCorrect={false}
-          autoCapitalize="none"
-          testID="bookings-search"
-        />
-        {query.length > 0 ? (
-          <TouchableOpacity onPress={() => setQuery("")} hitSlop={8}>
-            <Ionicons name="close-circle" size={16} color={colors.textMuted} />
-          </TouchableOpacity>
-        ) : null}
+      <View style={s.searchRow}>
+        <View style={s.searchInputWrap}>
+          <Ionicons name="search" size={14} color={T.ink400} />
+          <TextInput
+            value={q}
+            onChangeText={setQ}
+            placeholder="Search name / email / booking ID…"
+            placeholderTextColor={T.ink400}
+            style={s.searchInput}
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="search"
+            onSubmitEditing={load}
+            testID="bookings-search-input"
+          />
+        </View>
+        <TouchableOpacity onPress={load} style={s.btnPrimary} testID="bookings-apply">
+          <Text style={s.btnPrimaryText}>Apply</Text>
+        </TouchableOpacity>
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
-        {STATUS_TABS.map((t) => (
-          <TouchableOpacity
-            key={t.key || "all"}
-            onPress={() => setStatus(t.key)}
-            style={[styles.tab, status === t.key && styles.tabActive]}
-            testID={`bookings-tab-${t.key || "all"}`}
-          >
-            <Text style={[styles.tabText, status === t.key && styles.tabTextActive]}>
-              {t.label}{t.key && summary[t.key] ? `  ${summary[t.key]}` : ""}
-            </Text>
-          </TouchableOpacity>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterRow}>
+        <FilterPill label="All statuses" active={filter === ""} onPress={() => setFilter("")} />
+        {STATUSES.map((st) => (
+          <FilterPill key={st} label={st.replace("_", " ")} active={filter === st} onPress={() => setFilter(st)} />
         ))}
       </ScrollView>
 
-      <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.textDim} />
-        }
-      >
-        {loading ? (
-          <View style={{ paddingTop: 40, alignItems: "center" }}>
-            <ActivityIndicator color={colors.primary} />
-          </View>
-        ) : error ? (
-          <View style={styles.empty}>
-            <Ionicons name="cloud-offline-outline" size={42} color={colors.textMuted} />
-            <Text style={styles.emptyTitle}>Could not load</Text>
-            <Text style={styles.emptySub}>{error}</Text>
-          </View>
-        ) : rows.length === 0 ? (
-          <View style={styles.empty}>
-            <Ionicons name="calendar-outline" size={42} color={colors.textMuted} />
-            <Text style={styles.emptyTitle}>No bookings</Text>
-          </View>
-        ) : (
-          <View style={{ gap: 10 }}>
-            <Text style={styles.metaLine}>{rows.length} booking{rows.length === 1 ? "" : "s"}</Text>
-            {rows.map((b) => (
-              <TouchableOpacity
-                key={b._id}
-                onPress={() => open(b)}
-                activeOpacity={0.7}
-                style={styles.row}
-                testID={`booking-${b._id}`}
-              >
-                <View style={{ flex: 1, gap: 3 }}>
-                  <View style={styles.rowHead}>
-                    <Text style={styles.rowTitle} numberOfLines={1}>{b.name || "(no name)"}</Text>
-                    <View style={[styles.statusPill, { backgroundColor: (STATUS_COLOR[b.status] || colors.textDim) + "22" }]}>
-                      <Text style={[styles.statusText, { color: STATUS_COLOR[b.status] || colors.textDim }]} numberOfLines={1}>
-                        {b.status.replace("_", " ")}
-                      </Text>
-                    </View>
+      {err ? (
+        <View style={s.errBox}>
+          <Ionicons name="alert-circle" size={16} color={T.rose700} />
+          <Text style={s.errText}>{err}</Text>
+        </View>
+      ) : null}
+
+      {loading ? (
+        <View style={{ paddingTop: 30, alignItems: "center" }}><ActivityIndicator color={T.navy} /></View>
+      ) : bookings.length === 0 ? (
+        <Text style={s.empty}>No bookings match.</Text>
+      ) : bookings.map((b) => {
+        const sty = STATUS_STYLE[b.status] || { bg: T.ink100, fg: T.ink700 };
+        return (
+          <View key={b._id} style={s.card} testID={`booking-${b._id}`}>
+            <View style={s.cardTopRow}>
+              <View style={{ flex: 1 }}>
+                <View style={s.titleRow}>
+                  <Text style={s.bookService} numberOfLines={1}>{(b.service || "").replace(/-/g, " ")}</Text>
+                  <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: sty.bg }}>
+                    <Text style={{ color: sty.fg, fontSize: 9, fontWeight: "900", letterSpacing: 0.8 }}>{b.status.replace("_", " ").toUpperCase()}</Text>
                   </View>
-                  <Text style={styles.rowMeta} numberOfLines={1}>{b.service || "(no service)"} · {b.email}</Text>
-                  <Text style={styles.rowDim} numberOfLines={1}>
-                    {b.preferred_date || "—"} {b.preferred_time || ""} · {b.location || "no location"}
-                  </Text>
                 </View>
-                <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
-      </ScrollView>
-
-      {/* Detail modal */}
-      <Modal visible={!!opening} animationType="slide" transparent onRequestClose={() => setOpening(null)}>
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.modalRoot}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHead}>
-              <Text style={styles.modalTitle} numberOfLines={1}>{opening?.name || "Booking"}</Text>
-              <TouchableOpacity onPress={() => setOpening(null)} hitSlop={10}>
-                <Ionicons name="close" size={22} color={colors.text} />
-              </TouchableOpacity>
-            </View>
-            {opening ? (
-              <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }} keyboardShouldPersistTaps="handled">
-                <DetailRow label="Service" value={opening.service} />
-                <DetailRow label="Email" value={opening.email} />
-                <DetailRow label="Phone" value={opening.phone} />
-                <DetailRow label="Vehicle" value={opening.vehicle || "—"} />
-                <DetailRow label="Scheduled" value={`${opening.preferred_date || "—"} ${opening.preferred_time || ""}`.trim()} />
-                <DetailRow label="Location" value={opening.location || "—"} />
-                <DetailRow label="Booking ID" value={opening.id} />
-                <DetailRow label="Created" value={new Date(opening.created_at).toLocaleString()} />
-
-                <View style={{ gap: 6, marginTop: 8 }}>
-                  <Text style={styles.fieldLabel}>NOTES</Text>
-                  <TextInput
-                    value={notesDraft}
-                    onChangeText={(v) => setNotesDraft(v.slice(0, 2000))}
-                    placeholder="Internal notes…"
-                    placeholderTextColor={colors.textMuted}
-                    style={[styles.input, { minHeight: 90, textAlignVertical: "top" }]}
-                    multiline
-                    testID="booking-notes"
-                  />
+                <Text style={s.bookMeta} numberOfLines={1}>
+                  <Text style={{ color: T.navy, fontWeight: "900" }}>{b.name}</Text>  ·  {b.email}  ·  {b.phone}
+                </Text>
+                <Text style={s.bookMeta} numberOfLines={1}>{b.preferred_date || "—"} {b.preferred_time || ""} · {b.location || "no location"}</Text>
+                {b.vehicle ? <Text style={s.bookMeta}>Vehicle: <Text style={{ color: T.navy, fontWeight: "900" }}>{b.vehicle}</Text></Text> : null}
+                {b.notes ? <Text style={s.bookNote} numberOfLines={2}>{b.notes}</Text> : null}
+              </View>
+              <View style={{ alignItems: "flex-end", gap: 10 }}>
+                <Text style={s.bookId}>#{b.id}</Text>
+                <View style={{ flexDirection: "row", gap: 4 }}>
+                  <TouchableOpacity
+                    onPress={() => setStatusModal(b)}
+                    disabled={busyId === b._id}
+                    style={[s.smallBtn, busyId === b._id && { opacity: 0.3 }]}
+                    testID={`booking-status-${b._id}`}
+                  >
+                    <Text style={s.smallBtnText} numberOfLines={1}>{b.status.replace("_", " ")}</Text>
+                    <Ionicons name="chevron-down" size={11} color={T.navy} />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => remove(b)}
+                    disabled={busyId === b._id}
+                    style={[s.deleteBtn, busyId === b._id && { opacity: 0.3 }]}
+                    testID={`booking-delete-${b._id}`}
+                  >
+                    <Ionicons name="trash-outline" size={13} color={T.rose600} />
+                  </TouchableOpacity>
                 </View>
-
-                <Text style={[styles.fieldLabel, { marginTop: 6 }]}>STATUS</Text>
-                <View style={styles.statusGrid}>
-                  {["pending", "confirmed", "in_progress", "completed", "cancelled"].map((s) => (
-                    <TouchableOpacity
-                      key={s}
-                      onPress={() => changeStatus(s)}
-                      style={[
-                        styles.statusOption,
-                        opening.status === s && { backgroundColor: (STATUS_COLOR[s] || colors.primary) + "22", borderColor: STATUS_COLOR[s] || colors.primary },
-                      ]}
-                      disabled={busy || opening.status === s}
-                      testID={`booking-status-${s}`}
-                    >
-                      <Text style={[styles.statusOptionText, opening.status === s && { color: STATUS_COLOR[s], fontWeight: "900" }]}>
-                        {s.replace("_", " ")}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </ScrollView>
-            ) : null}
-            <View style={styles.modalFoot}>
-              <TouchableOpacity onPress={remove} style={[styles.btnGhost, { borderColor: "#DC2626" }]} disabled={busy} testID="booking-delete">
-                <Ionicons name="trash-outline" size={14} color="#DC2626" />
-                <Text style={[styles.btnGhostText, { color: "#DC2626" }]}>Delete</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => setOpening(null)} style={styles.btnPrimary} disabled={busy} testID="booking-close">
-                <Text style={styles.btnPrimaryText}>Done</Text>
-              </TouchableOpacity>
+              </View>
             </View>
           </View>
-        </KeyboardAvoidingView>
+        );
+      })}
+
+      <Modal visible={!!statusModal} animationType="fade" transparent onRequestClose={() => setStatusModal(null)}>
+        <Pressable style={s.modalBackdrop} onPress={() => setStatusModal(null)}>
+          <Pressable style={s.modalCard} onPress={(e) => e.stopPropagation()}>
+            <Text style={s.modalTitle}>Change status</Text>
+            <Text style={s.modalSub} numberOfLines={1}>#{statusModal?.id}</Text>
+            <View style={{ gap: 6, marginTop: 14 }}>
+              {STATUSES.map((st) => (
+                <TouchableOpacity
+                  key={st}
+                  onPress={() => statusModal && updateStatus(statusModal, st)}
+                  style={[s.statusOpt, statusModal?.status === st && s.statusOptActive]}
+                  testID={`status-opt-${st}`}
+                >
+                  <Text style={[s.statusOptText, statusModal?.status === st && { color: "#fff", fontWeight: "900" }]}>{st.replace("_", " ")}</Text>
+                  {statusModal?.status === st ? <Ionicons name="checkmark" size={14} color="#fff" /> : null}
+                </TouchableOpacity>
+              ))}
+            </View>
+          </Pressable>
+        </Pressable>
       </Modal>
-    </View>
+    </AdminShell>
   );
 }
 
-function DetailRow({ label, value }: { label: string; value: string }) {
+function FilterPill({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
   return (
-    <View style={styles.dRow}>
-      <Text style={styles.dLabel}>{label}</Text>
-      <Text style={styles.dValue} numberOfLines={3}>{value || "—"}</Text>
-    </View>
+    <TouchableOpacity onPress={onPress} style={[s.filterPill, active && s.filterPillActive]}>
+      <Text style={[s.filterPillText, active && { color: "#fff" }]}>{label}</Text>
+    </TouchableOpacity>
   );
 }
 
-const styles = StyleSheet.create({
-  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingBottom: 10, backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
-  backBtn: { width: 36, height: 36, borderRadius: 100, justifyContent: "center", alignItems: "center", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderSoft },
-  headerTitle: { flex: 1, color: colors.text, fontSize: 16, fontWeight: "900", textAlign: "center" },
+const s = StyleSheet.create({
+  h1: { color: T.navy, fontSize: 30, fontWeight: "900", letterSpacing: -0.8 },
+  subtitle: { color: T.ink500, fontSize: 12, marginTop: 4 },
 
-  searchWrap: { marginHorizontal: 16, marginTop: 10, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 100, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderSoft },
-  search: { flex: 1, color: colors.text, fontSize: 14, paddingVertical: 0 },
+  searchRow: { flexDirection: "row", gap: 8, marginTop: 18 },
+  searchInputWrap: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: "#fff", borderWidth: 1, borderColor: T.ink200 },
+  searchInput: { flex: 1, color: T.navy, fontSize: 14, paddingVertical: 0, fontWeight: "600" },
+  btnPrimary: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: 100, backgroundColor: T.navy, justifyContent: "center" },
+  btnPrimaryText: { color: "#fff", fontSize: 13, fontWeight: "900" },
 
-  tabRow: { paddingHorizontal: 16, paddingVertical: 12, gap: 6 },
-  tab: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 100, borderWidth: 1, borderColor: colors.borderSoft, backgroundColor: colors.surface },
-  tabActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  tabText: { color: colors.textDim, fontSize: 12, fontWeight: "700" },
-  tabTextActive: { color: colors.onPrimary, fontWeight: "900" },
+  filterRow: { gap: 6, marginTop: 12, paddingRight: 16 },
+  filterPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 100, backgroundColor: "#fff", borderWidth: 1, borderColor: T.ink200 },
+  filterPillActive: { backgroundColor: T.navy, borderColor: T.navy },
+  filterPillText: { color: T.navy, fontSize: 12, fontWeight: "800", textTransform: "capitalize" },
 
-  metaLine: { color: colors.textDim, fontSize: 11, fontWeight: "700", marginVertical: 6 },
-  row: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14, backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.borderSoft },
-  rowHead: { flexDirection: "row", alignItems: "center", gap: 6 },
-  rowTitle: { color: colors.text, fontSize: 14, fontWeight: "900", flex: 1 },
-  rowMeta: { color: colors.textDim, fontSize: 12 },
-  rowDim: { color: colors.textDim, fontSize: 11 },
-  statusPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 100 },
-  statusText: { fontSize: 10, fontWeight: "900", letterSpacing: 0.6, textTransform: "uppercase" },
+  errBox: { flexDirection: "row", gap: 8, padding: 12, borderRadius: 12, backgroundColor: T.rose50, borderWidth: 1, borderColor: T.rose200, marginTop: 14 },
+  errText: { flex: 1, color: T.rose700, fontSize: 12, fontWeight: "700" },
+  empty: { padding: 30, textAlign: "center", color: T.ink500, fontSize: 12 },
 
-  modalRoot: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" },
-  modalCard: { backgroundColor: colors.bg, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: "92%" },
-  modalHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 16, borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
-  modalTitle: { color: colors.text, fontSize: 16, fontWeight: "900", flex: 1 },
-  modalFoot: { flexDirection: "row", justifyContent: "flex-end", gap: 10, padding: 16, borderTopWidth: 1, borderTopColor: colors.borderSoft },
+  card: { backgroundColor: "#fff", borderWidth: 1, borderColor: T.ink200, borderRadius: 16, padding: 16, marginTop: 14 },
+  cardTopRow: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
+  bookService: { color: T.navy, fontSize: 15, fontWeight: "900", textTransform: "capitalize", flexShrink: 1 },
+  bookMeta: { color: T.ink500, fontSize: 11, marginTop: 4 },
+  bookNote: { color: T.ink500, fontSize: 11, marginTop: 6, fontStyle: "italic" },
+  bookId: { color: T.ink500, fontSize: 10, fontWeight: "800" },
+  smallBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: T.ink50, borderWidth: 1, borderColor: T.ink200 },
+  smallBtnText: { color: T.navy, fontSize: 11, fontWeight: "800", textTransform: "capitalize", maxWidth: 90 },
+  deleteBtn: { width: 30, height: 30, borderRadius: 8, justifyContent: "center", alignItems: "center", backgroundColor: T.rose50 },
 
-  dRow: { flexDirection: "row", gap: 12, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
-  dLabel: { width: 90, color: colors.textDim, fontSize: 11, fontWeight: "800", letterSpacing: 0.6 },
-  dValue: { flex: 1, color: colors.text, fontSize: 13 },
-
-  fieldLabel: { color: colors.textDim, fontSize: 10, fontWeight: "900", letterSpacing: 1.2 },
-  input: { backgroundColor: colors.surface, borderRadius: 10, borderWidth: 1, borderColor: colors.borderSoft, paddingHorizontal: 12, paddingVertical: 10, color: colors.text, fontSize: 14 },
-
-  statusGrid: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
-  statusOption: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 100, borderWidth: 1, borderColor: colors.borderSoft, backgroundColor: colors.bg },
-  statusOptionText: { color: colors.textDim, fontSize: 12, fontWeight: "700", textTransform: "capitalize" },
-
-  btnGhost: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 100, borderWidth: 1, borderColor: colors.borderSoft },
-  btnGhostText: { color: colors.text, fontSize: 12, fontWeight: "900" },
-  btnPrimary: { paddingHorizontal: 22, paddingVertical: 10, borderRadius: 100, backgroundColor: colors.primary },
-  btnPrimaryText: { color: colors.onPrimary, fontSize: 13, fontWeight: "900" },
-
-  empty: { padding: 40, alignItems: "center", gap: 8 },
-  emptyTitle: { color: colors.text, fontSize: 14, fontWeight: "800" },
-  emptySub: { color: colors.textDim, fontSize: 13, textAlign: "center" },
+  modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", alignItems: "center", padding: 24 },
+  modalCard: { backgroundColor: "#fff", borderRadius: 16, padding: 18, width: "100%", maxWidth: 320 },
+  modalTitle: { color: T.navy, fontSize: 16, fontWeight: "900" },
+  modalSub: { color: T.ink500, fontSize: 11, marginTop: 2 },
+  statusOpt: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: T.ink200 },
+  statusOptActive: { backgroundColor: T.navy, borderColor: T.navy },
+  statusOptText: { color: T.navy, fontSize: 13, fontWeight: "700", textTransform: "capitalize" },
 });

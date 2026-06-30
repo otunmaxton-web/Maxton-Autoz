@@ -1,137 +1,322 @@
 /**
- * Admin Dashboard (mobile parity with website /admin).
+ * Mobile Admin Overview — 1:1 port of /app/website-netlify/app/admin/page.tsx.
  *
- * Tiles link to each sub-screen. Role enforcement happens here on load:
- * non-admins are bounced to /(customer)/home.
+ * Mirrors:
+ *   • 4 stat cards (Users / Bookings / Quotes / Vehicles) with click-through.
+ *   • 3 "Recent" panels (users / bookings / quotes) with "View all" links.
+ *   • Admin sign-in audit log table (last 10).
+ *   • LIVE auto-refresh every 15s with Pause/Resume + manual refresh button.
  */
-import { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator, Alert,
+  View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, RefreshControl,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { Stack, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { colors } from "@/src/api";
-import { useAuth } from "@/src/context/AuthContext";
+import AdminShell, { ADMIN_THEME as T } from "@/src/components/AdminShell";
+import { websiteApi } from "@/src/services/website";
 
-const NAVY = "#0F1B3D";
+type Counts = { users: number; bookings: number; quotes: number; vehicles: number; pending_bookings: number; new_quotes: number };
+type RecentBooking = { id: string; name: string; email: string; service: string; status: string; created_at: string };
+type RecentQuote = { id: string; name: string; email: string; service: string; status: string; created_at: string };
+type RecentUser = { id: string; name: string; email: string; role: string; created_at: string };
+type Stats = { counts: Counts; recent: { bookings: RecentBooking[]; quotes: RecentQuote[]; users: RecentUser[] } };
+type Login = { id: string; email: string; name: string; ip: string; user_agent: string; at: string };
 
-type Tile = {
-  key: string;
-  title: string;
-  subtitle: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  route: string;
-  emoji: string;
-};
+const REFRESH_MS = 15000;
 
-const TILES: Tile[] = [
-  { key: "services", title: "Services", subtitle: "Catalog & pricing", icon: "construct-outline", route: "/admin-console/services", emoji: "⚙️" },
-  { key: "faqs", title: "FAQs", subtitle: "Per-service Q&A", icon: "help-circle-outline", route: "/admin-console/faqs", emoji: "❓" },
-  { key: "reviews", title: "Reviews", subtitle: "Approve / reject", icon: "star-outline", route: "/admin-console/reviews", emoji: "⭐" },
-  { key: "bookings", title: "Bookings", subtitle: "Status & detail", icon: "calendar-outline", route: "/admin-console/bookings", emoji: "📅" },
-  { key: "stats", title: "Stats", subtitle: "Revenue & KPIs", icon: "bar-chart-outline", route: "/admin", emoji: "📊" },
-  { key: "providers", title: "Providers", subtitle: "KYC + verification", icon: "people-outline", route: "/admin-verify", emoji: "👔" },
-];
+function titleize(s: string) {
+  return (s || "").replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+function relTime(iso: string) {
+  if (!iso) return "—";
+  const diff = Date.now() - new Date(iso).getTime();
+  const s = Math.floor(diff / 1000);
+  if (s < 60) return `${s}s ago`;
+  const m = Math.floor(s / 60); if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60); if (h < 24) return `${h}h ago`;
+  const d = Math.floor(h / 24); if (d < 7) return `${d}d ago`;
+  return new Date(iso).toLocaleDateString();
+}
+function shortAgent(ua: string) {
+  if (!ua) return "—";
+  const m = ua.match(/(Edg|Chrome|Firefox|Safari)\/[\d.]+/);
+  const os = ua.match(/\(([^)]+)\)/);
+  return `${m ? m[0].split("/")[0] : "Unknown"}${os ? " · " + os[1].split(";")[0] : ""}`;
+}
 
-export default function AdminDashboard() {
+export default function AdminOverview() {
   const router = useRouter();
-  const { user } = useAuth();
-  const [checking, setChecking] = useState(true);
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [logins, setLogins] = useState<Login[]>([]);
+  const [err, setErr] = useState("");
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const load = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const [s, l] = await Promise.all([
+        websiteApi.get("/admin/stats").then((r) => r.data).catch((e) => ({ ok: false, error: e?.response?.status === 403 ? "Admin access only." : e?.message })),
+        websiteApi.get("/admin/logins?limit=10").then((r) => r.data).catch(() => ({ ok: false })),
+      ]);
+      if (!s?.ok) { setErr(String(s?.error || "failed_to_load")); return; }
+      setStats(s as Stats);
+      if (l?.ok) setLogins(l.logins || []);
+      setErr("");
+      setLastUpdated(new Date());
+    } catch { setErr("Network error."); }
+    finally { setRefreshing(false); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
 
   useEffect(() => {
-    // Centralised role gate. user is loaded from AuthContext.
-    if (!user) {
-      // not signed in; let auth flow handle it
-      router.replace("/(auth)/login");
-      return;
-    }
-    const role = String(user.role || "").toLowerCase();
-    if (role !== "admin" && role !== "super_admin") {
-      Alert.alert("Admin access only", "This area is restricted to administrators.");
-      router.replace("/(customer)/home");
-      return;
-    }
-    setChecking(false);
-  }, [user, router]);
-
-  if (checking) {
-    return (
-      <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: "center", alignItems: "center" }}>
-        <ActivityIndicator color={colors.primary} />
-      </View>
-    );
-  }
+    if (!autoRefresh) return;
+    timerRef.current = setInterval(() => { load(); }, REFRESH_MS);
+    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+  }, [autoRefresh, load]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }} testID="admin-dashboard">
-      <Stack.Screen options={{ headerShown: false }} />
+    <AdminShell refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={T.navy} />}>
+      {/* h1 + live indicator */}
+      <View style={s.hRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.h1}>Overview.</Text>
+          <Text style={s.subtitle}>Live counts across the platform.</Text>
+        </View>
+        <View style={s.livePill}>
+          <View style={s.liveDotWrap}>
+            <View style={s.liveDotPing} />
+            <View style={s.liveDot} />
+          </View>
+          <Text style={s.livePillText}>{autoRefresh ? "LIVE" : "PAUSED"}</Text>
+        </View>
+      </View>
 
-      {/* Hero header */}
-      <SafeAreaView edges={["top"]} style={styles.hero}>
-        <View style={styles.heroTop}>
-          <TouchableOpacity onPress={() => router.replace("/(customer)/home")} style={styles.backBtn} testID="admin-back">
-            <Ionicons name="chevron-back" size={22} color="#fff" />
+      <View style={s.controlRow}>
+        {lastUpdated ? (
+          <Text style={s.metaTime}>
+            Last updated {lastUpdated.toLocaleTimeString()} · auto-refresh every {REFRESH_MS / 1000}s
+          </Text>
+        ) : <View />}
+        <View style={{ flexDirection: "row", gap: 6 }}>
+          <TouchableOpacity onPress={() => setAutoRefresh((a) => !a)} testID="toggle-auto-refresh" hitSlop={8}>
+            <Text style={s.controlLink}>{autoRefresh ? "Pause" : "Resume"}</Text>
           </TouchableOpacity>
-          <Text style={styles.heroTitle}>Admin</Text>
-          <View style={{ width: 36 }} />
+          <TouchableOpacity onPress={load} disabled={refreshing} testID="manual-refresh" hitSlop={8} style={s.refreshBtn}>
+            {refreshing ? <ActivityIndicator size="small" color={T.navy} /> : <Ionicons name="refresh" size={14} color={T.navy} />}
+          </TouchableOpacity>
         </View>
-        <View style={styles.heroEyebrowWrap}>
-          <View style={styles.heroDot} />
-          <Text style={styles.heroEyebrow}>MAXTON CONSOLE</Text>
-        </View>
-        <Text style={styles.heroBig}>Manage the platform</Text>
-        <Text style={styles.heroSub}>Signed in as {user?.email}</Text>
-      </SafeAreaView>
+      </View>
 
-      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 12 }}>
-        <Text style={styles.sectionLabel}>QUICK ACTIONS</Text>
-        <View style={styles.grid}>
-          {TILES.map((t) => (
-            <TouchableOpacity
-              key={t.key}
-              testID={`admin-tile-${t.key}`}
-              activeOpacity={0.8}
-              onPress={() => router.push(t.route as any)}
-              style={styles.tile}
-            >
-              <View style={styles.tileIconWrap}>
-                <Ionicons name={t.icon} size={22} color={colors.primary} />
-              </View>
-              <Text style={styles.tileTitle}>{t.title}</Text>
-              <Text style={styles.tileSub}>{t.subtitle}</Text>
-              <View style={styles.tileFoot}>
-                <Text style={styles.tileGo}>Open</Text>
-                <Ionicons name="arrow-forward" size={12} color={colors.primary} />
-              </View>
-            </TouchableOpacity>
-          ))}
+      {err && !stats ? (
+        <View style={s.errBox}>
+          <Ionicons name="alert-circle" size={16} color={T.rose700} />
+          <Text style={s.errText}>{err}</Text>
         </View>
-      </ScrollView>
+      ) : !stats ? (
+        <View style={{ paddingTop: 32, alignItems: "center" }}><ActivityIndicator color={T.navy} /></View>
+      ) : (
+        <>
+          {/* Stat grid: 2 per row on mobile (vs 4 on web) */}
+          <View style={s.statGrid}>
+            <StatCard title="Users" value={stats.counts.users} icon="people-outline" onPress={() => router.push("/admin-console/users")} />
+            <StatCard title="Bookings" value={stats.counts.bookings}
+              hint={stats.counts.pending_bookings ? `${stats.counts.pending_bookings} pending` : undefined}
+              icon="calendar-outline" onPress={() => router.push("/admin-console/bookings")} />
+            <StatCard title="Quotes" value={stats.counts.quotes}
+              hint={stats.counts.new_quotes ? `${stats.counts.new_quotes} new` : undefined}
+              icon="clipboard-outline" onPress={() => router.push("/admin-console/quotes")} />
+            <StatCard title="Vehicles" value={stats.counts.vehicles} icon="car-outline" />
+          </View>
+
+          {/* 3 recent panels (stacked on mobile) */}
+          <View style={{ gap: 12, marginTop: 18 }}>
+            <Panel title="Recent users" linkLabel="Users" onPress={() => router.push("/admin-console/users")} empty="No users yet.">
+              {stats.recent.users.map((u) => (
+                <RecentRow key={u.id} primary={u.name} secondary={u.email}
+                  right={<RolePill role={u.role as any} />} time={u.created_at} />
+              ))}
+            </Panel>
+            <Panel title="Recent bookings" linkLabel="Bookings" onPress={() => router.push("/admin-console/bookings")} empty="No bookings yet.">
+              {stats.recent.bookings.map((b) => (
+                <RecentRow key={b.id} primary={titleize(b.service)} secondary={`${b.name} · ${b.email}`}
+                  right={<StatusPill status={b.status} />} time={b.created_at} />
+              ))}
+            </Panel>
+            <Panel title="Recent quotes" linkLabel="Quotes" onPress={() => router.push("/admin-console/quotes")} empty="No quotes yet.">
+              {stats.recent.quotes.map((q) => (
+                <RecentRow key={q.id} primary={titleize(q.service)} secondary={`${q.name} · ${q.email}`}
+                  right={<StatusPill status={q.status} />} time={q.created_at} />
+              ))}
+            </Panel>
+          </View>
+
+          {/* Admin sign-ins audit log */}
+          <View style={s.auditCard}>
+            <View style={s.auditHead}>
+              <Ionicons name="shield-checkmark" size={16} color={T.navy} />
+              <Text style={s.auditTitle}>ADMIN SIGN-INS</Text>
+              <View style={s.mutedPill}><Text style={s.mutedPillText}>AUDIT LOG</Text></View>
+              <Text style={s.auditMeta}>last 10</Text>
+            </View>
+            {logins.length === 0 ? (
+              <Text style={s.auditEmpty}>No admin sign-ins recorded yet. Sign in once as admin to populate this audit log.</Text>
+            ) : (
+              <View style={{ marginTop: 8, gap: 0 }}>
+                {logins.map((l) => (
+                  <View key={l.id} style={s.loginRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.loginName}>{l.name || "—"}</Text>
+                      <Text style={s.loginEmail}>{l.email}</Text>
+                    </View>
+                    <View style={{ alignItems: "flex-end" }}>
+                      <Text style={s.loginIp}>{l.ip || "—"}</Text>
+                      <Text style={s.loginAgent} numberOfLines={1}>{shortAgent(l.user_agent)}</Text>
+                      <Text style={s.loginTime}>{relTime(l.at)}</Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            )}
+          </View>
+        </>
+      )}
+    </AdminShell>
+  );
+}
+
+/* ─── reusable bits ─────────────────────────────────────────────────────── */
+function StatCard({ title, value, hint, icon, onPress }: { title: string; value: number; hint?: string; icon: keyof typeof Ionicons.glyphMap; onPress?: () => void }) {
+  const inner = (
+    <View style={s.statCard}>
+      <View style={s.statHead}>
+        <Text style={s.statTitle}>{title.toUpperCase()}</Text>
+        <Ionicons name={icon} size={16} color={T.navy} />
+      </View>
+      <Text style={s.statValue}>{value}</Text>
+      {hint ? <Text style={s.statHint}><Ionicons name="time-outline" size={10} color={T.ember} /> {hint}</Text> : null}
+    </View>
+  );
+  return onPress ? <TouchableOpacity onPress={onPress} activeOpacity={0.75} style={{ width: "48%" }} testID={`stat-${title.toLowerCase()}`}>{inner}</TouchableOpacity> : <View style={{ width: "48%" }}>{inner}</View>;
+}
+
+function Panel({ title, linkLabel, onPress, empty, children }: { title: string; linkLabel: string; onPress: () => void; empty: string; children: React.ReactNode }) {
+  const items = React.Children.toArray(children);
+  const hasItems = items.length > 0;
+  return (
+    <View style={s.panel}>
+      <View style={s.panelHead}>
+        <Text style={s.panelTitle}>{title.toUpperCase()}</Text>
+        <TouchableOpacity onPress={onPress} hitSlop={8}>
+          <Text style={s.panelLink}>View all</Text>
+        </TouchableOpacity>
+      </View>
+      <View style={s.panelBody}>
+        {hasItems ? children : <Text style={s.panelEmpty}>{empty}</Text>}
+      </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  hero: { backgroundColor: NAVY, paddingHorizontal: 22, paddingBottom: 24 },
-  heroTop: { flexDirection: "row", alignItems: "center", paddingTop: 4, paddingBottom: 14 },
-  backBtn: { width: 36, height: 36, borderRadius: 100, justifyContent: "center", alignItems: "center", backgroundColor: "rgba(255,255,255,0.08)" },
-  heroTitle: { flex: 1, color: "#fff", fontSize: 18, fontWeight: "900", textAlign: "center" },
-  heroEyebrowWrap: { flexDirection: "row", alignItems: "center", gap: 6 },
-  heroDot: { width: 5, height: 5, borderRadius: 5, backgroundColor: "#E0B96A" },
-  heroEyebrow: { color: "#E0B96A", fontSize: 10, fontWeight: "900", letterSpacing: 1.6 },
-  heroBig: { color: "#fff", fontSize: 28, fontWeight: "900", letterSpacing: -0.6, marginTop: 8 },
-  heroSub: { color: "rgba(255,255,255,0.7)", fontSize: 12, marginTop: 4 },
+function RecentRow({ primary, secondary, right, time }: { primary: string; secondary: string; right?: React.ReactNode; time?: string }) {
+  return (
+    <View style={s.recentRow}>
+      <View style={s.recentRowTop}>
+        <Text style={s.recentPrimary} numberOfLines={1}>{primary}</Text>
+        {right}
+      </View>
+      <View style={s.recentRowBot}>
+        <Text style={s.recentSecondary} numberOfLines={1}>{secondary}</Text>
+        {time ? <Text style={s.recentTime}>{relTime(time)}</Text> : null}
+      </View>
+    </View>
+  );
+}
 
-  sectionLabel: { color: colors.textDim, fontSize: 10, fontWeight: "900", letterSpacing: 1.4 },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
-  tile: {
-    width: "48%", padding: 16, backgroundColor: colors.surface, borderRadius: 16,
-    borderWidth: 1, borderColor: colors.borderSoft, gap: 6,
+function StatusPill({ status }: { status: string }) {
+  const label = (status || "").replace("_", " ").toUpperCase();
+  const colorMap: Record<string, { bg: string; fg: string }> = {
+    pending:     { bg: T.amber100,   fg: T.amber800 },
+    confirmed:   { bg: T.emerald50,  fg: T.emerald700 },
+    in_progress: { bg: T.sky100,     fg: T.sky800 },
+    completed:   { bg: T.ink100,     fg: T.ink700 },
+    cancelled:   { bg: T.rose50,     fg: T.rose700 },
+    new:         { bg: T.amber100,   fg: T.amber800 },
+    reviewing:   { bg: T.sky100,     fg: T.sky800 },
+    sent:        { bg: T.emerald50,  fg: T.emerald700 },
+    approved:    { bg: T.emerald50,  fg: T.emerald700 },
+    declined:    { bg: T.rose50,     fg: T.rose700 },
+  };
+  const c = colorMap[status] || { bg: T.ink100, fg: T.ink700 };
+  return <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: c.bg }}><Text style={{ color: c.fg, fontSize: 9, fontWeight: "900", letterSpacing: 0.8 }}>{label}</Text></View>;
+}
+
+function RolePill({ role }: { role: "admin" | "user" | string }) {
+  const isAdmin = role === "admin";
+  return (
+    <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: isAdmin ? T.navy : T.ink100 }}>
+      <Text style={{ color: isAdmin ? "#fff" : T.ink700, fontSize: 9, fontWeight: "900", letterSpacing: 0.8 }}>{role.toUpperCase()}</Text>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  hRow: { flexDirection: "row", alignItems: "flex-end", gap: 10 },
+  h1: { color: T.navy, fontSize: 30, fontWeight: "900", letterSpacing: -0.8 },
+  subtitle: { color: T.ink500, fontSize: 12, marginTop: 2 },
+  livePill: {
+    flexDirection: "row", alignItems: "center", gap: 5,
+    paddingHorizontal: 10, paddingVertical: 5, borderRadius: 100,
+    backgroundColor: T.emerald50, borderWidth: 1, borderColor: T.emerald200,
   },
-  tileIconWrap: { width: 40, height: 40, borderRadius: 10, backgroundColor: colors.primarySoft, justifyContent: "center", alignItems: "center" },
-  tileTitle: { color: colors.text, fontSize: 15, fontWeight: "900", marginTop: 4 },
-  tileSub: { color: colors.textDim, fontSize: 11, lineHeight: 14 },
-  tileFoot: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.borderSoft },
-  tileGo: { color: colors.primary, fontSize: 11, fontWeight: "900" },
+  liveDotWrap: { width: 8, height: 8, justifyContent: "center", alignItems: "center" },
+  liveDot: { width: 6, height: 6, borderRadius: 6, backgroundColor: T.emerald500 },
+  liveDotPing: { position: "absolute", width: 8, height: 8, borderRadius: 8, backgroundColor: T.emerald500, opacity: 0.6 },
+  livePillText: { color: T.emerald700, fontSize: 9, fontWeight: "900", letterSpacing: 1.2 },
+
+  controlRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 6, marginBottom: 14, gap: 8 },
+  metaTime: { color: T.ink500, fontSize: 10, flex: 1 },
+  controlLink: { color: T.navy, fontSize: 11, fontWeight: "900", textDecorationLine: "underline" },
+  refreshBtn: { width: 28, height: 28, borderRadius: 100, alignItems: "center", justifyContent: "center", backgroundColor: T.ink100 },
+
+  errBox: { flexDirection: "row", gap: 8, padding: 12, borderRadius: 12, backgroundColor: T.rose50, borderWidth: 1, borderColor: T.rose200 },
+  errText: { flex: 1, color: T.rose700, fontSize: 12, fontWeight: "700" },
+
+  statGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 12, rowGap: 12 },
+  statCard: { backgroundColor: "#fff", borderWidth: 1, borderColor: T.ink200, borderRadius: 16, padding: 14 },
+  statHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  statTitle: { color: T.ink500, fontSize: 10, fontWeight: "900", letterSpacing: 1.4 },
+  statValue: { color: T.navy, fontSize: 28, fontWeight: "900", marginTop: 4 },
+  statHint: { color: T.ember, fontSize: 10, fontWeight: "800", marginTop: 2 },
+
+  panel: { backgroundColor: "#fff", borderWidth: 1, borderColor: T.ink200, borderRadius: 16, padding: 14 },
+  panelHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  panelTitle: { color: T.navy, fontSize: 11, fontWeight: "900", letterSpacing: 1.2 },
+  panelLink: { color: T.navy, fontSize: 11, fontWeight: "900", textDecorationLine: "underline" },
+  panelBody: { marginTop: 10, gap: 10 },
+  panelEmpty: { color: T.ink500, fontSize: 12 },
+
+  recentRow: { gap: 2 },
+  recentRowTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  recentPrimary: { flex: 1, color: T.navy, fontSize: 13, fontWeight: "900", textTransform: "capitalize" },
+  recentRowBot: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  recentSecondary: { flex: 1, color: T.ink500, fontSize: 11 },
+  recentTime: { color: T.ink400, fontSize: 10, fontWeight: "700" },
+
+  auditCard: { backgroundColor: "#fff", borderWidth: 1, borderColor: T.ink200, borderRadius: 16, padding: 14, marginTop: 16 },
+  auditHead: { flexDirection: "row", alignItems: "center", gap: 6 },
+  auditTitle: { color: T.navy, fontSize: 11, fontWeight: "900", letterSpacing: 1.2 },
+  mutedPill: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: T.ink100 },
+  mutedPillText: { color: T.ink700, fontSize: 8, fontWeight: "900", letterSpacing: 1 },
+  auditMeta: { color: T.ink500, fontSize: 10, marginLeft: "auto" },
+  auditEmpty: { color: T.ink500, fontSize: 11, textAlign: "center", marginTop: 16 },
+  loginRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 8, borderTopWidth: 1, borderTopColor: T.ink100, gap: 12 },
+  loginName: { color: T.navy, fontSize: 12, fontWeight: "900" },
+  loginEmail: { color: T.ink500, fontSize: 10 },
+  loginIp: { color: T.ink500, fontSize: 10, fontFamily: "monospace" },
+  loginAgent: { color: T.ink500, fontSize: 10, maxWidth: 160 },
+  loginTime: { color: T.ink500, fontSize: 10, marginTop: 2 },
 });
