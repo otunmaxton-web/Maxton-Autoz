@@ -11,7 +11,11 @@ import { useAuth } from "../../src/context/AuthContext";
 export default function MechanicLayout() {
   const { user, loading } = useAuth();
   if (loading) return null;
-  if (!user) return <Redirect href="/onboarding" />;
+  // /onboarding doesn't exist as a top-level route — bounce signed-out users
+  // to the auth login screen instead. (Was causing an infinite redirect loop
+  // and "Maximum update depth exceeded" because the destination 404'd back
+  // here.)
+  if (!user) return <Redirect href="/(auth)/login" />;
   if (user.role !== "mechanic") {
     // Bounce to the appropriate home for the current role.
     if (user.role === "provider") return <Redirect href="/(provider)/jobs" />;

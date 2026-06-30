@@ -34,8 +34,24 @@ const inner: Handler = async (event: HandlerEvent) => {
 
   const q = event.queryStringParameters || {};
   const mode = (q.mode || "").toLowerCase();        // "v2" | "categories" | "category" | "service" | ""
-  const categorySlug = (q.category || "").toLowerCase();
-  const serviceId = q.service_id || "";
+  let categorySlug = (q.category || "").toLowerCase();
+  let serviceId = q.service_id || "";
+
+  // ─── Defensive path parser ────────────────────────────────────────────
+  // Netlify redirects with `:placeholder` splats sometimes drop the captured
+  // value in production (especially when the redirect chain has multiple
+  // hops). Fall back to parsing `event.path` ourselves so requests to
+  // `/api/services/light_duty_tow` and `/api/service/mm_brake_service`
+  // always resolve correctly.
+  const rawPath = (event.path || "").toLowerCase();
+  if (!categorySlug) {
+    const m = rawPath.match(/\/api\/services\/([^/?]+)\/?$/);
+    if (m && m[1] && m[1] !== "v2") categorySlug = m[1];
+  }
+  if (!serviceId) {
+    const m = rawPath.match(/\/api\/service\/([^/?]+)\/?$/);
+    if (m && m[1]) serviceId = m[1];
+  }
 
   // ─── 1. Single-service detail (with features) ─────────────────────────
   if (mode === "service" || serviceId) {
