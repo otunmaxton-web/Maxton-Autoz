@@ -100,18 +100,9 @@ export default function AdminShell({ children, scrollable = true, refreshControl
     <View style={{ flex: 1, backgroundColor: ADMIN_THEME.ink50 }} testID="admin-shell">
       <Stack.Screen options={{ headerShown: false }} />
 
-      {/* Top bar */}
+      {/* Top bar — admins are NOT given a back link to the customer dashboard;
+          they sign out instead. This keeps the admin context locked. */}
       <SafeAreaView edges={["top"]} style={styles.topBar}>
-        <TouchableOpacity
-          testID="admin-back-to-dashboard"
-          onPress={() => router.replace("/(customer)/home")}
-          style={styles.backLink}
-          hitSlop={10}
-        >
-          <Ionicons name="chevron-back" size={12} color={ADMIN_THEME.ink500} />
-          <Text style={styles.backText}>User dashboard</Text>
-        </TouchableOpacity>
-
         <View style={styles.userRow}>
           <View style={styles.adminPill}>
             <Ionicons name="shield-checkmark" size={11} color="#fff" />

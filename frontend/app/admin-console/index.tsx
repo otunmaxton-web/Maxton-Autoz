@@ -14,13 +14,24 @@ import {
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import AdminShell, { ADMIN_THEME as T } from "@/src/components/AdminShell";
+import { ServiceBarChart, StatusDonut, colorForService, colorForStatus } from "@/src/components/AdminCharts";
 import { websiteApi } from "@/src/services/website";
 
 type Counts = { users: number; bookings: number; quotes: number; vehicles: number; pending_bookings: number; new_quotes: number };
 type RecentBooking = { id: string; name: string; email: string; service: string; status: string; created_at: string };
 type RecentQuote = { id: string; name: string; email: string; service: string; status: string; created_at: string };
 type RecentUser = { id: string; name: string; email: string; role: string; created_at: string };
-type Stats = { counts: Counts; recent: { bookings: RecentBooking[]; quotes: RecentQuote[]; users: RecentUser[] } };
+type Pair = { key: string; value: number };
+type Breakdowns = {
+  bookings_by_service: Pair[]; bookings_by_status: Pair[];
+  quotes_by_service: Pair[]; quotes_by_status: Pair[];
+  users_by_role: Pair[];
+};
+type Stats = {
+  counts: Counts;
+  breakdowns?: Breakdowns;
+  recent: { bookings: RecentBooking[]; quotes: RecentQuote[]; users: RecentUser[] };
+};
 type Login = { id: string; email: string; name: string; ip: string; user_agent: string; at: string };
 
 const REFRESH_MS = 15000;
@@ -132,6 +143,9 @@ export default function AdminOverview() {
             <StatCard title="Vehicles" value={stats.counts.vehicles} icon="car-outline" />
           </View>
 
+          {/* Color-coded breakdown charts */}
+          <DashboardCharts breakdowns={stats.breakdowns} />
+
           {/* 3 recent panels (stacked on mobile) */}
           <View style={{ gap: 12, marginTop: 18 }}>
             <Panel title="Recent users" linkLabel="Users" onPress={() => router.push("/admin-console/users")} empty="No users yet.">
@@ -189,6 +203,91 @@ export default function AdminOverview() {
 }
 
 /* ─── reusable bits ─────────────────────────────────────────────────────── */
+function DashboardCharts({ breakdowns }: { breakdowns?: Breakdowns }) {
+  if (!breakdowns) return null;
+  const bookingsServiceData = breakdowns.bookings_by_service.map((p) => ({
+    label: titleize(p.key), value: p.value, color: colorForService(p.key),
+  }));
+  const quotesServiceData = breakdowns.quotes_by_service.map((p) => ({
+    label: titleize(p.key), value: p.value, color: colorForService(p.key),
+  }));
+  const bookingsStatusData = breakdowns.bookings_by_status.map((p) => ({
+    label: titleize(p.key.replace("_", " ")), value: p.value, color: colorForStatus(p.key),
+  }));
+  const quotesStatusData = breakdowns.quotes_by_status.map((p) => ({
+    label: titleize(p.key.replace("_", " ")), value: p.value, color: colorForStatus(p.key),
+  }));
+
+  const empty =
+    bookingsServiceData.length === 0 && quotesServiceData.length === 0 &&
+    bookingsStatusData.length === 0 && quotesStatusData.length === 0;
+  if (empty) {
+    return (
+      <View style={[s.panel, { marginTop: 18 }]}>
+        <View style={s.panelHead}>
+          <Text style={s.panelTitle}>SERVICE BREAKDOWN</Text>
+          <View style={s.mutedPill}><Text style={s.mutedPillText}>CHARTS</Text></View>
+        </View>
+        <Text style={[s.panelEmpty, { marginTop: 10 }]}>
+          Charts appear once you have some bookings or quotes. Color-coded by service & status.
+        </Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ gap: 12, marginTop: 18 }}>
+      <View style={s.panel}>
+        <View style={s.panelHead}>
+          <Text style={s.panelTitle}>BOOKINGS BY SERVICE</Text>
+          <View style={s.mutedPill}><Text style={s.mutedPillText}>COLOR-CODED</Text></View>
+        </View>
+        <View style={{ marginTop: 12 }}>
+          {bookingsServiceData.length === 0
+            ? <Text style={s.panelEmpty}>No bookings yet.</Text>
+            : <ServiceBarChart data={bookingsServiceData} />}
+        </View>
+      </View>
+
+      <View style={s.panel}>
+        <View style={s.panelHead}>
+          <Text style={s.panelTitle}>BOOKINGS BY STATUS</Text>
+          <View style={s.mutedPill}><Text style={s.mutedPillText}>DONUT</Text></View>
+        </View>
+        <View style={{ marginTop: 12 }}>
+          {bookingsStatusData.length === 0
+            ? <Text style={s.panelEmpty}>No bookings yet.</Text>
+            : <StatusDonut data={bookingsStatusData} />}
+        </View>
+      </View>
+
+      <View style={s.panel}>
+        <View style={s.panelHead}>
+          <Text style={s.panelTitle}>QUOTES BY SERVICE</Text>
+          <View style={s.mutedPill}><Text style={s.mutedPillText}>COLOR-CODED</Text></View>
+        </View>
+        <View style={{ marginTop: 12 }}>
+          {quotesServiceData.length === 0
+            ? <Text style={s.panelEmpty}>No quotes yet.</Text>
+            : <ServiceBarChart data={quotesServiceData} />}
+        </View>
+      </View>
+
+      <View style={s.panel}>
+        <View style={s.panelHead}>
+          <Text style={s.panelTitle}>QUOTES BY STATUS</Text>
+          <View style={s.mutedPill}><Text style={s.mutedPillText}>DONUT</Text></View>
+        </View>
+        <View style={{ marginTop: 12 }}>
+          {quotesStatusData.length === 0
+            ? <Text style={s.panelEmpty}>No quotes yet.</Text>
+            : <StatusDonut data={quotesStatusData} />}
+        </View>
+      </View>
+    </View>
+  );
+}
+
 function StatCard({ title, value, hint, icon, onPress }: { title: string; value: number; hint?: string; icon: keyof typeof Ionicons.glyphMap; onPress?: () => void }) {
   const inner = (
     <View style={s.statCard}>

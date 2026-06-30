@@ -37,9 +37,37 @@ const inner: Handler = async (event: HandlerEvent) => {
     }).from(schema.users).orderBy(desc(schema.users.createdAt)).limit(5),
   ]);
 
+  // Aggregated breakdowns for dashboard charts (service slug + status + role).
+  const [
+    bookingsByServiceRows, bookingsByStatusRows,
+    quotesByServiceRows, quotesByStatusRows, usersByRoleRows,
+  ] = await Promise.all([
+    db.select({ key: schema.bookings.service, c: sql<number>`count(*)::int` })
+      .from(schema.bookings).groupBy(schema.bookings.service)
+      .orderBy(sql`count(*) desc`).limit(8),
+    db.select({ key: schema.bookings.status, c: sql<number>`count(*)::int` })
+      .from(schema.bookings).groupBy(schema.bookings.status),
+    db.select({ key: schema.quoteRequests.service, c: sql<number>`count(*)::int` })
+      .from(schema.quoteRequests).groupBy(schema.quoteRequests.service)
+      .orderBy(sql`count(*) desc`).limit(8),
+    db.select({ key: schema.quoteRequests.status, c: sql<number>`count(*)::int` })
+      .from(schema.quoteRequests).groupBy(schema.quoteRequests.status),
+    db.select({ key: schema.users.role, c: sql<number>`count(*)::int` })
+      .from(schema.users).groupBy(schema.users.role),
+  ]);
+  const toPair = (rows: { key: string | null; c: number }[]) =>
+    rows.filter((r) => r.key).map((r) => ({ key: String(r.key), value: Number(r.c) }));
+
   return jsonResponse(200, {
     ok: true,
     counts: { users, bookings, quotes, vehicles, pending_bookings: pendingBookings, new_quotes: newQuotes },
+    breakdowns: {
+      bookings_by_service: toPair(bookingsByServiceRows),
+      bookings_by_status:  toPair(bookingsByStatusRows),
+      quotes_by_service:   toPair(quotesByServiceRows),
+      quotes_by_status:    toPair(quotesByStatusRows),
+      users_by_role:       toPair(usersByRoleRows),
+    },
     recent: {
       bookings: recentBookings.map((b) => ({
         id: b.bookingId || String(b.id), name: b.name, email: b.email, service: b.service,

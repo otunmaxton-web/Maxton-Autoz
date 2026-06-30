@@ -5,10 +5,12 @@ import {
   Users, Calendar, ClipboardList, Car, Clock, AlertCircle, ShieldCheck, RefreshCw, Wifi,
 } from "lucide-react";
 import AdminShell from "@/components/admin/AdminShell";
+import { DashboardCharts, type Breakdowns } from "@/components/admin/AdminCharts";
 import { useAuth } from "@/lib/authContext";
 
 type Stats = {
   counts: { users: number; bookings: number; quotes: number; vehicles: number; pending_bookings: number; new_quotes: number };
+  breakdowns?: Breakdowns;
   recent: {
     bookings: { id: string; name: string; email: string; service: string; status: string; created_at: string }[];
     quotes: { id: string; name: string; email: string; service: string; status: string; created_at: string }[];
@@ -107,6 +109,17 @@ function Inner() {
         <Stat title="Bookings" value={stats.counts.bookings} hint={stats.counts.pending_bookings ? `${stats.counts.pending_bookings} pending` : undefined} Icon={Calendar} href="/admin/bookings" />
         <Stat title="Quotes" value={stats.counts.quotes} hint={stats.counts.new_quotes ? `${stats.counts.new_quotes} new` : undefined} Icon={ClipboardList} href="/admin/quotes" />
         <Stat title="Vehicles" value={stats.counts.vehicles} Icon={Car} />
+      </div>
+
+      {/* Color-coded service & status breakdowns (matches mobile admin) */}
+      <div className="mt-8">
+        <div className="flex items-end justify-between gap-3 mb-4">
+          <div>
+            <h2 className="text-sm font-extrabold text-navy uppercase tracking-[0.1em]">Service breakdown</h2>
+            <p className="text-xs text-ink-500 mt-1">Each service is color-coded — same palette across web & mobile admin.</p>
+          </div>
+        </div>
+        <DashboardCharts breakdowns={stats.breakdowns} />
       </div>
 
       <div className="mt-10 grid gap-6 lg:grid-cols-3">
