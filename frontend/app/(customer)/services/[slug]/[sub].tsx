@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useMemo } from "react";
 import {
   View, Text, TouchableOpacity, ScrollView, StyleSheet, RefreshControl,
   ActivityIndicator, Alert, TextInput, Pressable, KeyboardAvoidingView, Platform,
+  Linking,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
@@ -97,6 +98,10 @@ export default function ServiceDetailScreen() {
     try {
       setError("");
       const s = await Catalog.service(String(sub));
+      if (!s || !s.slug) {
+        setError("Service not found.");
+        return;
+      }
       setService(s);
       // Seed extras with empty values for each booking field so controlled
       // inputs work and the field order is preserved.
@@ -109,7 +114,10 @@ export default function ServiceDetailScreen() {
       }
       setTouched(false);
     } catch (e: any) {
-      setError(e?.message || "Could not load service");
+      const status = e?.response?.status;
+      if (status === 401) setError("Please sign in to view this service.");
+      else if (status === 404) setError("This service is no longer available.");
+      else setError(e?.message || "Could not load service");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -258,6 +266,7 @@ export default function ServiceDetailScreen() {
           <Ionicons name="chevron-back" size={22} color={colors.text} />
         </TouchableOpacity>
         <Text style={styles.title} numberOfLines={1}>{service?.name || "Service"}</Text>
+        <View style={{ width: 36 }} />
       </SafeAreaView>
 
       <KeyboardAvoidingView
@@ -267,7 +276,7 @@ export default function ServiceDetailScreen() {
       >
         <ScrollView
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ padding: 20, paddingBottom: 140 }}
+          contentContainerStyle={{ paddingBottom: 140 }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.textDim} />}
         >
           {loading ? (
@@ -282,30 +291,86 @@ export default function ServiceDetailScreen() {
             </View>
           ) : (
             <>
-              {/* Pricing card */}
-              <View style={styles.priceCard}>
-                {service.custom_quote ? (
-                  <Text style={styles.priceQuote}>Custom Quote Required</Text>
-                ) : service.weekly_price_kobo != null || service.monthly_price_kobo != null ? (
-                  <View style={{ gap: 6 }}>
+              {/* Breadcrumb (Home › Services › Category › Sub) */}
+              <View style={styles.breadcrumb} testID="breadcrumb">
+                <TouchableOpacity onPress={() => router.replace("/(customer)/home")}>
+                  <Text style={styles.breadDim}>Home</Text>
+                </TouchableOpacity>
+                <Ionicons name="chevron-forward" size={11} color={colors.textMuted} />
+                <Text style={styles.breadDim}>Services</Text>
+                {service.parent_name ? (
+                  <>
+                    <Ionicons name="chevron-forward" size={11} color={colors.textMuted} />
+                    <TouchableOpacity
+                      onPress={() => router.replace({ pathname: "/(customer)/services/[slug]", params: { slug: String(slug) } })}
+                    >
+                      <Text style={styles.breadDim} numberOfLines={1}>{service.parent_name}</Text>
+                    </TouchableOpacity>
+                  </>
+                ) : null}
+                <Ionicons name="chevron-forward" size={11} color={colors.textMuted} />
+                <Text style={styles.breadCurrent} numberOfLines={1}>{service.name}</Text>
+              </View>
+
+              {/* Hero — navy block with eyebrow, title, description and badge row */}
+              <View style={styles.hero} testID="service-hero">
+                <View style={styles.heroEyebrowWrap}>
+                  <View style={styles.heroDot} />
+                  <Text style={styles.heroEyebrow} numberOfLines={1}>
+                    {(service.parent_name || "Service").toUpperCase()}
+                  </Text>
+                </View>
+                <Text style={styles.heroTitle} numberOfLines={3}>{service.name}</Text>
+                {service.description ? (
+                  <Text style={styles.heroDesc} numberOfLines={5}>{service.description}</Text>
+                ) : service.short_description ? (
+                  <Text style={styles.heroDesc} numberOfLines={3}>{service.short_description}</Text>
+                ) : null}
+
+                <View style={styles.heroBadges}>
+                  {service.estimated_duration_min ? (
+                    <View style={styles.heroBadge}>
+                      <Ionicons name="time-outline" size={11} color="#E0B96A" />
+                      <Text style={styles.heroBadgeText}>~{service.estimated_duration_min} min</Text>
+                    </View>
+                  ) : null}
+                  <View style={styles.heroBadge}>
+                    <Ionicons name="shield-checkmark" size={11} color="#E0B96A" />
+                    <Text style={styles.heroBadgeText}>Insured & warranted</Text>
+                  </View>
+                  {service.review_count && service.review_count > 0 ? (
+                    <View style={styles.heroBadge}>
+                      <Ionicons name="star" size={11} color="#E0B96A" />
+                      <Text style={styles.heroBadgeText}>
+                        {(service.avg_rating || 0).toFixed(1)} · {service.review_count}
+                      </Text>
+                    </View>
+                  ) : null}
+                  <View style={[styles.heroBadge, styles.heroBadgeGold]}>
+                    <Text style={styles.heroBadgeGoldText} numberOfLines={1}>
+                      {service.custom_quote
+                        ? "Custom quote"
+                        : service.weekly_price_kobo != null || service.monthly_price_kobo != null
+                        ? `Daily ${formatNaira(service.base_price_kobo)}`
+                        : service.min_price_kobo && service.max_price_kobo
+                        ? `${formatNaira(service.min_price_kobo)} – ${formatNaira(service.max_price_kobo)}`
+                        : `Starting at ${formatNaira(service.base_price_kobo)}`}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+
+              <View style={{ padding: 20 }}>
+              {/* Extra rental tiers (Weekly/Monthly) — surfaced as a card under the hero */}
+              {service.weekly_price_kobo != null || service.monthly_price_kobo != null ? (
+                <View style={styles.priceCard}>
+                  <View style={{ gap: 8 }}>
                     <Row label="Daily" value={formatNaira(service.base_price_kobo)} />
                     {service.weekly_price_kobo != null ? <Row label="Weekly" value={formatNaira(service.weekly_price_kobo)} /> : null}
                     {service.monthly_price_kobo != null ? <Row label="Monthly" value={formatNaira(service.monthly_price_kobo)} /> : null}
                   </View>
-                ) : (
-                  <Text style={styles.priceMain}>
-                    {service.min_price_kobo && service.max_price_kobo
-                      ? `${formatNaira(service.min_price_kobo)} – ${formatNaira(service.max_price_kobo)}`
-                      : formatNaira(service.base_price_kobo)}
-                  </Text>
-                )}
-                {service.estimated_duration_min ? (
-                  <View style={styles.etaPill}>
-                    <Ionicons name="time-outline" size={11} color={colors.primary} />
-                    <Text style={styles.etaText}>~{service.estimated_duration_min} minutes</Text>
-                  </View>
-                ) : null}
-              </View>
+                </View>
+              ) : null}
 
               {/* Description */}
               {service.description ? (
@@ -408,16 +473,63 @@ export default function ServiceDetailScreen() {
                   </View>
                 </View>
               ) : null}
+
+              {/* Web-parity — Related services in the same category */}
+              {service.related && service.related.length > 0 ? (
+                <View style={{ marginTop: 28 }} testID="related-section">
+                  <Text style={styles.sectionLabel}>OTHER SERVICES YOU MIGHT NEED</Text>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ gap: 10, paddingVertical: 10, paddingRight: 6 }}
+                  >
+                    {service.related.map((r) => (
+                      <TouchableOpacity
+                        key={r.slug}
+                        activeOpacity={0.7}
+                        testID={`related-${r.slug}`}
+                        onPress={() => router.replace({ pathname: "/(customer)/services/[slug]/[sub]", params: { slug: String(slug), sub: r.slug } })}
+                        style={styles.relatedCard}
+                      >
+                        <View style={styles.relatedIcon}>
+                          <Ionicons name="arrow-forward" size={16} color={colors.onPrimary} />
+                        </View>
+                        <Text style={styles.relatedName} numberOfLines={2}>{r.name}</Text>
+                        <Text style={styles.relatedSub} numberOfLines={3}>{r.short_description}</Text>
+                        <View style={styles.relatedFootRow}>
+                          <Text style={styles.relatedPrice}>
+                            {r.custom_quote ? "Custom quote" : `From ${formatNaira(r.base_price_kobo)}`}
+                          </Text>
+                          <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
+                        </View>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
+              ) : null}
+
+              </View>{/* close padding wrapper opened under hero */}
             </>
           )}
         </ScrollView>
 
         {service && !loading ? (
           <SafeAreaView edges={["bottom"]} style={styles.ctaBar}>
-            <TouchableOpacity testID="book-now" style={styles.ctaBtn} onPress={onBook} activeOpacity={0.85}>
-              <Text style={styles.ctaText}>{service.custom_quote ? "Request Quote" : "Book Now"}</Text>
-              <Ionicons name="arrow-forward" size={18} color={colors.onPrimary} />
-            </TouchableOpacity>
+            <View style={styles.ctaRow}>
+              <TouchableOpacity
+                testID="cta-call-dispatch"
+                onPress={() => Linking.openURL("tel:+2348109964986")}
+                style={styles.ctaSecondaryBtn}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="call" size={16} color={colors.text} />
+                <Text style={styles.ctaSecondaryText}>Call dispatch</Text>
+              </TouchableOpacity>
+              <TouchableOpacity testID="book-now" style={styles.ctaBtn} onPress={onBook} activeOpacity={0.85}>
+                <Text style={styles.ctaText}>{service.custom_quote ? "Request Quote" : "Book Now"}</Text>
+                <Ionicons name="arrow-forward" size={18} color={colors.onPrimary} />
+              </TouchableOpacity>
+            </View>
           </SafeAreaView>
         ) : null}
       </KeyboardAvoidingView>
@@ -434,10 +546,30 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
+const NAVY = "#0F1B3D";
+
 const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingBottom: 14, gap: 12, backgroundColor: colors.bg, borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
   backBtn: { width: 36, height: 36, borderRadius: 100, justifyContent: "center", alignItems: "center", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderSoft },
-  title: { flex: 1, color: colors.text, fontSize: 17, fontWeight: "900", letterSpacing: -0.3 },
+  title: { flex: 1, color: colors.text, fontSize: 17, fontWeight: "900", letterSpacing: -0.3, textAlign: "center" },
+
+  // Breadcrumb
+  breadcrumb: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 20, paddingVertical: 10, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.borderSoft, flexWrap: "wrap" },
+  breadDim: { color: colors.textDim, fontSize: 11, fontWeight: "700" },
+  breadCurrent: { color: colors.text, fontSize: 11, fontWeight: "900", flexShrink: 1 },
+
+  // Hero — navy block with gold accents (parity with website service hero)
+  hero: { backgroundColor: NAVY, paddingHorizontal: 22, paddingTop: 24, paddingBottom: 28 },
+  heroEyebrowWrap: { flexDirection: "row", alignItems: "center", gap: 6 },
+  heroDot: { width: 5, height: 5, borderRadius: 5, backgroundColor: "#E0B96A" },
+  heroEyebrow: { color: "#E0B96A", fontSize: 10, fontWeight: "900", letterSpacing: 1.6 },
+  heroTitle: { color: "#FFFFFF", fontSize: 26, fontWeight: "900", letterSpacing: -0.6, lineHeight: 30, marginTop: 12 },
+  heroDesc: { color: "rgba(255,255,255,0.78)", fontSize: 14, lineHeight: 21, marginTop: 12 },
+  heroBadges: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 16 },
+  heroBadge: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 100, backgroundColor: "rgba(255,255,255,0.10)", borderWidth: 1, borderColor: "rgba(255,255,255,0.16)" },
+  heroBadgeText: { color: "rgba(255,255,255,0.85)", fontSize: 11, fontWeight: "700" },
+  heroBadgeGold: { backgroundColor: "rgba(224,185,106,0.18)", borderColor: "rgba(224,185,106,0.40)" },
+  heroBadgeGoldText: { color: "#E0B96A", fontSize: 11, fontWeight: "900" },
 
   priceCard: { backgroundColor: colors.surface, padding: 18, borderRadius: 16, borderWidth: 1, borderColor: colors.borderSoft, gap: 10 },
   priceMain: { color: colors.text, fontSize: 24, fontWeight: "900", letterSpacing: -0.6 },
@@ -484,8 +616,20 @@ const styles = StyleSheet.create({
   reviewStars: { flexDirection: "row", gap: 1 },
   reviewBody: { marginTop: 6, color: colors.textDim, fontSize: 12, lineHeight: 18 },
 
-  ctaBar: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, backgroundColor: colors.bg, borderTopWidth: 1, borderTopColor: colors.borderSoft },
-  ctaBtn: { backgroundColor: colors.primary, paddingVertical: 14, borderRadius: 100, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 8 },
+  // Related services horizontal carousel
+  relatedCard: { width: 200, backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.borderSoft, padding: 14, gap: 8 },
+  relatedIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: NAVY, justifyContent: "center", alignItems: "center" },
+  relatedName: { color: colors.text, fontSize: 14, fontWeight: "900", marginTop: 4 },
+  relatedSub: { color: colors.textDim, fontSize: 12, lineHeight: 16 },
+  relatedFootRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.borderSoft, marginTop: 4 },
+  relatedPrice: { color: colors.text, fontSize: 11, fontWeight: "900" },
+
+  // CTA bar
+  ctaBar: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 12, backgroundColor: colors.bg, borderTopWidth: 1, borderTopColor: colors.borderSoft },
+  ctaRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  ctaSecondaryBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 100, borderWidth: 1, borderColor: colors.borderSoft, backgroundColor: colors.surface },
+  ctaSecondaryText: { color: colors.text, fontSize: 12, fontWeight: "900" },
+  ctaBtn: { flex: 1, backgroundColor: colors.primary, paddingVertical: 14, borderRadius: 100, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 8 },
   ctaText: { color: colors.onPrimary, fontWeight: "900", fontSize: 15 },
 
   empty: { padding: 40, alignItems: "center", gap: 8 },

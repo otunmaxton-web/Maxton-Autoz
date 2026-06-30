@@ -311,6 +311,18 @@ export type ServiceDetail = Subservice & {
   review_count?: number;
   /** A.2 — multi-image gallery (Cloudinary URLs). */
   gallery_images?: string[];
+  /** Web-parity — sibling sub-services in the same category (up to 4). */
+  related?: {
+    id: string;
+    slug: string;
+    name: string;
+    short_description: string;
+    icon: string;
+    image_url: string;
+    base_price_kobo: number | null;
+    estimated_duration_min: number | null;
+    custom_quote: boolean;
+  }[];
 };
 
 export const Catalog = {
