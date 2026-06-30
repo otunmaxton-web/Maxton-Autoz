@@ -30,25 +30,25 @@ export default function CustomerLayout() {
         ),
       }} />
       <Tabs.Screen name="diagnose" options={{
-        title: "AI Help",
+        title: "AI Assistant",
         tabBarIcon: ({ color, focused }) => (
           <Ionicons name={focused ? "sparkles" : "sparkles-outline"} size={22} color={color} />
         ),
       }} />
       <Tabs.Screen name="history" options={{
-        title: "History",
+        title: "Bookings",
         tabBarIcon: ({ color, focused }) => (
-          <Ionicons name={focused ? "time" : "time-outline"} size={22} color={color} />
+          <Ionicons name={focused ? "calendar" : "calendar-outline"} size={22} color={color} />
         ),
       }} />
       <Tabs.Screen name="notifications" options={{
-        title: "Inbox",
+        title: "Notifications",
         tabBarIcon: ({ color, focused }) => (
           <Ionicons name={focused ? "notifications" : "notifications-outline"} size={22} color={color} />
         ),
       }} />
       <Tabs.Screen name="account" options={{
-        title: "Account",
+        title: "Profile",
         tabBarIcon: ({ color, focused }) => (
           <Ionicons name={focused ? "person" : "person-outline"} size={22} color={color} />
         ),
