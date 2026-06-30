@@ -45,12 +45,31 @@ const T = {
   ink900:  "#0F172A",
 };
 
-/** Per-category banner photo (legacy). Currently NOT used — to match the
- * website (Services.tsx), category cards show a navy gradient with the
- * icon overlay instead of a photo. Kept as a constant so admins who
- * populate `image_url` in Postgres in future will see those photos
- * surface here automatically. */
-const CATEGORY_BANNER: Record<string, string> = {};
+/** Per-category banner photo. Each URL is a real automotive photograph
+ *  curated to match the category context. The website's `image_url` from
+ *  Postgres still takes priority (so admin uploads in CMS override these),
+ *  but these are the sensible defaults when the DB doesn't yet have an
+ *  image for that category. */
+const CATEGORY_BANNER: Record<string, string> = {
+  // Mechanic working on a car engine — close-up of hands on engine block
+  mobile_mechanic:
+    "https://images.unsplash.com/photo-1615906655593-ad0386982a0f?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Nzd8MHwxfHNlYXJjaHwxfHxtZWNoYW5pYyUyMGVuZ2luZXxlbnwwfHx8fDE3ODI3OTk3ODF8MA&ixlib=rb-4.1.0&q=85",
+  // Flatbed tow truck loading a sedan at dusk
+  light_duty_tow:
+    "https://images.unsplash.com/photo-1730514785075-b065c757b653?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Nzd8MHwxfHNlYXJjaHwzfHx0b3clMjB0cnVja3xlbnwwfHx8fDE3ODI3OTk3ODF8MA&ixlib=rb-4.1.0&q=85",
+  // Heavy duty wrecker recovering a commercial truck
+  heavy_duty_tow:
+    "https://images.pexels.com/photos/17429097/pexels-photo-17429097.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+  // Close-up of a premium tire on a car
+  tire_change:
+    "https://images.unsplash.com/photo-1444947295498-07f60c19a4ff?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMzl8MHwxfHNlYXJjaHwzfHxjYXIlMjB0aXJlfGVufDB8fHx8MTc4Mjc5OTc4MXww&ixlib=rb-4.1.0&q=85",
+  // Professional shot of a car battery / battery installation
+  battery_service:
+    "https://images.pexels.com/photos/32282232/pexels-photo-32282232.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+  // Lineup of premium rental sedans / SUVs
+  car_rental_fleet:
+    "https://images.pexels.com/photos/17081564/pexels-photo-17081564.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+};
 
 function iconForCatalog(slug: string): keyof typeof Ionicons.glyphMap {
   const m: Record<string, keyof typeof Ionicons.glyphMap> = {
