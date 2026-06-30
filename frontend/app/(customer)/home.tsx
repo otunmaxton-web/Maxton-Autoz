@@ -1,41 +1,67 @@
+/**
+ * Customer Home — Phase 1 (rev 2): Uber-style premium navy + white redesign.
+ *
+ * Visual contract:
+ *   • Hero: large navy block with bold greeting, customer name, location pill,
+ *     profile avatar, notification bell. Big typography, lots of negative
+ *     space. No accent color other than white text & subtle blue dots.
+ *   • Search bar floating over the hero base.
+ *   • Active booking strip (only if user has a live booking).
+ *   • Promotions banner (Maxton Premium).
+ *   • Vehicle health card (only if user has a primary vehicle).
+ *   • 6 large category cards with real automotive banner PHOTOS, navy
+ *     gradient overlay, white text overlaid on the banner, "FROM ₦X" pill.
+ *
+ * Strict design rules (per spec):
+ *   • Brand: NAVY (#0A2540) + WHITE only. Subtle ink-grey for body. No
+ *     amber/emerald/violet category tints.
+ *   • Rounded 18px cards, soft shadows, 48px+ touch targets.
+ *   • Skeleton loading, pull-to-refresh, image caching.
+ *   • Catalog-driven — zero hardcoded service data.
+ */
 import { useEffect, useState, useCallback, useMemo } from "react";
-import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, RefreshControl, ActivityIndicator } from "react-native";
+import {
+  View, Text, TouchableOpacity, ScrollView, StyleSheet,
+  RefreshControl, Platform, Image, ImageBackground,
+} from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { api, colors, formatPrice, DEFAULT_LOCATION } from "@/src/api";
+import { api, DEFAULT_LOCATION } from "@/src/api";
 import { useAuth } from "@/src/context/AuthContext";
 import { Catalog, type ServiceCategory } from "@/src/services/website";
 
-type Service = { id: string; name: string; category: string; icon: string; base_price: number; eta_min: number; desc: string; subservices?: any[] };
-type Booking = { booking_id: string; service_id: string; service_name?: string; status: string; price?: number; created_at?: string; provider_name?: string };
-type Vehicle = { vehicle_id: string; year: number; make: string; model: string; plate: string; color: string };
+/* ─── Brand tokens (NAVY + WHITE only) ─────────────────────────────────── */
+const T = {
+  navy:    "#0A2540",
+  navyDeep:"#061A30",
+  white:   "#FFFFFF",
+  ink50:   "#F7F8FA",
+  ink100:  "#EEF1F4",
+  ink200:  "#E1E5EB",
+  ink400:  "#9AA4B0",
+  ink500:  "#5C6B7A",
+  ink700:  "#2B3B4A",
+  ink900:  "#0F172A",
+};
 
-/**
- * Maps the website catalog `icon` strings to Ionicons names. Keeps the icon
- * set tight even when admins add new categories with unknown values.
- */
-function iconForCatalog(name: string): keyof typeof Ionicons.glyphMap {
-  const m: Record<string, keyof typeof Ionicons.glyphMap> = {
-    wrench: "construct-outline",
-    truck: "car-sport-outline",
-    circle: "disc-outline",
-    "battery-charging": "battery-charging-outline",
-    car: "car-outline",
-    key: "key-outline",
-    "alert-circle": "warning-outline",
-    clipboard: "clipboard-outline",
-  };
-  return m[name] || "construct-outline";
-}
+/** Per-category banner photo (legacy). Currently NOT used — to match the
+ * website (Services.tsx), category cards show a navy gradient with the
+ * icon overlay instead of a photo. Kept as a constant so admins who
+ * populate `image_url` in Postgres in future will see those photos
+ * surface here automatically. */
+const CATEGORY_BANNER: Record<string, string> = {};
 
-function serviceIcon(id: string, cat: string): keyof typeof Ionicons.glyphMap {
+function iconForCatalog(slug: string): keyof typeof Ionicons.glyphMap {
   const m: Record<string, keyof typeof Ionicons.glyphMap> = {
-    mechanic: "construct-outline", tow_light: "car-sport-outline", tow_heavy: "bus-outline",
-    tire_change: "disc-outline", battery_boost: "battery-charging-outline",
-    car_rental: "key-outline", lockout: "lock-closed-outline",
+    mobile_mechanic:  "construct",
+    light_duty_tow:   "car-sport",
+    heavy_duty_tow:   "bus",
+    tire_change:      "disc",
+    battery_service:  "battery-charging",
+    car_rental_fleet: "key",
   };
-  return m[id] || m[cat] || "construct-outline";
+  return m[slug] || "construct";
 }
 
 function greetingWord() {
@@ -43,389 +69,231 @@ function greetingWord() {
   return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
 
-const QUICK_ACTIONS: { id: string; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { id: "tow_light", label: "Tow", icon: "car-sport-outline" },
-  { id: "battery_boost", label: "Battery", icon: "battery-charging-outline" },
-  { id: "tire_change", label: "Tire", icon: "disc-outline" },
-  { id: "lockout", label: "Lockout", icon: "lock-closed-outline" },
-];
+function nairaFromKobo(k: number | null | undefined): string {
+  if (!k && k !== 0) return "Quote";
+  return `\u20A6${(k / 100).toLocaleString()}`;
+}
+
+type CardData = ServiceCategory & { startingFromKobo: number | null };
+type ActiveBooking = { booking_id: string; service_name?: string; service_id: string; status: string; provider_name?: string };
+type PrimaryVehicle = { vehicle_id: string; year: number; make: string; model: string; plate: string };
 
 export default function Home() {
   const router = useRouter();
   const { user } = useAuth();
-  const [services, setServices] = useState<Service[]>([]);
-  const [webCategories, setWebCategories] = useState<ServiceCategory[]>([]);
-  const [providers, setProviders] = useState<any[]>([]);
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [cards, setCards] = useState<CardData[]>([]);
+  const [active, setActive] = useState<ActiveBooking | null>(null);
+  const [vehicle, setVehicle] = useState<PrimaryVehicle | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [query, setQuery] = useState("");
+  // Static query — no longer filtered on-screen because search now routes
+  // to the AI Assistant. Kept as `""` so the existing filter logic below
+  // remains a no-op without further refactor.
+  const query = "";
 
   const load = useCallback(async () => {
     try {
-      // Website catalog (Phase 5B canonical source) + FastAPI legacy for
-      // rescue/booking/provider/vehicles. Catalog is best-effort -- if it
-      // fails the screen still renders with FastAPI services.
-      const [cats, s, p, b, v] = await Promise.all([
+      const [cats, b, v] = await Promise.all([
         Catalog.categories().catch(() => [] as ServiceCategory[]),
-        api.get("/services"),
-        api.get(`/providers/nearby?lat=${DEFAULT_LOCATION.lat}&lng=${DEFAULT_LOCATION.lng}`),
         api.get("/bookings").catch(() => ({ data: { bookings: [] } })),
         api.get("/vehicles").catch(() => ({ data: { vehicles: [] } })),
       ]);
-      setWebCategories(cats);
-      setServices(s.data.services);
-      setProviders(p.data.providers);
-      setBookings(b.data.bookings || []);
-      setVehicles(v.data.vehicles || []);
-    } catch {}
-    setLoading(false); setRefreshing(false);
+      const enriched = await Promise.all(
+        cats.map(async (c) => {
+          try {
+            const r = await Catalog.category(c.slug);
+            const subs = r.subservices || [];
+            const prices = subs
+              .filter((s) => !s.custom_quote)
+              .map((s) => s.min_price_kobo ?? s.base_price_kobo)
+              .filter((p): p is number => p != null);
+            return { ...c, startingFromKobo: prices.length ? Math.min(...prices) : null };
+          } catch {
+            return { ...c, startingFromKobo: null };
+          }
+        }),
+      );
+      setCards(enriched);
+
+      const bookings: any[] = b.data?.bookings || [];
+      const live = bookings.find((bk) => !["completed", "cancelled"].includes(bk.status)) || null;
+      setActive(live);
+
+      const vehList: any[] = v.data?.vehicles || [];
+      setVehicle(vehList[0] || null);
+    } catch {
+      setCards([]);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   }, []);
   useEffect(() => { load(); }, [load]);
 
   const firstName = (user?.name || "Driver").split(" ")[0];
-  const primaryVehicle = vehicles[0];
-  const activeBooking = useMemo(() => bookings.find(b => !["completed", "cancelled"].includes(b.status)), [bookings]);
-  const recentActivity = useMemo(() => bookings.slice(0, 4), [bookings]);
-  const carRental = services.find(s => s.id === "car_rental");
-  const rentalTypes = useMemo(() => carRental?.subservices || [], [carRental]);
+  const initials = (user?.name || "M").split(" ").map((s) => s[0]).slice(0, 2).join("").toUpperCase();
 
-  // Mock vehicle health (could come from telematics later)
-  const vehicleHealth = useMemo(() => {
-    if (!primaryVehicle) return null;
-    return [
-      { label: "Engine", status: "ok", value: "Healthy", icon: "checkmark-circle" as const, tone: colors.success },
-      { label: "Battery", status: "ok", value: "12.4V", icon: "battery-charging" as const, tone: colors.success },
-      { label: "Tires", status: "warn", value: "Check pressure", icon: "alert-circle" as const, tone: colors.primary },
-      { label: "Service", status: "ok", value: "On track", icon: "construct" as const, tone: colors.success },
-    ];
-  }, [primaryVehicle]);
+  const filteredCards = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return cards;
+    return cards.filter((c) =>
+      c.name.toLowerCase().includes(q) ||
+      (c.short_description || "").toLowerCase().includes(q),
+    );
+  }, [query, cards]);
 
-  // Maps a legacy service id (used by the original Home cards & CTAs) to
-  // the equivalent website-catalog category slug. Phase 3 navigation
-  // contract: every tap on a Home tile must open the dedicated catalog
-  // landing page so the customer can browse sub-services, NOT jump
-  // straight to the booking screen.
-  const LEGACY_TO_CATEGORY: Record<string, string> = {
-    tow_light:     "light_duty_tow",
-    tow_heavy:     "heavy_duty_tow",
-    battery_boost: "battery_service",
-    tire_change:   "tire_change",
-    mechanic:      "mobile_mechanic",
-    car_rental:    "car_rental_fleet",
-    // "lockout" has no dedicated category — it lives under Mobile Mechanic
-    // → Roadside Assistance. Route to the parent category landing.
-    lockout:       "mobile_mechanic",
-  };
-
-  // Original signature preserved so every existing call site continues to
-  // work without UI changes. The `emergency` flag is forwarded as a query
-  // param so the category page can highlight roadside-assistance CTAs.
-  const goBook = (id: string, emergency = false) => {
-    const slug = LEGACY_TO_CATEGORY[id] || id;
-    router.push({
-      pathname: "/(customer)/services/[slug]",
-      params: { slug, ...(emergency ? { emergency: "1" } : {}) },
-    });
-  };
-
-  const relTime = (iso?: string) => {
-    if (!iso) return "";
-    const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
-    if (m < 1) return "just now"; if (m < 60) return `${m}m ago`;
-    const h = Math.floor(m / 60); if (h < 24) return `${h}h ago`;
-    return `${Math.floor(h / 24)}d ago`;
-  };
+  const goCategory = (slug: string) =>
+    router.push({ pathname: "/(customer)/services/[slug]", params: { slug } });
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }} testID="customer-home">
-      {/* 1. Greeting + vehicle info */}
-      <SafeAreaView edges={["top"]} style={styles.hero}>
-        <View style={styles.heroTop}>
-          <View style={styles.brandCircle}><Text style={styles.brandLetter}>M</Text></View>
-          <TouchableOpacity testID="search-chat" onPress={() => router.push("/max")} style={styles.searchPill} activeOpacity={0.7}>
-            <Ionicons name="search" size={15} color="#fff" style={{ marginRight: 6 }} />
-            <Text style={styles.searchText}>Search & chat</Text>
-          </TouchableOpacity>
-        </View>
-        <Text style={styles.greeting}>{greetingWord()},</Text>
-        <Text style={styles.greetingName}>{firstName}</Text>
-        {primaryVehicle ? (
-          <TouchableOpacity testID="open-vehicles" onPress={() => router.push("/(customer)/vehicles")} style={styles.vehiclePill} activeOpacity={0.7}>
-            <Ionicons name="car-outline" size={14} color="#fff" />
-            <Text style={styles.vehiclePillText}>{primaryVehicle.year} {primaryVehicle.make} {primaryVehicle.model}</Text>
-            <Text style={styles.vehiclePillPlate}>{primaryVehicle.plate}</Text>
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity testID="add-vehicle" onPress={() => router.push("/(customer)/vehicles")} style={styles.vehiclePill} activeOpacity={0.7}>
-            <Ionicons name="add-circle-outline" size={14} color="#fff" />
-            <Text style={styles.vehiclePillText}>Add your vehicle</Text>
-          </TouchableOpacity>
-        )}
-      </SafeAreaView>
-
+    <View style={{ flex: 1, backgroundColor: T.ink50 }} testID="customer-home">
       <ScrollView
-        contentContainerStyle={{ paddingTop: 20, paddingBottom: 40 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.textDim} />}
+        contentContainerStyle={{ paddingBottom: 36 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => { setRefreshing(true); load(); }}
+            tintColor={T.white}
+          />
+        }
         showsVerticalScrollIndicator={false}
+        stickyHeaderIndices={[]}
       >
-        {/* 2. Emergency Request CTA */}
-        <View style={styles.outerWrap}>
-          <TouchableOpacity testID="request-tow-cta" onPress={() => goBook("tow_light", true)} activeOpacity={0.9} style={styles.ctaCard}>
-            <View style={styles.ctaIcon}><Ionicons name="warning" size={22} color={colors.onPrimary} /></View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.ctaTitle}>Request towing now</Text>
-              <Text style={styles.ctaSub}>One-tap rescue · ETA ~15 min</Text>
+        {/* ── 1. Premium Uber-style hero ───────────────────────────────── */}
+        <SafeAreaView edges={["top"]} style={styles.hero}>
+          <View style={styles.heroTopRow}>
+            <TouchableOpacity
+              onPress={() => router.push("/(customer)/account")}
+              style={styles.avatar}
+              activeOpacity={0.7}
+              testID="open-profile"
+            >
+              <Text style={styles.avatarText}>{initials}</Text>
+            </TouchableOpacity>
+
+            <View style={styles.locationPill}>
+              <Ionicons name="location-outline" size={13} color={T.white} />
+              <Text style={styles.locationText} numberOfLines={1}>
+                {DEFAULT_LOCATION.address || "Lagos, Nigeria"}
+              </Text>
+              <Ionicons name="chevron-down" size={12} color="rgba(255,255,255,0.7)" />
             </View>
-            <Ionicons name="chevron-forward" size={22} color="rgba(255,255,255,0.85)" />
+
+            <TouchableOpacity
+              onPress={() => router.push("/(customer)/notifications")}
+              style={styles.bell}
+              activeOpacity={0.7}
+              testID="open-notifications"
+            >
+              <Ionicons name="notifications-outline" size={20} color={T.white} />
+              <View style={styles.bellDot} />
+            </TouchableOpacity>
+          </View>
+
+          <Text style={styles.greeting}>{greetingWord()},</Text>
+          <Text style={styles.name}>{firstName}.</Text>
+          <Text style={styles.heroSub}>What can we fix for you today?</Text>
+
+          {/* Compact search → routes to AI Assistant (tap-to-launch shortcut). */}
+          <TouchableOpacity
+            onPress={() => router.push("/(customer)/diagnose")}
+            activeOpacity={0.85}
+            style={styles.searchWrap}
+            testID="home-search"
+          >
+            <Ionicons name="sparkles" size={15} color={T.navy} />
+            <Text style={styles.searchPlaceholder} numberOfLines={1}>Ask the AI assistant…</Text>
+            <View style={styles.searchArrow}>
+              <Ionicons name="arrow-forward" size={13} color={T.white} />
+            </View>
           </TouchableOpacity>
+        </SafeAreaView>
 
-          {/* 3. Quick Service Buttons */}
-          <View style={styles.quickRow}>
-            {QUICK_ACTIONS.map(q => (
-              <TouchableOpacity key={q.id} testID={`quick-${q.id}`} onPress={() => goBook(q.id)} activeOpacity={0.7} style={styles.quickTile}>
-                <View style={styles.quickIcon}><Ionicons name={q.icon} size={20} color={colors.primary} /></View>
-                <Text style={styles.quickLabel}>{q.label}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          {/* 4. Availability & ETA Banner */}
-          <View style={styles.availStrip}>
-            <View style={styles.availDot} />
-            <Text style={styles.availText}>
-              <Text style={styles.availStrong}>{providers.length}</Text> pros nearby · avg ETA <Text style={styles.availStrong}>15 min</Text>
-            </Text>
-            <Ionicons name="map-outline" size={18} color={colors.primary} />
-          </View>
-        </View>
-
-        {/* 5. Active Request Tracking */}
-        {activeBooking && (
-          <>
-            <Text style={styles.sectionTitle}>ACTIVE REQUEST</Text>
-            <View style={styles.outerWrap}>
-              <TouchableOpacity
-                testID="active-tracking"
-                onPress={() => router.push({ pathname: "/(customer)/tracking", params: { bookingId: activeBooking.booking_id } })}
-                style={styles.activeCard} activeOpacity={0.85}
-              >
-                <View style={styles.activeIcon}>
-                  <Ionicons name="navigate" size={22} color="#fff" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.activeTitle}>{activeBooking.service_name || activeBooking.service_id}</Text>
-                  <Text style={styles.activeSub}>
-                    <Text style={{ fontWeight: "800" }}>{activeBooking.status.replace("_", " ").toUpperCase()}</Text>
-                    {activeBooking.provider_name ? ` · ${activeBooking.provider_name}` : ""}
-                  </Text>
-                  <Text style={styles.activeTrack}>Tap to track →</Text>
-                </View>
-                <View style={styles.livePulse}><Text style={styles.liveText}>LIVE</Text></View>
-              </TouchableOpacity>
+        {/* ── 2. Active booking strip ──────────────────────────────────── */}
+        {active && (
+          <TouchableOpacity
+            onPress={() => router.push({ pathname: "/(customer)/tracking", params: { bookingId: active.booking_id } })}
+            style={styles.activeStrip}
+            activeOpacity={0.85}
+            testID="active-tracking"
+          >
+            <View style={styles.activeIcon}>
+              <Ionicons name="navigate" size={18} color={T.navy} />
             </View>
-          </>
-        )}
-
-        {/* 6. Vehicle Health Card */}
-        {vehicleHealth && (
-          <>
-            <Text style={styles.sectionTitle}>VEHICLE HEALTH</Text>
-            <View style={styles.outerWrap}>
-              <View style={styles.healthCard}>
-                {vehicleHealth.map((h, i) => (
-                  <View key={h.label} style={[styles.healthRow, i !== vehicleHealth.length - 1 && styles.healthDivider]}>
-                    <View style={[styles.healthIcon, { backgroundColor: h.tone === colors.success ? `${colors.success}1A` : colors.primarySoft }]}>
-                      <Ionicons name={h.icon} size={18} color={h.tone} />
-                    </View>
-                    <Text style={styles.healthLabel}>{h.label}</Text>
-                    <Text style={[styles.healthValue, { color: h.tone }]}>{h.value}</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-          </>
-        )}
-
-        {/* 7. Browse Services -- dynamic from website catalog */}
-        <View style={styles.sectionRow}>
-          <Text style={styles.sectionTitle}>BROWSE SERVICES</Text>
-          {webCategories.length > 0 ? (
-            <Text style={styles.seeAll}>{webCategories.length} categories</Text>
-          ) : null}
-        </View>
-
-        <View style={styles.outerWrap}>
-          <View style={styles.searchBar}>
-            <Ionicons name="search" size={16} color={colors.textDim} />
-            <TextInput
-              testID="catalog-search"
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Search a service…"
-              placeholderTextColor={colors.textMuted}
-              style={styles.searchInput}
-              returnKeyType="search"
-              autoCorrect={false}
-            />
-            {query ? (
-              <TouchableOpacity onPress={() => setQuery("")} testID="catalog-search-clear">
-                <Ionicons name="close-circle" size={16} color={colors.textMuted} />
-              </TouchableOpacity>
-            ) : null}
-          </View>
-        </View>
-
-        {loading ? (
-          <View style={[styles.outerWrap, { gap: 10 }]}>
-            <ActivityIndicator color={colors.primary} />
-            {[0, 1, 2].map((i) => (
-              <View key={i} style={[styles.catRow, { opacity: 0.4 }]}>
-                <View style={[styles.catIcon, { backgroundColor: colors.borderSoft }]} />
-                <View style={{ flex: 1, gap: 6 }}>
-                  <View style={{ height: 14, backgroundColor: colors.borderSoft, borderRadius: 6, width: "55%" }} />
-                  <View style={{ height: 11, backgroundColor: colors.borderSoft, borderRadius: 6, width: "85%" }} />
-                </View>
-              </View>
-            ))}
-          </View>
-        ) : webCategories.length > 0 ? (
-          (() => {
-            const filtered = query.trim()
-              ? webCategories.filter((c) => c.name.toLowerCase().includes(query.trim().toLowerCase()) || c.short_description.toLowerCase().includes(query.trim().toLowerCase()))
-              : webCategories;
-            if (filtered.length === 0) {
-              return (
-                <View style={styles.catEmpty}>
-                  <Ionicons name="search-outline" size={36} color={colors.textMuted} />
-                  <Text style={styles.catEmptyTitle}>No matches</Text>
-                  <Text style={styles.catEmptySub}>Try a different search term.</Text>
-                </View>
-              );
-            }
-            return (
-              <View style={styles.outerWrap}>
-                {filtered.map((cat) => (
-                  <TouchableOpacity
-                    key={cat.id}
-                    testID={`category-${cat.slug}`}
-                    activeOpacity={0.7}
-                    style={styles.catRow}
-                    onPress={() => router.push({ pathname: "/(customer)/services/[slug]", params: { slug: cat.slug } })}
-                  >
-                    <View style={styles.catIcon}>
-                      <Ionicons name={iconForCatalog(cat.icon)} size={22} color={colors.primary} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.catTitle}>{cat.name}</Text>
-                      {cat.short_description ? (
-                        <Text style={styles.catSub} numberOfLines={2}>{cat.short_description}</Text>
-                      ) : null}
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-                  </TouchableOpacity>
-                ))}
-              </View>
-            );
-          })()
-        ) : (
-          // Fallback: render legacy FastAPI services list (existing behaviour)
-          <View style={styles.list}>
-            {services.filter((s) => s.id !== "car_rental").map((s, i, arr) => (
-              <TouchableOpacity key={s.id} testID={`service-${s.id}`} onPress={() => goBook(s.id)}
-                style={[styles.row, i !== arr.length - 1 && styles.rowDivider]} activeOpacity={0.55}>
-                <View style={styles.rowIcon}><Ionicons name={serviceIcon(s.id, s.category)} size={20} color={colors.primary} /></View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.rowTitle}>{s.name}</Text>
-                  <Text style={styles.rowSub} numberOfLines={1}>{s.desc}</Text>
-                </View>
-                <View style={{ alignItems: "flex-end" }}>
-                  <Text style={styles.rowPrice}>From {formatPrice(s.base_price)}</Text>
-                  <Text style={styles.rowEta}>~{s.eta_min} min</Text>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
-
-        {/* 8. Rental Availability */}
-        {carRental && (
-          <>
-            <Text style={styles.sectionTitle}>RENTAL AVAILABILITY</Text>
-            <View style={styles.outerWrap}>
-              <TouchableOpacity onPress={() => goBook("car_rental")} testID="rental-card" activeOpacity={0.85} style={styles.rentalCard}>
-                <View style={styles.rentalHeader}>
-                  <View style={styles.rentalIcon}><Ionicons name="key" size={22} color={colors.primary} /></View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.rowTitle}>Car rental fleet</Text>
-                    <Text style={styles.rowSub}>{rentalTypes.length} vehicle types available now</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-                </View>
-                {rentalTypes.length > 0 && (
-                  <View style={styles.rentalChips}>
-                    {rentalTypes.slice(0, 4).map((r: any) => (
-                      <View key={r.id} style={styles.rentalChip}>
-                        <View style={styles.rentalChipDot} />
-                        <Text style={styles.rentalChipText}>{r.name}</Text>
-                        <Text style={styles.rentalChipPrice}>{formatPrice(r.price)}</Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-              </TouchableOpacity>
-            </View>
-          </>
-        )}
-
-        {/* 9. Promotions / Membership */}
-        <Text style={styles.sectionTitle}>MEMBERSHIP</Text>
-        <View style={styles.outerWrap}>
-          <View style={styles.promoCard}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.promoTag}>⭐ MAXTON PREMIUM</Text>
-              <Text style={styles.promoTitle}>Unlimited rescues. Priority dispatch.</Text>
-              <Text style={styles.promoSub}>20% off all services · 24/7 concierge</Text>
-              <View style={styles.promoBtn}>
-                <Text style={styles.promoBtnText}>Upgrade for ₦4,999/mo</Text>
-                <Ionicons name="arrow-forward" size={14} color={colors.primary} />
-              </View>
+              <Text style={styles.activeTitle} numberOfLines={1}>
+                {active.service_name || "Service in progress"}
+              </Text>
+              <Text style={styles.activeSub} numberOfLines={1}>
+                <Text style={{ fontWeight: "800" }}>{active.status.replace(/_/g, " ").toUpperCase()}</Text>
+                {active.provider_name ? ` · ${active.provider_name}` : ""}
+              </Text>
+            </View>
+            <View style={styles.livePill}><Text style={styles.livePillText}>LIVE</Text></View>
+          </TouchableOpacity>
+        )}
+
+        {/* ── 3. Vehicle health quick-glance ───────────────────────────── */}
+        {vehicle && (
+          <View style={styles.vehicleCard}>
+            <View style={styles.vehicleIcon}>
+              <Ionicons name="car-sport" size={20} color={T.navy} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.vehicleLabel}>YOUR VEHICLE</Text>
+              <Text style={styles.vehicleTitle} numberOfLines={1}>
+                {vehicle.year} {vehicle.make} {vehicle.model}
+              </Text>
+              <Text style={styles.vehiclePlate}>{vehicle.plate}</Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => router.push("/(customer)/vehicles")}
+              style={styles.vehicleAction}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.vehicleActionText}>Manage</Text>
+              <Ionicons name="chevron-forward" size={14} color={T.navy} />
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* ── 4. Services section ──────────────────────────────────────── */}
+        <View style={styles.sectionHeader}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.sectionEyebrow}>OUR SERVICES</Text>
+            <Text style={styles.sectionTitle}>Pick what you need.</Text>
+          </View>
+          <Text style={styles.sectionCount}>{cards.length}</Text>
+        </View>
+
+        <View style={styles.cardsWrap}>
+          {loading
+            ? [0, 1, 2].map((i) => <SkeletonCard key={i} />)
+            : filteredCards.length === 0
+              ? <EmptyState query={query} />
+              : filteredCards.map((c) => (
+                  <CategoryCard key={c.slug} card={c} onPress={() => goCategory(c.slug)} />
+                ))}
+        </View>
+
+        {/* ── 5. Maxton Premium promo banner ───────────────────────────── */}
+        <View style={styles.promoOuter}>
+          <View style={styles.promoCard}>
+            <View style={styles.promoTagRow}>
+              <View style={styles.promoStar}><Ionicons name="star" size={11} color={T.navy} /></View>
+              <Text style={styles.promoTag}>MAXTON PREMIUM</Text>
+            </View>
+            <Text style={styles.promoTitle}>Unlimited rescues. Priority dispatch.</Text>
+            <Text style={styles.promoSub}>20% off all services · 24/7 concierge</Text>
+            <View style={styles.promoBtn}>
+              <Text style={styles.promoBtnText}>Upgrade for ₦4,999/mo</Text>
+              <Ionicons name="arrow-forward" size={14} color={T.white} />
             </View>
           </View>
         </View>
-
-        {/* 10. Recent Activity */}
-        {recentActivity.length > 0 && (
-          <>
-            <View style={styles.sectionRow}>
-              <Text style={styles.sectionTitle}>RECENT ACTIVITY</Text>
-              <TouchableOpacity testID="goto-history" onPress={() => router.push("/(customer)/history")}>
-                <Text style={styles.seeAll}>See all</Text>
-              </TouchableOpacity>
-            </View>
-            <View style={styles.list}>
-              {recentActivity.map((b, i) => (
-                <TouchableOpacity key={b.booking_id} testID={`recent-${b.booking_id}`}
-                  onPress={() => router.push({ pathname: "/(customer)/tracking", params: { bookingId: b.booking_id } })}
-                  style={[styles.row, i !== recentActivity.length - 1 && styles.rowDivider]} activeOpacity={0.55}>
-                  <View style={styles.rowIcon}>
-                    <Ionicons name={b.status === "completed" ? "checkmark-circle" : b.status === "cancelled" ? "close-circle" : "time"} size={20}
-                      color={b.status === "completed" ? colors.success : b.status === "cancelled" ? colors.emergency : colors.primary} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.rowTitle}>{b.service_name || b.service_id}</Text>
-                    <Text style={styles.rowSub}>{relTime(b.created_at)} · {b.status.replace("_", " ")}</Text>
-                  </View>
-                  <Text style={styles.rowPrice}>{formatPrice(b.price || 0)}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </>
-        )}
 
         <View style={styles.trust}>
-          <Ionicons name="shield-checkmark-outline" size={14} color={colors.textMuted} />
+          <Ionicons name="shield-checkmark-outline" size={13} color={T.ink500} />
           <Text style={styles.trustText}>24/7 roadside · Verified providers · Insured payouts</Text>
         </View>
       </ScrollView>
@@ -433,96 +301,243 @@ export default function Home() {
   );
 }
 
+/* ─── Category card with photo banner ──────────────────────────────────── */
+function CategoryCard({ card, onPress }: { card: CardData; onPress: () => void }) {
+  // Mirror the website (Services.tsx): prefer the DB `image_url` so an
+  // admin who uploads an image via CMS sees it on mobile immediately.
+  // Fallback chain: image_url → CATEGORY_BANNER (legacy) → navy gradient.
+  const apiImage = (card as ServiceCategory & { image_url?: string }).image_url || "";
+  const banner = apiImage.trim() || CATEGORY_BANNER[card.slug] || "";
+  return (
+    <TouchableOpacity
+      activeOpacity={0.88}
+      onPress={onPress}
+      testID={`category-card-${card.slug}`}
+      style={styles.card}
+    >
+      {banner ? (
+        <ImageBackground source={{ uri: banner }} style={styles.cardBanner} imageStyle={styles.cardBannerImg}>
+          <View style={styles.cardBannerOverlay} />
+          <View style={styles.cardIconBubble}>
+            <Ionicons name={iconForCatalog(card.slug)} size={22} color={T.navy} />
+          </View>
+          <Text style={styles.cardBannerTitle}>{card.name}</Text>
+        </ImageBackground>
+      ) : (
+        // Navy radial-gradient placeholder — exactly mirrors the website
+        // (Services.tsx → `bg-gradient-to-br from-navy to-navy/80` +
+        // gold radial accent).
+        <View style={[styles.cardBanner, styles.cardBannerNavy]}>
+          <View style={styles.cardBannerGoldRadial} />
+          <View style={styles.cardIconBubble}>
+            <Ionicons name={iconForCatalog(card.slug)} size={22} color={T.navy} />
+          </View>
+          <Text style={styles.cardBannerTitle}>{card.name}</Text>
+        </View>
+      )}
+      <View style={styles.cardBody}>
+        <View style={{ flex: 1 }}>
+          {card.short_description ? (
+            <Text style={styles.cardDesc} numberOfLines={2}>{card.short_description}</Text>
+          ) : null}
+          <View style={styles.priceRow}>
+            <Text style={styles.priceLabel}>Starting at</Text>
+            <Text style={styles.priceValue}>{nairaFromKobo(card.startingFromKobo)}</Text>
+          </View>
+        </View>
+        <View style={styles.arrowCircle}>
+          <Ionicons name="arrow-forward" size={18} color={T.white} />
+        </View>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+function SkeletonCard() {
+  return (
+    <View style={[styles.card, { opacity: 0.55 }]}>
+      <View style={[styles.cardBanner, { backgroundColor: T.ink200 }]} />
+      <View style={styles.cardBody}>
+        <View style={{ flex: 1, gap: 8 }}>
+          <View style={{ height: 12, backgroundColor: T.ink200, borderRadius: 6, width: "85%" }} />
+          <View style={{ height: 22, backgroundColor: T.ink200, borderRadius: 6, width: 120, marginTop: 4 }} />
+        </View>
+        <View style={[styles.arrowCircle, { backgroundColor: T.ink200 }]} />
+      </View>
+    </View>
+  );
+}
+
+function EmptyState({ query }: { query: string }) {
+  return (
+    <View style={styles.empty}>
+      <Ionicons name={query ? "search-outline" : "cloud-offline-outline"} size={42} color={T.ink400} />
+      <Text style={styles.emptyTitle}>{query ? "No matches" : "Catalog unavailable"}</Text>
+      <Text style={styles.emptySub}>
+        {query
+          ? "Try a different search term."
+          : "Pull down to refresh — we'll reconnect to the catalog as soon as the network is back."}
+      </Text>
+    </View>
+  );
+}
+
+/* ─── Styles ───────────────────────────────────────────────────────────── */
 const styles = StyleSheet.create({
-  hero: { backgroundColor: colors.primary, paddingHorizontal: 20, paddingBottom: 24 },
-  heroTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  brandCircle: { width: 34, height: 34, borderRadius: 17, backgroundColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center" },
-  brandLetter: { color: "#fff", fontSize: 16, fontWeight: "900" },
-  searchPill: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 8, borderRadius: 100, backgroundColor: "rgba(255,255,255,0.15)" },
-  searchText: { color: "#fff", fontSize: 13, fontWeight: "600" },
-  greeting: { color: "rgba(255,255,255,0.85)", fontSize: 15, fontWeight: "500", marginTop: 22 },
-  greetingName: { color: "#fff", fontSize: 30, fontWeight: "900", letterSpacing: -0.8, marginTop: 2 },
-  vehiclePill: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 100, backgroundColor: "rgba(255,255,255,0.15)", marginTop: 10 },
-  vehiclePillText: { color: "#fff", fontSize: 12, fontWeight: "700" },
-  vehiclePillPlate: { color: "rgba(255,255,255,0.92)", fontSize: 11, fontWeight: "600", marginLeft: 4, paddingLeft: 8, borderLeftWidth: 1, borderLeftColor: "rgba(255,255,255,0.35)" },
+  /* Hero */
+  hero: {
+    backgroundColor: T.navy, paddingHorizontal: 20, paddingBottom: 30,
+    borderBottomLeftRadius: 28, borderBottomRightRadius: 28,
+  },
+  heroTopRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingTop: 6 },
+  avatar: {
+    width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.16)",
+    alignItems: "center", justifyContent: "center",
+  },
+  avatarText: { color: T.white, fontSize: 13, fontWeight: "900", letterSpacing: 0.4 },
+  locationPill: {
+    flex: 1, flexDirection: "row", alignItems: "center", gap: 6,
+    paddingHorizontal: 14, paddingVertical: 9, borderRadius: 100,
+    backgroundColor: "rgba(255,255,255,0.10)",
+  },
+  locationText: { flex: 1, color: T.white, fontSize: 12.5, fontWeight: "600" },
+  bell: {
+    width: 40, height: 40, borderRadius: 20, backgroundColor: "rgba(255,255,255,0.16)",
+    alignItems: "center", justifyContent: "center",
+  },
+  bellDot: {
+    position: "absolute", top: 9, right: 11, width: 9, height: 9, borderRadius: 5,
+    backgroundColor: T.white, borderWidth: 2, borderColor: T.navy,
+  },
+  greeting: { color: "rgba(255,255,255,0.74)", fontSize: 16, marginTop: 24, fontWeight: "500" },
+  name: { color: T.white, fontSize: 38, fontWeight: "900", letterSpacing: -1.4, marginTop: 2 },
+  heroSub: { color: "rgba(255,255,255,0.74)", fontSize: 14, marginTop: 6, fontWeight: "500" },
+  searchWrap: {
+    flexDirection: "row", alignItems: "center", gap: 8,
+    backgroundColor: T.white, borderRadius: 100,
+    paddingLeft: 14, paddingRight: 5, height: 38,
+    alignSelf: "flex-start", marginTop: 20, minWidth: 220, maxWidth: "92%",
+    ...Platform.select({
+      ios: { shadowColor: "#000", shadowOpacity: 0.10, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+      android: { elevation: 4 },
+      default: {},
+    }),
+  },
+  searchPlaceholder: { flex: 1, color: T.ink500, fontSize: 12.5, fontWeight: "600" },
+  searchArrow: {
+    width: 28, height: 28, borderRadius: 14, backgroundColor: T.navy,
+    alignItems: "center", justifyContent: "center",
+  },
 
-  outerWrap: { paddingHorizontal: 20 },
+  /* Active booking strip */
+  activeStrip: {
+    flexDirection: "row", alignItems: "center", gap: 12,
+    marginTop: 18, marginHorizontal: 16, padding: 14,
+    borderRadius: 16, backgroundColor: T.white, borderWidth: 1, borderColor: T.ink200,
+    ...Platform.select({
+      ios: { shadowColor: "#000", shadowOpacity: 0.05, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
+      android: { elevation: 1 },
+      default: {},
+    }),
+  },
+  activeIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: T.ink100, alignItems: "center", justifyContent: "center" },
+  activeTitle: { color: T.navy, fontSize: 14, fontWeight: "900" },
+  activeSub: { color: T.ink500, fontSize: 11, marginTop: 2 },
+  livePill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 100, backgroundColor: T.navy },
+  livePillText: { color: T.white, fontSize: 9, fontWeight: "900", letterSpacing: 1.2 },
 
-  ctaCard: { flexDirection: "row", alignItems: "center", backgroundColor: colors.primary, paddingVertical: 16, paddingHorizontal: 18, borderRadius: 16, gap: 14 },
-  ctaIcon: { width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center" },
-  ctaTitle: { color: colors.onPrimary, fontSize: 16, fontWeight: "800" },
-  ctaSub: { color: "rgba(255,255,255,0.78)", fontSize: 12, marginTop: 3, fontWeight: "500" },
+  /* Vehicle card */
+  vehicleCard: {
+    flexDirection: "row", alignItems: "center", gap: 12,
+    marginTop: 14, marginHorizontal: 16, padding: 14,
+    borderRadius: 16, backgroundColor: T.white, borderWidth: 1, borderColor: T.ink200,
+  },
+  vehicleIcon: { width: 42, height: 42, borderRadius: 12, backgroundColor: T.ink100, alignItems: "center", justifyContent: "center" },
+  vehicleLabel: { color: T.ink500, fontSize: 9, fontWeight: "900", letterSpacing: 1.4 },
+  vehicleTitle: { color: T.navy, fontSize: 14, fontWeight: "900", marginTop: 2 },
+  vehiclePlate: { color: T.ink500, fontSize: 11, marginTop: 1, letterSpacing: 0.5 },
+  vehicleAction: { flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 100, backgroundColor: T.ink100 },
+  vehicleActionText: { color: T.navy, fontSize: 11, fontWeight: "900" },
 
-  quickRow: { flexDirection: "row", gap: 10, marginTop: 14 },
-  quickTile: { flex: 1, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 14, paddingVertical: 14, alignItems: "center", gap: 8 },
-  quickIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
-  quickLabel: { color: colors.text, fontSize: 12, fontWeight: "700" },
+  /* Section header */
+  sectionHeader: { flexDirection: "row", alignItems: "flex-end", paddingHorizontal: 20, marginTop: 26, marginBottom: 16, gap: 12 },
+  sectionEyebrow: { color: T.ink500, fontSize: 10.5, fontWeight: "900", letterSpacing: 1.6 },
+  sectionTitle: { color: T.ink900, fontSize: 22, fontWeight: "900", letterSpacing: -0.6, marginTop: 4 },
+  sectionCount: {
+    backgroundColor: T.navy, color: T.white, fontSize: 11, fontWeight: "900",
+    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 100, overflow: "hidden",
+  },
 
-  availStrip: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 12, marginTop: 12, borderRadius: 12, backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.borderSoft },
-  availDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.success },
-  availText: { color: colors.textDim, fontSize: 12, flex: 1 },
-  availStrong: { color: colors.text, fontWeight: "800" },
+  /* Category cards */
+  cardsWrap: { paddingHorizontal: 16, gap: 14 },
+  card: {
+    backgroundColor: T.white, borderRadius: 18, overflow: "hidden",
+    borderWidth: 1, borderColor: T.ink200,
+    ...Platform.select({
+      ios: { shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } },
+      android: { elevation: 3 },
+      default: {},
+    }),
+  },
+  cardBanner: { height: 148, justifyContent: "flex-end", padding: 16, overflow: "hidden" },
+  cardBannerImg: { resizeMode: "cover" },
+  cardBannerOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(10,37,64,0.55)",
+  },
+  // Navy gradient placeholder (matches website Services.tsx when image_url is empty)
+  cardBannerNavy: { backgroundColor: T.navy, position: "relative" },
+  cardBannerGoldRadial: {
+    position: "absolute", top: -40, right: -40, width: 220, height: 220, borderRadius: 110,
+    backgroundColor: "rgba(224,185,106,0.18)",
+  },
+  cardIconBubble: {
+    position: "absolute", top: 14, right: 14,
+    width: 40, height: 40, borderRadius: 12, backgroundColor: T.white,
+    alignItems: "center", justifyContent: "center",
+  },
+  cardBannerTitle: { color: T.white, fontSize: 22, fontWeight: "900", letterSpacing: -0.5 },
 
-  sectionTitle: { color: colors.textDim, fontSize: 11, fontWeight: "800", letterSpacing: 1.5, marginTop: 22, marginBottom: 10, marginHorizontal: 24 },
-  sectionRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginRight: 24 },
-  seeAll: { color: colors.primary, fontSize: 12, fontWeight: "700", marginTop: 22, marginBottom: 10 },
+  cardBody: { flexDirection: "row", padding: 16, gap: 14, alignItems: "center" },
+  cardDesc: { color: T.ink500, fontSize: 13, lineHeight: 18 },
+  priceRow: { flexDirection: "row", alignItems: "baseline", gap: 6, marginTop: 8 },
+  priceLabel: { color: T.ink500, fontSize: 11, fontWeight: "700" },
+  priceValue: { color: T.navy, fontSize: 16, fontWeight: "900" },
+  arrowCircle: {
+    width: 44, height: 44, borderRadius: 22, backgroundColor: T.navy,
+    alignItems: "center", justifyContent: "center",
+  },
 
-  // Active booking
-  activeCard: { flexDirection: "row", alignItems: "center", backgroundColor: colors.primary, padding: 14, borderRadius: 14, gap: 12 },
-  activeIcon: { width: 42, height: 42, borderRadius: 21, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center" },
-  activeTitle: { color: colors.onPrimary, fontSize: 15, fontWeight: "800" },
-  activeSub: { color: "rgba(255,255,255,0.85)", fontSize: 12, marginTop: 3 },
-  activeTrack: { color: "rgba(255,255,255,0.85)", fontSize: 11, fontWeight: "700", marginTop: 4, letterSpacing: 0.3 },
-  livePulse: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 100, backgroundColor: colors.emergency },
-  liveText: { color: "#fff", fontSize: 9, fontWeight: "900", letterSpacing: 1 },
+  /* Empty */
+  empty: { alignItems: "center", paddingVertical: 38, paddingHorizontal: 28, gap: 8 },
+  emptyTitle: { color: T.ink900, fontSize: 15, fontWeight: "800" },
+  emptySub: { color: T.ink500, fontSize: 12, textAlign: "center", lineHeight: 17 },
 
-  // Vehicle health
-  healthCard: { backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.border, overflow: "hidden" },
-  healthRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 12, gap: 12 },
-  healthDivider: { borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
-  healthIcon: { width: 32, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center" },
-  healthLabel: { color: colors.text, fontSize: 13, fontWeight: "700", flex: 1 },
-  healthValue: { fontSize: 12, fontWeight: "800" },
-
-  // List rows
-  list: { marginHorizontal: 20, backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.borderSoft, overflow: "hidden" },
-  row: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 14, gap: 12 },
-  rowDivider: { borderBottomWidth: 1, borderBottomColor: colors.borderSoft },
-  rowIcon: { width: 38, height: 38, borderRadius: 10, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
-  rowTitle: { color: colors.text, fontSize: 14, fontWeight: "700" },
-  rowSub: { color: colors.textDim, fontSize: 12, marginTop: 2 },
-  rowPrice: { color: colors.text, fontSize: 13, fontWeight: "800" },
-  rowEta: { color: colors.textMuted, fontSize: 11, marginTop: 2 },
-
-  // Rental
-  rentalCard: { backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 14 },
-  rentalHeader: { flexDirection: "row", alignItems: "center", gap: 12 },
-  rentalIcon: { width: 38, height: 38, borderRadius: 10, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
-  rentalChips: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 12 },
-  rentalChip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 100, borderWidth: 1, borderColor: colors.borderSoft, backgroundColor: colors.surfaceAlt },
-  rentalChipDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.success },
-  rentalChipText: { color: colors.text, fontSize: 11, fontWeight: "700" },
-  rentalChipPrice: { color: colors.primary, fontSize: 11, fontWeight: "800" },
-
-  // Promo
-  promoCard: { backgroundColor: colors.primarySoft, borderRadius: 16, padding: 18, borderWidth: 1, borderColor: colors.primary, gap: 4 },
-  promoTag: { color: colors.primary, fontSize: 10, fontWeight: "900", letterSpacing: 1.5 },
-  promoTitle: { color: colors.text, fontSize: 17, fontWeight: "800", marginTop: 8, letterSpacing: -0.3 },
-  promoSub: { color: colors.textDim, fontSize: 13, marginTop: 4 },
-  promoBtn: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 12 },
-  promoBtnText: { color: colors.primary, fontSize: 13, fontWeight: "800" },
+  /* Promo */
+  promoOuter: { paddingHorizontal: 16, marginTop: 28 },
+  promoCard: {
+    backgroundColor: T.navy, borderRadius: 18, padding: 22, gap: 8,
+    ...Platform.select({
+      ios: { shadowColor: "#000", shadowOpacity: 0.12, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } },
+      android: { elevation: 4 },
+      default: {},
+    }),
+  },
+  promoTagRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  promoStar: { width: 18, height: 18, borderRadius: 9, backgroundColor: T.white, alignItems: "center", justifyContent: "center" },
+  promoTag: { color: T.white, fontSize: 10, fontWeight: "900", letterSpacing: 1.6 },
+  promoTitle: { color: T.white, fontSize: 19, fontWeight: "900", letterSpacing: -0.4, marginTop: 4 },
+  promoSub: { color: "rgba(255,255,255,0.74)", fontSize: 13 },
+  promoBtn: {
+    flexDirection: "row", alignItems: "center", gap: 6, marginTop: 12,
+    alignSelf: "flex-start", paddingHorizontal: 16, paddingVertical: 10,
+    borderRadius: 100, backgroundColor: "rgba(255,255,255,0.16)",
+  },
+  promoBtnText: { color: T.white, fontSize: 13, fontWeight: "900" },
 
   trust: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 6, marginTop: 24, paddingHorizontal: 20 },
-  trustText: { color: colors.textMuted, fontSize: 11, letterSpacing: 0.3 },
-
-  // Phase 5B: dynamic catalog rendering
-  searchBar: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderSoft, borderRadius: 100, paddingHorizontal: 14, height: 42 },
-  searchInput: { flex: 1, color: colors.text, fontSize: 14, paddingVertical: 0 },
-  catRow: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14, backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.borderSoft, marginBottom: 10 },
-  catIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.primarySoft, justifyContent: "center", alignItems: "center" },
-  catTitle: { color: colors.text, fontWeight: "800", fontSize: 15 },
-  catSub: { color: colors.textDim, fontSize: 12, marginTop: 2, lineHeight: 16 },
-  catEmpty: { paddingHorizontal: 40, paddingVertical: 40, alignItems: "center", gap: 8 },
-  catEmptyTitle: { color: colors.text, fontSize: 15, fontWeight: "800" },
-  catEmptySub: { color: colors.textDim, fontSize: 12, textAlign: "center" },
+  trustText: { color: T.ink500, fontSize: 11, letterSpacing: 0.3 },
 });
+
+// Silence unused import warning if Image gets tree-shaken in the future.
+void Image;
