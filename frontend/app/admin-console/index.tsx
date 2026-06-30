@@ -10,12 +10,14 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, RefreshControl,
+  Linking, Platform,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import AdminShell, { ADMIN_THEME as T } from "@/src/components/AdminShell";
 import { ServiceBarChart, StatusDonut, colorForService, colorForStatus } from "@/src/components/AdminCharts";
 import { websiteApi } from "@/src/services/website";
+import { useAuth } from "@/src/context/AuthContext";
 
 type Counts = { users: number; bookings: number; quotes: number; vehicles: number; pending_bookings: number; new_quotes: number };
 type RecentBooking = { id: string; name: string; email: string; service: string; status: string; created_at: string };
@@ -91,6 +93,40 @@ export default function AdminOverview() {
 
   return (
     <AdminShell refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} tintColor={T.navy} />}>
+      {/* ─── Welcome header ─────────────────────────────────────────── */}
+      <WelcomeHeader />
+
+      {/* ─── 3 Primary action cards (mirrors the website) ───────────── */}
+      <View style={s.actionGrid}>
+        <ActionCard
+          title="Book a Service"
+          desc="Pick a date, time and verified provider."
+          icon="calendar"
+          accent={T.navy}
+          onPress={() => router.push("/admin-console/bookings")}
+          testID="action-book-service"
+        />
+        <ActionCard
+          title="Get a Quote"
+          desc="Send details and photos and receive pricing."
+          icon="clipboard"
+          accent={T.navy}
+          onPress={() => router.push("/admin-console/quotes")}
+          testID="action-get-quote"
+        />
+        <ActionCard
+          title="Explore Services"
+          desc="Browse the full Maxton service catalog."
+          icon="grid"
+          accent={T.navy}
+          onPress={() => router.push("/(customer)/home")}
+          testID="action-explore-services"
+        />
+      </View>
+
+      {/* ─── 24/7 Dispatch Tile ─────────────────────────────────────── */}
+      <DispatchTile />
+
       {/* h1 + live indicator */}
       <View style={s.hRow}>
         <View style={{ flex: 1 }}>
@@ -203,6 +239,95 @@ export default function AdminOverview() {
 }
 
 /* ─── reusable bits ─────────────────────────────────────────────────────── */
+function WelcomeHeader() {
+  const { user, logout } = useAuth();
+  const router = useRouter();
+  if (!user) return null;
+  const firstName = (user.name || "Admin").split(" ")[0];
+  const role = String(user.role || "admin").toLowerCase();
+  const roleLabel = role === "super_admin" ? "Super Admin" : "Administrator";
+  const onSignOut = async () => {
+    try { await logout?.(); } catch {}
+    router.replace("/(auth)/login");
+  };
+  return (
+    <View style={s.welcomeWrap} testID="admin-welcome-header">
+      <View style={s.welcomeAvatar}>
+        <Ionicons name="shield-checkmark" size={20} color={T.white} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={s.welcomeGreeting}>Welcome,</Text>
+        <Text style={s.welcomeName}>{firstName}.</Text>
+        <Text style={s.welcomeEmail} numberOfLines={1}>{user.email}</Text>
+        <View style={s.welcomeBadgeRow}>
+          <View style={s.welcomeRoleBadge}>
+            <Ionicons name="shield-checkmark" size={9} color={T.white} />
+            <Text style={s.welcomeRoleBadgeText}>{roleLabel.toUpperCase()}</Text>
+          </View>
+        </View>
+      </View>
+      <View style={s.welcomeActions}>
+        <View style={[s.welcomeChip, { backgroundColor: T.navy }]}>
+          <Text style={[s.welcomeChipText, { color: T.white }]}>Admin</Text>
+        </View>
+        <TouchableOpacity onPress={onSignOut} style={s.welcomeSignOut} testID="welcome-sign-out" activeOpacity={0.7}>
+          <Ionicons name="log-out-outline" size={13} color={T.rose700} />
+          <Text style={s.welcomeSignOutText}>Sign Out</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+function ActionCard({
+  title, desc, icon, accent, onPress, testID,
+}: {
+  title: string; desc: string; icon: keyof typeof Ionicons.glyphMap;
+  accent: string; onPress: () => void; testID?: string;
+}) {
+  return (
+    <TouchableOpacity onPress={onPress} style={s.actionCard} activeOpacity={0.85} testID={testID}>
+      <View style={[s.actionIcon, { backgroundColor: accent }]}>
+        <Ionicons name={icon} size={20} color={T.white} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={s.actionTitle}>{title}</Text>
+        <Text style={s.actionDesc} numberOfLines={2}>{desc}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={16} color={T.ink400} />
+    </TouchableOpacity>
+  );
+}
+
+function DispatchTile() {
+  const phone = "+234 810 996 4986";
+  const dial = async () => {
+    const tel = `tel:${phone.replace(/\s+/g, "")}`;
+    try {
+      if (Platform.OS === "web") {
+        window.open(tel, "_self");
+      } else {
+        await Linking.openURL(tel);
+      }
+    } catch {}
+  };
+  return (
+    <TouchableOpacity onPress={dial} activeOpacity={0.85} style={s.dispatchTile} testID="dispatch-tile">
+      <View style={s.dispatchIcon}>
+        <Ionicons name="call" size={20} color={T.white} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={s.dispatchTag}>24/7 DISPATCH LINE</Text>
+        <Text style={s.dispatchPhone}>{phone}</Text>
+        <Text style={s.dispatchSub}>Lagos, Nigeria · Tap to call</Text>
+      </View>
+      <View style={s.dispatchBtn}>
+        <Text style={s.dispatchBtnText}>CALL</Text>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
 function DashboardCharts({ breakdowns }: { breakdowns?: Breakdowns }) {
   if (!breakdowns) return null;
   const bookingsServiceData = breakdowns.bookings_by_service.map((p) => ({
@@ -418,4 +543,60 @@ const s = StyleSheet.create({
   loginIp: { color: T.ink500, fontSize: 10, fontFamily: "monospace" },
   loginAgent: { color: T.ink500, fontSize: 10, maxWidth: 160 },
   loginTime: { color: T.ink500, fontSize: 10, marginTop: 2 },
+
+  /* ─── Welcome header ─────────────────────────────────────────────── */
+  welcomeWrap: {
+    flexDirection: "row", alignItems: "flex-start", gap: 14,
+    padding: 16, marginBottom: 16,
+    backgroundColor: T.white, borderRadius: 16, borderWidth: 1, borderColor: T.ink200,
+  },
+  welcomeAvatar: {
+    width: 44, height: 44, borderRadius: 12,
+    backgroundColor: T.navy, alignItems: "center", justifyContent: "center",
+  },
+  welcomeGreeting: { color: T.ink500, fontSize: 12, fontWeight: "700" },
+  welcomeName: { color: T.ink900, fontSize: 22, fontWeight: "900", letterSpacing: -0.6, marginTop: -2 },
+  welcomeEmail: { color: T.ink500, fontSize: 11.5, marginTop: 3 },
+  welcomeBadgeRow: { flexDirection: "row", gap: 6, marginTop: 8 },
+  welcomeRoleBadge: {
+    flexDirection: "row", alignItems: "center", gap: 4,
+    paddingHorizontal: 8, paddingVertical: 3, borderRadius: 100, backgroundColor: T.navy,
+  },
+  welcomeRoleBadgeText: { color: T.white, fontSize: 9, fontWeight: "900", letterSpacing: 1.2 },
+  welcomeActions: { gap: 6, alignItems: "flex-end" },
+  welcomeChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 100 },
+  welcomeChipText: { fontSize: 11, fontWeight: "900", letterSpacing: 0.4 },
+  welcomeSignOut: {
+    flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 6,
+    borderRadius: 100, borderWidth: 1, borderColor: T.rose200, backgroundColor: T.rose50,
+  },
+  welcomeSignOutText: { color: T.rose700, fontSize: 11, fontWeight: "900" },
+
+  /* ─── Primary action cards ──────────────────────────────────────── */
+  actionGrid: { gap: 10, marginBottom: 14 },
+  actionCard: {
+    flexDirection: "row", alignItems: "center", gap: 14,
+    padding: 14, backgroundColor: T.white,
+    borderRadius: 14, borderWidth: 1, borderColor: T.ink200,
+  },
+  actionIcon: { width: 42, height: 42, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  actionTitle: { color: T.ink900, fontSize: 15, fontWeight: "900", letterSpacing: -0.3 },
+  actionDesc: { color: T.ink500, fontSize: 12, marginTop: 2, lineHeight: 16 },
+
+  /* ─── 24/7 Dispatch tile ────────────────────────────────────────── */
+  dispatchTile: {
+    flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 20,
+    padding: 16, backgroundColor: T.navy, borderRadius: 16,
+  },
+  dispatchIcon: {
+    width: 44, height: 44, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.16)",
+    alignItems: "center", justifyContent: "center",
+  },
+  dispatchTag: { color: "rgba(255,255,255,0.74)", fontSize: 10, fontWeight: "900", letterSpacing: 1.6 },
+  dispatchPhone: { color: T.white, fontSize: 17, fontWeight: "900", marginTop: 2, letterSpacing: 0.2 },
+  dispatchSub: { color: "rgba(255,255,255,0.74)", fontSize: 11, marginTop: 2 },
+  dispatchBtn: {
+    paddingHorizontal: 14, paddingVertical: 9, borderRadius: 100, backgroundColor: T.white,
+  },
+  dispatchBtnText: { color: T.navy, fontSize: 11, fontWeight: "900", letterSpacing: 1 },
 });
