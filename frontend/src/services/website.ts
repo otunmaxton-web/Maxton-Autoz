@@ -325,53 +325,102 @@ export type ServiceDetail = Subservice & {
   }[];
 };
 
+// ─── Hierarchy cache ───────────────────────────────────────────────────
+// Several Netlify deploys (and CDN-cached redirects) drop the slug param
+// captured by `/api/services/:slug` and `/api/service/:slug`, causing the
+// function to return the first seeded category (mobile_mechanic) regardless
+// of what was requested. Until the redirect fix is published, we work
+// around it by ALWAYS resolving categories + sub-services from the full
+// hierarchy endpoint (`/api/services?mode=v2`) which never has that bug.
+//
+// We cache the hierarchy for 60s to avoid hammering the API.
+type CategoryWithSubs = ServiceCategory & { subservices?: Subservice[] };
+let _hierarchyCache: { ts: number; data: CategoryWithSubs[] } | null = null;
+const HIERARCHY_TTL_MS = 60_000;
+
+async function fetchHierarchy(): Promise<CategoryWithSubs[]> {
+  const now = Date.now();
+  if (_hierarchyCache && now - _hierarchyCache.ts < HIERARCHY_TTL_MS) {
+    return _hierarchyCache.data;
+  }
+  const r = await websiteApi.get<{ ok: boolean; services?: CategoryWithSubs[] }>("/services", {
+    params: { mode: "v2" },
+  });
+  const data = r.data.services || [];
+  _hierarchyCache = { ts: now, data };
+  return data;
+}
+
+/** Invalidate the cache (call after admin seeds the catalog or on manual refresh). */
+export function invalidateCatalogCache(): void {
+  _hierarchyCache = null;
+}
+
 export const Catalog = {
   /**
-   * GET /api/services -> flat list of active top-level categories.
-   *
-   * The Netlify endpoint returns the array under the `services` key for
-   * historical reasons (it's actually the list of top-level service
-   * categories). We also accept the future-proof `categories` key so
-   * older or newer deploys both work.
+   * Returns the active top-level categories. Resolved from the cached
+   * hierarchy so the response is always consistent with `category()` and
+   * `service()` lookups below.
    */
-  categories: () =>
-    websiteApi
-      .get<{ ok: boolean; categories?: ServiceCategory[]; services?: ServiceCategory[] }>("/services")
-      .then((r) => r.data.categories ?? r.data.services ?? []),
+  categories: async (): Promise<ServiceCategory[]> => {
+    const tree = await fetchHierarchy();
+    // Strip subservices for the categories list (they're available via
+    // `category(slug)` when needed).
+    return tree.map((c) => {
+      const { subservices: _subs, ...rest } = c;
+      void _subs;
+      return rest as ServiceCategory;
+    });
+  },
+
   /**
-   * GET /api/services/:slug -> category info + active subservices.
-   *
-   * The Netlify endpoint historically returned either:
-   *   { ok, category, subservices }   — old shape
-   *   { ok, services: [{ ...category, subservices }] } — current shape
-   * We normalise both into the simpler shape callers expect.
+   * Returns a category + its sub-services. Resolved from the cached
+   * hierarchy so we don't depend on the broken `/api/services/:slug` route.
    */
   category: async (slug: string) => {
-    const r = await websiteApi.get<{
-      ok: boolean;
-      category?: ServiceCategory;
-      subservices?: Subservice[];
-      services?: (ServiceCategory & { subservices?: Subservice[] })[];
-    }>(`/services/${encodeURIComponent(slug)}`);
-    const d = r.data;
-    if (d.category) {
-      return { ok: !!d.ok, category: d.category, subservices: d.subservices || [] };
+    const tree = await fetchHierarchy();
+    const target = (slug || "").toLowerCase();
+    const hit = tree.find((c) => (c.slug || "").toLowerCase() === target);
+    if (!hit) {
+      return {
+        ok: false,
+        category: null as unknown as ServiceCategory,
+        subservices: [] as Subservice[],
+      };
     }
-    const first = Array.isArray(d.services) ? d.services[0] : null;
-    if (first) {
-      const { subservices, ...catFields } = first;
-      return { ok: !!d.ok, category: catFields as ServiceCategory, subservices: subservices || [] };
-    }
-    return { ok: !!d.ok, category: null as unknown as ServiceCategory, subservices: [] };
+    const { subservices, ...catFields } = hit;
+    return {
+      ok: true,
+      category: catFields as ServiceCategory,
+      subservices: subservices || [],
+    };
   },
+
   /**
-   * GET /api/service/:slugOrId -> single subservice detail with features.
-   *
-   * Normalises both response shapes:
-   *   { ok, service }
-   *   { ok, services: [service] }
+   * Returns a single sub-service detail. Searches the cached hierarchy by
+   * slug or id — robust to the production redirect bug on
+   * `/api/service/:slug`.
    */
-  service: async (idOrSlug: string) => {
+  service: async (idOrSlug: string): Promise<ServiceDetail> => {
+    const needle = (idOrSlug || "").toLowerCase();
+    const tree = await fetchHierarchy();
+    for (const c of tree) {
+      const subs = (c.subservices || []) as (Subservice & { id?: string })[];
+      const match = subs.find(
+        (s) => (s.slug || "").toLowerCase() === needle || String(s.id || "").toLowerCase() === needle,
+      );
+      if (match) {
+        // Synthesize a ServiceDetail. The hierarchy endpoint already returns
+        // the full sub including features + booking_fields.
+        return {
+          ...(match as unknown as ServiceDetail),
+          category: c.slug,
+          parent_slug: c.slug,
+        };
+      }
+    }
+    // Last-resort: try the legacy singular endpoint (in case the redirect
+    // bug gets fixed in production by the time the user hits this).
     const r = await websiteApi.get<{
       ok: boolean;
       service?: ServiceDetail;
