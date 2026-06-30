@@ -11,6 +11,8 @@ export default function Index() {
     if (loading) return;
     if (!user) {
       router.replace("/onboarding");
+    } else if (user.role === "admin") {
+      router.replace("/admin-console");
     } else if (user.role === "provider") {
       router.replace("/(provider)/jobs");
     } else if (user.role === "mechanic") {

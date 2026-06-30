@@ -15,7 +15,7 @@ import { track, FirebaseEvents } from "@/src/analytics";
 
 // We keep the legacy "customer" / "provider" role naming where mobile UI
 // already branches on it. Map the website's "user/admin/mechanic" -> mobile shape.
-type LocalRole = "customer" | "provider";
+type LocalRole = "customer" | "provider" | "admin";
 
 type User = {
   user_id: string;
@@ -48,9 +48,13 @@ export const useAuth = () => {
 };
 
 function mapWebUser(w: WebUser): User {
-  // Website roles -> mobile roles. Admin maps to provider for now since admin
-  // logs into the *web* admin dashboard, not the mobile customer surface.
-  const role: LocalRole = w.role === "user" ? "customer" : "provider";
+  // Website roles -> mobile roles. Admin gets its OWN role so the mobile UI
+  // can route admins to the dedicated /admin-console route group instead of
+  // the customer or provider surface.
+  const role: LocalRole =
+    w.role === "admin"   ? "admin"
+  : w.role === "mechanic" ? "provider"
+  : "customer";
   return {
     user_id: String(w.id),
     email: w.email,
