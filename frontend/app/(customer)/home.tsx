@@ -45,15 +45,12 @@ const T = {
   ink900:  "#0F172A",
 };
 
-/** Per-category banner photo (sourced via vision_expert_agent). */
-const CATEGORY_BANNER: Record<string, string> = {
-  mobile_mechanic:  "https://images.unsplash.com/photo-1615906655593-ad0386982a0f?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Nzd8MHwxfHNlYXJjaHwxfHxtZWNoYW5pYyUyMGVuZ2luZXxlbnwwfHx8fDE3ODI3OTk3ODF8MA&ixlib=rb-4.1.0&q=85",
-  light_duty_tow:   "https://images.unsplash.com/photo-1730514785075-b065c757b653?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Nzd8MHwxfHNlYXJjaHwzfHx0b3clMjB0cnVja3xlbnwwfHx8fDE3ODI3OTk3ODF8MA&ixlib=rb-4.1.0&q=85",
-  heavy_duty_tow:   "https://images.pexels.com/photos/17429097/pexels-photo-17429097.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
-  tire_change:      "https://images.unsplash.com/photo-1444947295498-07f60c19a4ff?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMzl8MHwxfHNlYXJjaHwzfHxjYXIlMjB0aXJlfGVufDB8fHx8MTc4Mjc5OTc4MXww&ixlib=rb-4.1.0&q=85",
-  battery_service:  "https://images.pexels.com/photos/32282232/pexels-photo-32282232.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
-  car_rental_fleet: "https://images.pexels.com/photos/17081564/pexels-photo-17081564.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
-};
+/** Per-category banner photo (legacy). Currently NOT used — to match the
+ * website (Services.tsx), category cards show a navy gradient with the
+ * icon overlay instead of a photo. Kept as a constant so admins who
+ * populate `image_url` in Postgres in future will see those photos
+ * surface here automatically. */
+const CATEGORY_BANNER: Record<string, string> = {};
 
 function iconForCatalog(slug: string): keyof typeof Ionicons.glyphMap {
   const m: Record<string, keyof typeof Ionicons.glyphMap> = {
@@ -307,7 +304,11 @@ export default function Home() {
 
 /* ─── Category card with photo banner ──────────────────────────────────── */
 function CategoryCard({ card, onPress }: { card: CardData; onPress: () => void }) {
-  const banner = CATEGORY_BANNER[card.slug];
+  // Mirror the website (Services.tsx): prefer the DB `image_url` so an
+  // admin who uploads an image via CMS sees it on mobile immediately.
+  // Fallback chain: image_url → CATEGORY_BANNER (legacy) → navy gradient.
+  const apiImage = (card as ServiceCategory & { image_url?: string }).image_url || "";
+  const banner = apiImage.trim() || CATEGORY_BANNER[card.slug] || "";
   return (
     <TouchableOpacity
       activeOpacity={0.88}
@@ -324,7 +325,11 @@ function CategoryCard({ card, onPress }: { card: CardData; onPress: () => void }
           <Text style={styles.cardBannerTitle}>{card.name}</Text>
         </ImageBackground>
       ) : (
-        <View style={[styles.cardBanner, { backgroundColor: T.navy }]}>
+        // Navy radial-gradient placeholder — exactly mirrors the website
+        // (Services.tsx → `bg-gradient-to-br from-navy to-navy/80` +
+        // gold radial accent).
+        <View style={[styles.cardBanner, styles.cardBannerNavy]}>
+          <View style={styles.cardBannerGoldRadial} />
           <View style={styles.cardIconBubble}>
             <Ionicons name={iconForCatalog(card.slug)} size={22} color={T.navy} />
           </View>
@@ -474,6 +479,12 @@ const styles = StyleSheet.create({
   cardBannerOverlay: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: "rgba(10,37,64,0.55)",
+  },
+  // Navy gradient placeholder (matches website Services.tsx when image_url is empty)
+  cardBannerNavy: { backgroundColor: T.navy, position: "relative" },
+  cardBannerGoldRadial: {
+    position: "absolute", top: -40, right: -40, width: 220, height: 220, borderRadius: 110,
+    backgroundColor: "rgba(224,185,106,0.18)",
   },
   cardIconBubble: {
     position: "absolute", top: 14, right: 14,
