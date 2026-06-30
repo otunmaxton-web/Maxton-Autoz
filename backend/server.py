@@ -719,6 +719,12 @@ async def cancel_booking(booking_id: str, authorization: Optional[str] = Header(
 
 
 # --- Provider Routes ---
+# DEPRECATED 2026-Q3: All `/provider/*` and `/admin/*-provider*` endpoints below
+# have been superseded by the Postgres-backed Netlify functions
+# (`/api/mechanics/*`, `/api/jobs/*`, `/api/admin/mechanics`,
+#  `/api/jobs/earnings`). The mobile app no longer calls these. Routes are
+# retained for one deploy cycle for safety, then can be removed. New code
+# should NOT add anything here.
 @api.post("/provider/availability")
 async def set_availability(body: AvailabilityIn, authorization: Optional[str] = Header(None)):
     user = await get_current_user(authorization)

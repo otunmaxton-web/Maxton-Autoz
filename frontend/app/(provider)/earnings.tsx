@@ -3,18 +3,20 @@ import { View, Text, StyleSheet, ScrollView, ActivityIndicator, TouchableOpacity
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { api, colors, formatPrice } from "@/src/api";
+import { colors, formatPrice } from "@/src/api";
+import { Jobs, type JobsEarnings } from "@/src/services/website";
 
 export default function Earnings() {
   const router = useRouter();
-  const [data, setData] = useState<any>(null);
-  useEffect(() => { (async () => { try { const r = await api.get("/provider/earnings"); setData(r.data); } catch {} })(); }, []);
+  const [data, setData] = useState<JobsEarnings | null>(null);
+  useEffect(() => { (async () => { try { setData(await Jobs.earnings()); } catch {} })(); }, []);
 
   if (!data) return <View style={styles.c}><ActivityIndicator color={colors.primary} style={{ marginTop: 80 }} /></View>;
 
-  const maxDay = Math.max(1, ...(data.weekly?.map((d: any) => d.amount) || [1]));
-  const avgPerJob = data.jobs_completed ? data.total_cents / data.jobs_completed : 0;
-  const weekTotal = (data.weekly || []).reduce((s: number, d: any) => s + d.amount, 0);
+  const weekly = data.weekly || [];
+  const maxDay = Math.max(1, ...weekly.map((d) => d.amount_kobo));
+  const avgPerJob = data.jobs_completed ? data.total_kobo / data.jobs_completed : 0;
+  const weekTotal = data.week_kobo;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }} testID="earnings-screen">
@@ -27,7 +29,7 @@ export default function Earnings() {
           <View style={{ width: 36 }} />
         </View>
         <Text style={styles.heroLabel}>TOTAL EARNED</Text>
-        <Text style={styles.heroBigNum}>{formatPrice(data.total_cents || 0)}</Text>
+        <Text style={styles.heroBigNum}>{formatPrice(data.total_kobo || 0)}</Text>
         <Text style={styles.heroSub}>{data.jobs_completed || 0} jobs completed · all-time</Text>
       </SafeAreaView>
 
@@ -59,14 +61,15 @@ export default function Earnings() {
               <Text style={styles.chartSub}>weekly revenue</Text>
             </View>
             <View style={styles.chart}>
-              {(data.weekly || []).map((d: any, i: number) => {
-                const h = Math.max(6, (d.amount / maxDay) * 140);
-                const isToday = i === (data.weekly?.length || 0) - 1;
+              {weekly.map((d, i) => {
+                const amount = d.amount_kobo;
+                const h = Math.max(6, (amount / maxDay) * 140);
+                const isToday = i === weekly.length - 1;
                 return (
-                  <View key={i} style={styles.barCol}>
+                  <View key={`${d.date}-${i}`} style={styles.barCol}>
                     <View style={[styles.bar, { height: h, backgroundColor: isToday ? colors.success : colors.primary }]} />
                     <Text style={[styles.barDay, isToday && { color: colors.primary, fontWeight: "800" }]}>{d.day}</Text>
-                    <Text style={styles.barAmt}>{formatPrice(d.amount, false)}</Text>
+                    <Text style={styles.barAmt}>{formatPrice(amount, false)}</Text>
                   </View>
                 );
               })}

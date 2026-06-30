@@ -30,6 +30,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { api, DEFAULT_LOCATION } from "@/src/api";
 import { useAuth } from "@/src/context/AuthContext";
 import { Catalog, type ServiceCategory } from "@/src/services/website";
+import { SkelLine, SkelBox, SkelGroup } from "@/src/components/Skeleton";
 
 /* ─── Brand tokens (NAVY + WHITE only) ─────────────────────────────────── */
 const T = {
@@ -186,6 +187,8 @@ export default function Home() {
               style={styles.avatar}
               activeOpacity={0.7}
               testID="open-profile"
+              accessibilityRole="button"
+              accessibilityLabel="Open your profile"
             >
               <Text style={styles.avatarText}>{initials}</Text>
             </TouchableOpacity>
@@ -203,6 +206,9 @@ export default function Home() {
               style={styles.bell}
               activeOpacity={0.7}
               testID="open-notifications"
+              accessibilityRole="button"
+              accessibilityLabel="Notifications"
+              accessibilityHint="View your latest alerts"
             >
               <Ionicons name="notifications-outline" size={20} color={T.white} />
               <View style={styles.bellDot} />
@@ -219,6 +225,9 @@ export default function Home() {
             activeOpacity={0.85}
             style={styles.searchWrap}
             testID="home-search"
+            accessibilityRole="search"
+            accessibilityLabel="Ask the AI assistant"
+            accessibilityHint="Opens the AI Assistant to describe what you need"
           >
             <Ionicons name="sparkles" size={15} color={T.navy} />
             <Text style={styles.searchPlaceholder} numberOfLines={1}>Ask the AI assistant…</Text>
@@ -235,6 +244,9 @@ export default function Home() {
             style={styles.activeStrip}
             activeOpacity={0.85}
             testID="active-tracking"
+            accessibilityRole="button"
+            accessibilityLabel={`Live booking: ${active.service_name || "Service in progress"}`}
+            accessibilityHint="Opens live tracking for your active service"
           >
             <View style={styles.activeIcon}>
               <Ionicons name="navigate" size={18} color={T.navy} />
@@ -269,6 +281,8 @@ export default function Home() {
               onPress={() => router.push("/(customer)/vehicles")}
               style={styles.vehicleAction}
               activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Manage your vehicles"
             >
               <Text style={styles.vehicleActionText}>Manage</Text>
               <Ionicons name="chevron-forward" size={14} color={T.navy} />
@@ -287,7 +301,11 @@ export default function Home() {
 
         <View style={styles.cardsWrap}>
           {loading
-            ? [0, 1, 2].map((i) => <SkeletonCard key={i} />)
+            ? (
+              <SkelGroup>
+                {[0, 1, 2].map((i) => <SkeletonCard key={i} />)}
+              </SkelGroup>
+            )
             : filteredCards.length === 0
               ? <EmptyState query={query} />
               : filteredCards.map((c) => (
@@ -327,12 +345,16 @@ function CategoryCard({ card, onPress }: { card: CardData; onPress: () => void }
   // Fallback chain: image_url → CATEGORY_BANNER (legacy) → navy gradient.
   const apiImage = (card as ServiceCategory & { image_url?: string }).image_url || "";
   const banner = apiImage.trim() || CATEGORY_BANNER[card.slug] || "";
+  const a11yLabel = `${card.name}. Starting at ${nairaFromKobo(card.startingFromKobo)}`;
   return (
     <TouchableOpacity
       activeOpacity={0.88}
       onPress={onPress}
       testID={`category-card-${card.slug}`}
       style={styles.card}
+      accessibilityRole="button"
+      accessibilityLabel={a11yLabel}
+      accessibilityHint={`Opens ${card.name} services`}
     >
       {banner ? (
         <ImageBackground source={{ uri: banner }} style={styles.cardBanner} imageStyle={styles.cardBannerImg}>
@@ -374,14 +396,14 @@ function CategoryCard({ card, onPress }: { card: CardData; onPress: () => void }
 
 function SkeletonCard() {
   return (
-    <View style={[styles.card, { opacity: 0.55 }]}>
-      <View style={[styles.cardBanner, { backgroundColor: T.ink200 }]} />
+    <View style={styles.card} testID="home-skeleton-card">
+      <SkelBox w="100%" h={120} br={0} style={{ borderTopLeftRadius: 18, borderTopRightRadius: 18 }} />
       <View style={styles.cardBody}>
         <View style={{ flex: 1, gap: 8 }}>
-          <View style={{ height: 12, backgroundColor: T.ink200, borderRadius: 6, width: "85%" }} />
-          <View style={{ height: 22, backgroundColor: T.ink200, borderRadius: 6, width: 120, marginTop: 4 }} />
+          <SkelLine w="85%" h={12} />
+          <SkelLine w={120} h={22} mt={4} />
         </View>
-        <View style={[styles.arrowCircle, { backgroundColor: T.ink200 }]} />
+        <SkelBox w={40} h={40} br={20} />
       </View>
     </View>
   );

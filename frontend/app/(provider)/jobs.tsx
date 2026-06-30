@@ -3,21 +3,19 @@ import { View, Text, TouchableOpacity, ScrollView, StyleSheet, RefreshControl, A
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { api, colors, formatPrice } from "@/src/api";
+import { colors, formatPrice } from "@/src/api";
 import { useAuth } from "@/src/context/AuthContext";
+import { Jobs, Mechanics, type MechanicJob, type JobsEarnings } from "@/src/services/website";
 
-type Job = {
-  booking_id: string;
-  service_name: string;
-  service_id?: string;
-  price: number;
-  status: "searching" | "assigned" | "arrived" | "in_progress" | "completed" | "cancelled";
-  eta_min: number;
-  emergency?: boolean;
-  location?: { address?: string };
-  created_at?: string;
-};
-
+/* ── 2026-Q3: this screen is fully Postgres-backed.
+ *    Old FastAPI/Mongo `/provider/*` endpoints are deprecated.
+ *
+ *    Job statuses (Postgres): offered → accepted → started → completed
+ *    Old → new mapping in UI:
+ *      "Incoming"  = jobs in `offered`
+ *      "In progress" = jobs in `accepted` | `en_route` | `started`
+ *      "Completed today" = jobs in `completed` from today
+ */
 function greeting() {
   const h = new Date().getHours();
   if (h < 12) return "Good morning";
@@ -28,9 +26,9 @@ function greeting() {
 export default function ProviderJobs() {
   const router = useRouter();
   const { user, refresh } = useAuth();
-  const [online, setOnline] = useState(user?.online || false);
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [earnings, setEarnings] = useState<{ total_cents: number; today_cents: number; jobs_completed: number; weekly: { day: string; amount: number }[] } | null>(null);
+  const [online, setOnline] = useState<boolean>(false);
+  const [jobs, setJobs] = useState<MechanicJob[]>([]);
+  const [earnings, setEarnings] = useState<JobsEarnings | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<"jobs" | "earnings">("jobs");
@@ -38,43 +36,53 @@ export default function ProviderJobs() {
 
   const load = useCallback(async () => {
     try {
-      const [j, e] = await Promise.all([
-        api.get("/provider/jobs"),
-        api.get("/provider/earnings").catch(() => ({ data: null })),
+      const [j, e, me] = await Promise.all([
+        Jobs.mine().catch(() => [] as MechanicJob[]),
+        Jobs.earnings().catch(() => null),
+        Mechanics.me().catch(() => null),
       ]);
-      setJobs(j.data.jobs || []);
-      setEarnings(e.data || null);
-    } catch {}
-    setLoading(false);
-    setRefreshing(false);
+      setJobs(j);
+      setEarnings(e);
+      if (me) setOnline(!!me.online);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
   }, []);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { setOnline(user?.online || false); }, [user]);
 
   const toggle = async (v: boolean) => {
     setOnline(v);
-    try { await api.post("/provider/availability", { online: v }); } catch {}
+    try { await Mechanics.updateLocation({ online: v }); } catch {}
     refresh();
   };
 
-  const act = async (booking_id: string, action: "accept" | "decline" | "arrived" | "complete") => {
+  const act = async (jobId: string, action: "accept" | "decline" | "start" | "complete", price?: number) => {
     try {
-      await api.post("/provider/job-action", { booking_id, action });
+      await Jobs.action(Number(jobId), action, action === "complete" && price ? { price_paid_kobo: price } : undefined);
       load();
-    } catch (e: any) { Alert.alert("Error", e?.response?.data?.detail || "Failed"); }
+    } catch (e: any) {
+      Alert.alert("Error", e?.response?.data?.error || "Failed");
+    }
   };
 
   // Buckets
-  const incoming = useMemo(() => jobs.filter(j => j.status === "searching"), [jobs]);
-  const active = useMemo(() => jobs.filter(j => ["assigned", "arrived", "in_progress"].includes(j.status)), [jobs]);
-  const todayCompleted = useMemo(() => jobs.filter(j => j.status === "completed"), [jobs]);
+  const incoming = useMemo(() => jobs.filter((j) => j.status === "offered"), [jobs]);
+  const active = useMemo(() => jobs.filter((j) => ["accepted", "en_route", "started"].includes(j.status)), [jobs]);
+  const todayCompleted = useMemo(() => {
+    // Use earnings.jobs_today when available; otherwise fall back to date filter.
+    const completed = jobs.filter((j) => j.status === "completed");
+    if (!completed.length) return [] as MechanicJob[];
+    const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);
+    return completed.filter((j) => j.completed_at && new Date(j.completed_at) >= startOfDay);
+  }, [jobs]);
 
   const firstName = (user?.name || "Driver").split(" ")[0];
-  const totalToday = earnings?.today_cents ?? todayCompleted.reduce((s, j) => s + (j.price || 0), 0);
-  const totalAll = earnings?.total_cents ?? 0;
+  const totalToday = earnings?.today_kobo ?? todayCompleted.reduce((s, j) => s + (j.price_paid_kobo || 0), 0);
+  const totalAll = earnings?.total_kobo ?? 0;
   const jobsCompleted = earnings?.jobs_completed ?? todayCompleted.length;
 
-  const toggleSection = (k: string) => setOpen(o => ({ ...o, [k]: !o[k] }));
+  const toggleSection = (k: string) => setOpen((o) => ({ ...o, [k]: !o[k] }));
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }} testID="provider-jobs">
@@ -94,6 +102,7 @@ export default function ProviderJobs() {
               onValueChange={toggle}
               trackColor={{ true: colors.success, false: "rgba(255,255,255,0.25)" }}
               thumbColor="#fff"
+              accessibilityLabel={online ? "Go offline" : "Go online"}
             />
           </View>
         </View>
@@ -124,11 +133,11 @@ export default function ProviderJobs() {
 
         {/* Tabs */}
         <View style={styles.tabWrap}>
-          <TouchableOpacity testID="tab-jobs" onPress={() => setTab("jobs")} style={styles.tabBtn}>
+          <TouchableOpacity testID="tab-jobs" onPress={() => setTab("jobs")} style={styles.tabBtn} accessibilityRole="tab" accessibilityState={{ selected: tab === "jobs" }}>
             <Text style={[styles.tabText, tab === "jobs" && styles.tabTextActive]}>My jobs</Text>
             <View style={[styles.tabUnderline, tab === "jobs" && styles.tabUnderlineActive]} />
           </TouchableOpacity>
-          <TouchableOpacity testID="tab-earnings" onPress={() => setTab("earnings")} style={styles.tabBtn}>
+          <TouchableOpacity testID="tab-earnings" onPress={() => setTab("earnings")} style={styles.tabBtn} accessibilityRole="tab" accessibilityState={{ selected: tab === "earnings" }}>
             <Text style={[styles.tabText, tab === "earnings" && styles.tabTextActive]}>Earnings</Text>
             <View style={[styles.tabUnderline, tab === "earnings" && styles.tabUnderlineActive]} />
           </TouchableOpacity>
@@ -145,19 +154,19 @@ export default function ProviderJobs() {
                   {incoming.length === 0 ? (
                     <Text style={styles.empty}>No new requests. Stay tuned!</Text>
                   ) : incoming.map((j, i) => (
-                    <View key={j.booking_id} style={[styles.row, i === incoming.length - 1 && { borderBottomWidth: 0 }]}>
+                    <View key={j.id} style={[styles.row, i === incoming.length - 1 && { borderBottomWidth: 0 }]}>
                       <View style={styles.rowIcon}>
-                        <Ionicons name={j.emergency ? "warning" : "car-sport-outline"} size={20} color={j.emergency ? colors.emergency : colors.primary} />
+                        <Ionicons name="car-sport-outline" size={20} color={colors.primary} />
                       </View>
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.rowTitle}>{j.service_name} <Text style={styles.rowMeta}>({j.booking_id.slice(-6)})</Text></Text>
-                        <Text style={styles.rowSub} numberOfLines={1}>{j.location?.address || "Customer location"} · ETA {j.eta_min}m</Text>
+                        <Text style={styles.rowTitle}>{j.booking?.service || "Service"} <Text style={styles.rowMeta}>(#{j.booking_id.slice(-6)})</Text></Text>
+                        <Text style={styles.rowSub} numberOfLines={1}>{j.booking?.address || j.booking?.location || "Customer location"}</Text>
                         <View style={styles.btnRow}>
-                          <TouchableOpacity testID={`decline-${j.booking_id}`} onPress={() => act(j.booking_id, "decline")} style={[styles.smallBtn, styles.smallBtnGhost]} activeOpacity={0.7}>
+                          <TouchableOpacity testID={`decline-${j.id}`} onPress={() => act(j.id, "decline")} style={[styles.smallBtn, styles.smallBtnGhost]} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel="Decline this job">
                             <Text style={styles.smallBtnGhostText}>Decline</Text>
                           </TouchableOpacity>
-                          <TouchableOpacity testID={`accept-${j.booking_id}`} onPress={() => act(j.booking_id, "accept")} style={[styles.smallBtn, styles.smallBtnPrimary]} activeOpacity={0.7}>
-                            <Text style={styles.smallBtnPrimaryText}>Accept · {formatPrice(j.price)}</Text>
+                          <TouchableOpacity testID={`accept-${j.id}`} onPress={() => act(j.id, "accept")} style={[styles.smallBtn, styles.smallBtnPrimary]} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={`Accept this job for ${formatPrice(j.booking?.price_kobo || 0)}`}>
+                            <Text style={styles.smallBtnPrimaryText}>Accept{j.booking?.price_kobo ? ` · ${formatPrice(j.booking.price_kobo)}` : ""}</Text>
                           </TouchableOpacity>
                         </View>
                       </View>
@@ -170,22 +179,29 @@ export default function ProviderJobs() {
               {active.length > 0 && (
                 <Section title="In progress" count={active.length} expanded={open.active} onToggle={() => toggleSection("active")}>
                   {active.map((j, i) => (
-                    <View key={j.booking_id} style={[styles.row, i === active.length - 1 && { borderBottomWidth: 0 }]}>
+                    <View key={j.id} style={[styles.row, i === active.length - 1 && { borderBottomWidth: 0 }]}>
                       <View style={styles.rowIcon}>
                         <Ionicons name="navigate-outline" size={20} color={colors.primary} />
                       </View>
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.rowTitle}>{j.service_name} <Text style={styles.rowMeta}>({j.booking_id.slice(-6)})</Text></Text>
+                        <Text style={styles.rowTitle}>{j.booking?.service || "Service"} <Text style={styles.rowMeta}>(#{j.booking_id.slice(-6)})</Text></Text>
                         <Text style={styles.rowSub}>Status: <Text style={{ color: colors.primary, fontWeight: "700", textTransform: "uppercase" }}>{j.status.replace("_", " ")}</Text></Text>
                         <View style={styles.btnRow}>
-                          {j.status === "assigned" && (
-                            <TouchableOpacity testID={`arrive-${j.booking_id}`} onPress={() => act(j.booking_id, "arrived")} style={[styles.smallBtn, styles.smallBtnPrimary]} activeOpacity={0.7}>
-                              <Text style={styles.smallBtnPrimaryText}>I&apos;ve arrived</Text>
+                          {j.status === "accepted" && (
+                            <TouchableOpacity testID={`start-${j.id}`} onPress={() => act(j.id, "start")} style={[styles.smallBtn, styles.smallBtnPrimary]} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel="Start the job">
+                              <Text style={styles.smallBtnPrimaryText}>Start job</Text>
                             </TouchableOpacity>
                           )}
-                          {(j.status === "arrived" || j.status === "in_progress") && (
-                            <TouchableOpacity testID={`complete-${j.booking_id}`} onPress={() => act(j.booking_id, "complete")} style={[styles.smallBtn, styles.smallBtnPrimary]} activeOpacity={0.7}>
-                              <Text style={styles.smallBtnPrimaryText}>Complete job · {formatPrice(j.price)}</Text>
+                          {(j.status === "started" || j.status === "en_route") && (
+                            <TouchableOpacity
+                              testID={`complete-${j.id}`}
+                              onPress={() => act(j.id, "complete", j.booking?.price_kobo || 0)}
+                              style={[styles.smallBtn, styles.smallBtnPrimary]}
+                              activeOpacity={0.7}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Complete this job for ${formatPrice(j.booking?.price_kobo || 0)}`}
+                            >
+                              <Text style={styles.smallBtnPrimaryText}>Complete job{j.booking?.price_kobo ? ` · ${formatPrice(j.booking.price_kobo)}` : ""}</Text>
                             </TouchableOpacity>
                           )}
                         </View>
@@ -202,15 +218,15 @@ export default function ProviderJobs() {
                 ) : (
                   <>
                     {todayCompleted.map((j, i) => (
-                      <View key={j.booking_id} style={[styles.row, i === todayCompleted.length - 1 && { borderBottomWidth: 0 }]}>
+                      <View key={j.id} style={[styles.row, i === todayCompleted.length - 1 && { borderBottomWidth: 0 }]}>
                         <View style={styles.rowIcon}>
                           <Ionicons name="checkmark-circle" size={20} color={colors.success} />
                         </View>
                         <View style={{ flex: 1 }}>
-                          <Text style={styles.rowTitle}>{j.service_name} <Text style={styles.rowMeta}>({j.booking_id.slice(-6)})</Text></Text>
-                          <Text style={styles.rowSub}>{j.location?.address || "Customer location"}</Text>
+                          <Text style={styles.rowTitle}>{j.booking?.service || "Service"} <Text style={styles.rowMeta}>(#{j.booking_id.slice(-6)})</Text></Text>
+                          <Text style={styles.rowSub}>{j.booking?.address || j.booking?.location || "Customer location"}</Text>
                         </View>
-                        <Text style={styles.rowAmount}>{formatPrice(j.price)}</Text>
+                        <Text style={styles.rowAmount}>{formatPrice(j.price_paid_kobo || j.booking?.price_kobo || 0)}</Text>
                       </View>
                     ))}
                     <View style={styles.totalRow}>
@@ -227,21 +243,21 @@ export default function ProviderJobs() {
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>This week</Text>
-              <Text style={styles.sectionCount}>{formatPrice(earnings?.weekly?.reduce((s, d) => s + d.amount, 0) || 0)}</Text>
+              <Text style={styles.sectionCount}>{formatPrice(earnings?.week_kobo || 0)}</Text>
             </View>
             {!earnings ? (
               <ActivityIndicator color={colors.primary} style={{ padding: 32 }} />
             ) : (
               <View style={{ padding: 16, paddingTop: 0 }}>
                 {(() => {
-                  const max = Math.max(1, ...earnings.weekly.map(d => d.amount));
-                  return earnings.weekly.map(d => (
-                    <View key={d.day} style={styles.barRow}>
+                  const max = Math.max(1, ...earnings.weekly.map((d) => d.amount_kobo));
+                  return earnings.weekly.map((d) => (
+                    <View key={d.date} style={styles.barRow}>
                       <Text style={styles.barDay}>{d.day}</Text>
                       <View style={styles.barTrack}>
-                        <View style={[styles.barFill, { width: `${(d.amount / max) * 100}%` }]} />
+                        <View style={[styles.barFill, { width: `${(d.amount_kobo / max) * 100}%` }]} />
                       </View>
-                      <Text style={styles.barAmount}>{formatPrice(d.amount)}</Text>
+                      <Text style={styles.barAmount}>{formatPrice(d.amount_kobo)}</Text>
                     </View>
                   ));
                 })()}
@@ -249,7 +265,7 @@ export default function ProviderJobs() {
                   <Text style={styles.totalLabel}>Lifetime earnings:</Text>
                   <Text style={styles.totalValue}>{formatPrice(totalAll)}</Text>
                 </View>
-                <TouchableOpacity testID="goto-earnings" onPress={() => router.push("/(provider)/earnings")} style={styles.linkRow}>
+                <TouchableOpacity testID="goto-earnings" onPress={() => router.push("/(provider)/earnings")} style={styles.linkRow} accessibilityRole="button" accessibilityLabel="Open full earnings breakdown">
                   <Text style={styles.link}>Full breakdown</Text>
                   <Ionicons name="chevron-forward" size={18} color={colors.primary} />
                 </TouchableOpacity>
@@ -265,7 +281,15 @@ export default function ProviderJobs() {
 function Section({ title, count, expanded, onToggle, children }: { title: string; count: number; expanded: boolean; onToggle: () => void; children: React.ReactNode }) {
   return (
     <View style={styles.section}>
-      <TouchableOpacity onPress={onToggle} style={styles.sectionHeader} activeOpacity={0.7} testID={`section-${title.toLowerCase().replace(/\s/g, "-")}`}>
+      <TouchableOpacity
+        onPress={onToggle}
+        style={styles.sectionHeader}
+        activeOpacity={0.7}
+        testID={`section-${title.toLowerCase().replace(/\s/g, "-")}`}
+        accessibilityRole="button"
+        accessibilityLabel={`${title} (${count}) — ${expanded ? "tap to collapse" : "tap to expand"}`}
+        accessibilityState={{ expanded }}
+      >
         <Text style={styles.sectionTitle}>{title} <Text style={styles.sectionCount}>({count})</Text></Text>
         <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={20} color={colors.primary} />
       </TouchableOpacity>

@@ -1,10 +1,11 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, RefreshControl, ActivityIndicator } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, RefreshControl } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { api, colors, formatPrice } from "@/src/api";
 import { Bookings as WebBookings } from "@/src/services/website";
+import { SkelLine, SkelBox, SkelCircle, SkelGroup } from "@/src/components/Skeleton";
 
 // 2026-Q2 Phase 2a (bridge): merge two sources of bookings.
 //  - FastAPI `/bookings` is the primary -- mobile-rescue dispatch lives there
@@ -94,7 +95,14 @@ export default function History() {
       {/* Navy hero with totals */}
       <SafeAreaView edges={["top"]} style={styles.hero}>
         <View style={styles.heroTop}>
-          <TouchableOpacity onPress={() => router.back()} hitSlop={10} style={styles.backBtn} testID="history-back">
+          <TouchableOpacity
+            onPress={() => router.back()}
+            hitSlop={10}
+            style={styles.backBtn}
+            testID="history-back"
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+          >
             <Ionicons name="chevron-back" size={22} color="#fff" />
           </TouchableOpacity>
           <Text style={styles.heroTitle}>Service history</Text>
@@ -123,8 +131,16 @@ export default function History() {
           {(["all", "active", "completed", "cancelled"] as const).map(f => {
             const active = filter === f;
             return (
-              <TouchableOpacity key={f} testID={`filter-${f}`} onPress={() => setFilter(f)} activeOpacity={0.7}
-                style={[styles.chip, active && styles.chipActive]}>
+              <TouchableOpacity
+                key={f}
+                testID={`filter-${f}`}
+                onPress={() => setFilter(f)}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={`Filter bookings: ${f === "all" ? "All bookings" : f.charAt(0).toUpperCase() + f.slice(1)}`}
+                accessibilityState={{ selected: active }}
+                style={[styles.chip, active && styles.chipActive]}
+              >
                 <Text style={[styles.chipText, active && { color: colors.onPrimary }]}>{f === "all" ? "All" : f.charAt(0).toUpperCase() + f.slice(1)}</Text>
               </TouchableOpacity>
             );
@@ -132,7 +148,24 @@ export default function History() {
         </ScrollView>
 
         {loading ? (
-          <ActivityIndicator color={colors.primary} style={{ marginTop: 32 }} />
+          <SkelGroup>
+            <View style={styles.list} testID="history-skeleton">
+              {[0, 1, 2, 3].map((i) => (
+                <View key={i} style={[styles.row, i !== 3 && styles.rowDivider]}>
+                  <SkelCircle size={38} />
+                  <View style={{ flex: 1, marginLeft: 12, gap: 6 }}>
+                    <SkelLine w="80%" h={13} />
+                    <SkelLine w="55%" h={11} />
+                    <SkelBox w={80} h={18} br={100} mt={4} />
+                  </View>
+                  <View style={{ alignItems: "flex-end", gap: 6 }}>
+                    <SkelLine w={60} h={13} />
+                    <SkelLine w={20} h={11} />
+                  </View>
+                </View>
+              ))}
+            </View>
+          </SkelGroup>
         ) : filtered.length === 0 ? (
           <View style={styles.empty}>
             <Ionicons name="time-outline" size={36} color={colors.textMuted} />
@@ -154,6 +187,9 @@ export default function History() {
                 }}
                 style={[styles.row, i !== filtered.length - 1 && styles.rowDivider]}
                 activeOpacity={b.source === "website" ? 1 : 0.55}
+                accessibilityRole="button"
+                accessibilityLabel={`Booking ${b.service_name}, status ${statusLabel(b.status).toLowerCase()}${b.price ? `, ${formatPrice(b.price)}` : ""}`}
+                accessibilityHint={b.source === "website" ? "Web booking — open the website to view details" : "Opens live tracking for this booking"}
               >
                 <View style={styles.rowIcon}>
                   <Ionicons name="receipt-outline" size={20} color={colors.primary} />

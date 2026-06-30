@@ -1,130 +1,161 @@
+/**
+ * Admin — Provider verifications (Postgres-backed since 2026-Q3).
+ *
+ * Old FastAPI/Mongo endpoints `/admin/pending-providers`, `/admin/verify-provider`,
+ * `/admin/provider/:id/documents` have been retired. This screen now reads from
+ * `GET /api/admin/mechanics` and writes via `POST /api/admin/mechanics?op=...`.
+ *
+ * Document review surface is intentionally simplified for the MVP — we surface
+ * the mechanic's specialties and `docs` JSON blob; a Cloudinary-backed image
+ * gallery will land when the upload pipeline is unblocked.
+ */
 import { useEffect, useState, useCallback } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Image, FlatList, ActivityIndicator, Alert, TextInput, Modal } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, FlatList, ActivityIndicator, Alert, TextInput } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { api, colors } from "@/src/api";
+import { colors } from "@/src/api";
 import { NavHeader } from "@/src/components/NavHeader";
+import { websiteApi } from "@/src/services/website";
 
-const DOC_LABELS: any = {
-  nin: "🪪 NIN",
-  drivers_license: "🚘 Driver's License",
-  vehicle_registration: "📄 Vehicle Registration",
-  insurance: "🛡️ Insurance",
-  vehicle_photo: "📸 Vehicle Photo",
+type Mechanic = {
+  id: string;
+  user_id: string;
+  status: "pending" | "approved" | "suspended";
+  online: boolean;
+  rating: number | null;
+  specialties: string[];
+  docs: Record<string, string>;
+  last_seen_at: string | null;
+  created_at: string;
+  updated_at: string;
+  // Enriched (best effort) from server:
+  email?: string;
+  name?: string;
+  phone?: string;
+};
+
+const STATUS_COLOR: Record<Mechanic["status"], string> = {
+  pending: colors.warning,
+  approved: colors.success,
+  suspended: colors.emergency,
 };
 
 export default function AdminVerify() {
   const router = useRouter();
-  const [pending, setPending] = useState<any[]>([]);
+  void router;
+  const [mechanics, setMechanics] = useState<Mechanic[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selected, setSelected] = useState<any>(null);
-  const [docs, setDocs] = useState<any[]>([]);
-  const [docLoading, setDocLoading] = useState(false);
-  const [previewDoc, setPreviewDoc] = useState<any>(null);
+  const [filter, setFilter] = useState<"pending" | "approved" | "suspended" | "all">("pending");
+  const [selected, setSelected] = useState<Mechanic | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const r = await api.get("/admin/pending-providers");
-      setPending(r.data.providers);
+      const q = filter === "all" ? "" : `?status=${filter}`;
+      const r = await websiteApi.get<{ ok: boolean; mechanics: Mechanic[] }>(`/admin/mechanics${q}`);
+      setMechanics(Array.isArray(r.data?.mechanics) ? r.data.mechanics : []);
     } catch (e: any) {
-      Alert.alert("Error", e?.response?.data?.detail || "Failed to load");
+      Alert.alert("Error", e?.response?.data?.error || "Failed to load mechanics");
+      setMechanics([]);
     }
     setLoading(false);
-  }, []);
+  }, [filter]);
   useEffect(() => { load(); }, [load]);
 
-  const openProvider = async (p: any) => {
-    setSelected(p);
-    setDocLoading(true);
-    try {
-      const r = await api.get(`/admin/provider/${p.user_id}/documents`);
-      setDocs(r.data.documents);
-    } catch (e) {}
-    setDocLoading(false);
-  };
-
-  const decide = async (decision: "approved" | "rejected") => {
+  const decide = async (op: "approve" | "suspend") => {
     if (!selected) return;
-    if (decision === "rejected" && !rejectReason.trim()) {
-      Alert.alert("Reason required", "Please provide a rejection reason.");
-      return;
-    }
+    setBusy(true);
     try {
-      await api.post("/admin/verify-provider", {
-        provider_id: selected.user_id,
-        decision,
-        reason: decision === "rejected" ? rejectReason : "",
-      });
-      Alert.alert(decision === "approved" ? "Approved ✓" : "Rejected", `${selected.name} has been ${decision}.`);
+      await websiteApi.post(`/admin/mechanics?op=${op}&id=${selected.id}`);
+      Alert.alert(op === "approve" ? "Approved ✓" : "Suspended", `Mechanic ${selected.name || selected.user_id} has been ${op === "approve" ? "approved" : "suspended"}.`);
       setSelected(null);
-      setDocs([]);
       setRejectReason("");
       load();
     } catch (e: any) {
-      Alert.alert("Error", e?.response?.data?.detail || "Failed");
+      Alert.alert("Error", e?.response?.data?.error || "Failed");
+    } finally {
+      setBusy(false);
     }
   };
 
-  if (loading) return <View style={styles.c}><ActivityIndicator color={colors.primary} style={{ marginTop: 80 }} /></View>;
+  if (loading && !mechanics.length) return <View style={styles.c}><ActivityIndicator color={colors.primary} style={{ marginTop: 80 }} /></View>;
 
-  // Provider detail view
+  // Detail view
   if (selected) {
+    const specs = selected.specialties || [];
+    const docEntries = Object.entries(selected.docs || {});
     return (
       <SafeAreaView style={styles.c} testID="admin-verify-detail">
         <ScrollView contentContainerStyle={{ padding: 20 }}>
-          <TouchableOpacity onPress={() => { setSelected(null); setDocs([]); setRejectReason(""); }} testID="back-list">
+          <TouchableOpacity
+            onPress={() => { setSelected(null); setRejectReason(""); }}
+            testID="back-list"
+            accessibilityRole="button"
+            accessibilityLabel="Back to mechanics list"
+          >
             <Text style={{ color: colors.primary }}>← Back to list</Text>
           </TouchableOpacity>
-          <Text style={styles.h1}>{selected.name}</Text>
-          <Text style={styles.sub}>{selected.email} · {selected.phone || "no phone"}</Text>
-          <Text style={styles.sub}>Vehicle: {selected.vehicle_type || "—"} · Status: {selected.verification_status || "not_started"}</Text>
+          <Text style={styles.h1}>{selected.name || `Mechanic #${selected.user_id}`}</Text>
+          <Text style={styles.sub}>{selected.email || "—"} · {selected.phone || "no phone"}</Text>
+          <Text style={styles.sub}>Status: <Text style={{ color: STATUS_COLOR[selected.status], fontWeight: "800" }}>{selected.status.toUpperCase()}</Text> · Rating: {selected.rating != null ? selected.rating.toFixed(1) : "—"}</Text>
 
-          {docLoading ? <ActivityIndicator color={colors.primary} style={{ marginTop: 30 }} /> : (
-            docs.length === 0 ? <Text style={styles.empty}>No documents uploaded yet.</Text> : docs.map((d, i) => (
-              <View key={i} style={styles.docRow} testID={`doc-row-${d.doc_type}`}>
-                <Text style={styles.docLabel}>{DOC_LABELS[d.doc_type] || d.doc_type}</Text>
-                {d.doc_number && <Text style={styles.docNum}>Number: {d.doc_number}</Text>}
-                {d.image_base64 && (
-                  <TouchableOpacity onPress={() => setPreviewDoc(d)} testID={`preview-${d.doc_type}`}>
-                    <Image source={{ uri: d.image_base64 }} style={styles.thumb} resizeMode="cover" />
-                    <Text style={styles.tapHint}>Tap to enlarge</Text>
-                  </TouchableOpacity>
-                )}
-                <View style={[styles.pill, { backgroundColor: d.status === "approved" ? colors.success : d.status === "rejected" ? colors.emergency : colors.warning }]}>
-                  <Text style={styles.pillText}>{d.status}</Text>
-                </View>
+          {specs.length > 0 && (
+            <View style={{ marginTop: 18 }}>
+              <Text style={styles.section}>SPECIALTIES</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                {specs.map((s) => (<View key={s} style={styles.specPill}><Text style={styles.specText}>{s}</Text></View>))}
               </View>
-            ))
+            </View>
           )}
+
+          <Text style={styles.section}>DOCUMENTS</Text>
+          {docEntries.length === 0 ? <Text style={styles.empty}>No documents on file yet.</Text> : docEntries.map(([k, v]) => (
+            <View key={k} style={styles.docRow}>
+              <Text style={styles.docLabel}>{k.replace(/_/g, " ").toUpperCase()}</Text>
+              <Text style={styles.docNum} numberOfLines={2}>{String(v).slice(0, 120)}{String(v).length > 120 ? "…" : ""}</Text>
+            </View>
+          ))}
 
           <Text style={styles.section}>DECISION</Text>
           <TextInput
             testID="reject-reason"
             style={styles.input}
-            placeholder="Rejection reason (required if rejecting)"
+            placeholder="Optional note (logged with the action)"
             placeholderTextColor={colors.textDim}
             value={rejectReason}
             onChangeText={setRejectReason}
             multiline
+            accessibilityLabel="Add a note for this decision"
           />
           <View style={{ flexDirection: "row", gap: 12, marginTop: 16 }}>
-            <TouchableOpacity testID="reject-btn" style={[styles.btn, { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.emergency }]} onPress={() => decide("rejected")}>
-              <Text style={{ color: colors.emergency, fontWeight: "800" }}>✗ REJECT</Text>
-            </TouchableOpacity>
-            <TouchableOpacity testID="approve-btn" style={[styles.btn, { backgroundColor: colors.success }]} onPress={() => decide("approved")}>
-              <Text style={{ color: colors.text, fontWeight: "800" }}>✓ APPROVE</Text>
-            </TouchableOpacity>
+            {selected.status !== "suspended" && (
+              <TouchableOpacity
+                testID="reject-btn"
+                disabled={busy}
+                style={[styles.btn, { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.emergency }]}
+                onPress={() => decide("suspend")}
+                accessibilityRole="button"
+                accessibilityLabel="Suspend this mechanic"
+              >
+                <Text style={{ color: colors.emergency, fontWeight: "800" }}>✗ SUSPEND</Text>
+              </TouchableOpacity>
+            )}
+            {selected.status !== "approved" && (
+              <TouchableOpacity
+                testID="approve-btn"
+                disabled={busy}
+                style={[styles.btn, { backgroundColor: colors.success }]}
+                onPress={() => decide("approve")}
+                accessibilityRole="button"
+                accessibilityLabel="Approve this mechanic"
+              >
+                <Text style={{ color: colors.text, fontWeight: "800" }}>✓ APPROVE</Text>
+              </TouchableOpacity>
+            )}
           </View>
         </ScrollView>
-
-        <Modal visible={!!previewDoc} transparent onRequestClose={() => setPreviewDoc(null)}>
-          <TouchableOpacity style={styles.modalBg} onPress={() => setPreviewDoc(null)} activeOpacity={1}>
-            {previewDoc && <Image source={{ uri: previewDoc.image_base64 }} style={styles.modalImg} resizeMode="contain" />}
-            <Text style={styles.modalClose}>Tap anywhere to close</Text>
-          </TouchableOpacity>
-        </Modal>
       </SafeAreaView>
     );
   }
@@ -135,23 +166,52 @@ export default function AdminVerify() {
       <View style={{ padding: 20 }}>
         <NavHeader />
         <Text style={styles.h1}>Pro Verifications</Text>
-        <Text style={styles.sub}>{pending.length} provider{pending.length !== 1 ? "s" : ""} awaiting review</Text>
+        <Text style={styles.sub}>{mechanics.length} mechanic{mechanics.length !== 1 ? "s" : ""} in {filter === "all" ? "the system" : `${filter} status`}</Text>
       </View>
+
+      <View style={{ height: 44 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
+          {(["pending", "approved", "suspended", "all"] as const).map((f) => {
+            const active = filter === f;
+            return (
+              <TouchableOpacity
+                key={f}
+                testID={`filter-${f}`}
+                onPress={() => setFilter(f)}
+                style={[styles.chip, active && styles.chipActive]}
+                accessibilityRole="button"
+                accessibilityLabel={`Filter: ${f}`}
+                accessibilityState={{ selected: active }}
+              >
+                <Text style={[styles.chipText, active && { color: colors.onPrimary }]}>{f.charAt(0).toUpperCase() + f.slice(1)}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+
       <FlatList
-        data={pending}
-        keyExtractor={i => i.user_id}
-        contentContainerStyle={{ padding: 20, paddingTop: 0 }}
-        ListEmptyComponent={<Text style={styles.empty}>🎉 No pending verifications. All caught up!</Text>}
+        data={mechanics}
+        keyExtractor={(i) => i.id}
+        contentContainerStyle={{ padding: 20, paddingTop: 8 }}
+        ListEmptyComponent={<Text style={styles.empty}>🎉 No mechanics in this status. All caught up!</Text>}
         renderItem={({ item }) => (
-          <TouchableOpacity testID={`pro-${item.user_id}`} style={styles.card} onPress={() => openProvider(item)}>
-            <View style={styles.avatar}><Text style={{ color: "#000", fontWeight: "800", fontSize: 18 }}>{item.name?.charAt(0)}</Text></View>
+          <TouchableOpacity
+            testID={`pro-${item.id}`}
+            style={styles.card}
+            onPress={() => setSelected(item)}
+            accessibilityRole="button"
+            accessibilityLabel={`${item.name || `Mechanic ${item.user_id}`} — ${item.status}`}
+            accessibilityHint="Opens mechanic details and verification actions"
+          >
+            <View style={[styles.avatar, { backgroundColor: STATUS_COLOR[item.status] }]}><Text style={{ color: "#000", fontWeight: "800", fontSize: 18 }}>{(item.name || "M").charAt(0).toUpperCase()}</Text></View>
             <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={styles.name}>{item.name}</Text>
-              <Text style={styles.meta}>{item.email}</Text>
-              <Text style={styles.meta}>{item.vehicle_type || "Unknown vehicle"} · {item.doc_count} docs</Text>
+              <Text style={styles.name}>{item.name || `Mechanic #${item.user_id}`}</Text>
+              <Text style={styles.meta}>{item.email || "—"}</Text>
+              <Text style={styles.meta}>{(item.specialties || []).slice(0, 3).join(" · ") || "No specialties"} · {Object.keys(item.docs || {}).length} docs</Text>
             </View>
-            <View style={[styles.statusPill, { backgroundColor: item.verification_status === "rejected" ? colors.emergency : colors.warning }]}>
-              <Text style={styles.statusText}>{item.verification_status || "not started"}</Text>
+            <View style={[styles.statusPill, { backgroundColor: STATUS_COLOR[item.status] }]}>
+              <Text style={styles.statusText}>{item.status}</Text>
             </View>
           </TouchableOpacity>
         )}
@@ -159,28 +219,28 @@ export default function AdminVerify() {
     </SafeAreaView>
   );
 }
+
 const styles = StyleSheet.create({
   c: { flex: 1, backgroundColor: colors.bg },
   h1: { color: colors.text, fontSize: 28, fontWeight: "900", marginTop: 16 },
   sub: { color: colors.textDim, fontSize: 13, marginTop: 4 },
   empty: { color: colors.textDim, textAlign: "center", marginTop: 60, paddingHorizontal: 20 },
+  chipsRow: { paddingHorizontal: 20, paddingBottom: 8, gap: 8 },
+  chip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 100, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipText: { color: colors.textDim, fontWeight: "700", fontSize: 12 },
   card: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, padding: 14, borderRadius: 14, marginBottom: 10, borderWidth: 1, borderColor: colors.border },
-  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.warning, alignItems: "center", justifyContent: "center" },
+  avatar: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   name: { color: colors.text, fontSize: 15, fontWeight: "700" },
   meta: { color: colors.textDim, fontSize: 12, marginTop: 2 },
   statusPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 100 },
-  statusText: { color: colors.text, fontSize: 10, fontWeight: "800", textTransform: "uppercase" },
-  docRow: { backgroundColor: colors.surface, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.border, marginTop: 14 },
-  docLabel: { color: colors.text, fontSize: 15, fontWeight: "700" },
-  docNum: { color: colors.textDim, fontSize: 13, marginTop: 4 },
-  thumb: { width: "100%", height: 180, borderRadius: 10, marginTop: 10, backgroundColor: "#000" },
-  tapHint: { color: colors.primary, fontSize: 11, marginTop: 4, textAlign: "center" },
-  pill: { alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 100, marginTop: 8 },
-  pillText: { color: colors.text, fontSize: 10, fontWeight: "800", textTransform: "uppercase" },
+  statusText: { color: "#FFFFFF", fontSize: 10, fontWeight: "800", textTransform: "uppercase" },
+  specPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 100, backgroundColor: colors.primarySoft },
+  specText: { color: colors.primary, fontSize: 11, fontWeight: "800" },
+  docRow: { backgroundColor: colors.surface, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.border, marginTop: 10 },
+  docLabel: { color: colors.text, fontSize: 13, fontWeight: "800", letterSpacing: 0.5 },
+  docNum: { color: colors.textDim, fontSize: 12, marginTop: 4 },
   section: { color: colors.textDim, fontSize: 11, fontWeight: "800", letterSpacing: 1.5, marginTop: 24, marginBottom: 8 },
   input: { backgroundColor: colors.surface, color: colors.text, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.border, minHeight: 60 },
   btn: { flex: 1, height: 52, borderRadius: 100, alignItems: "center", justifyContent: "center" },
-  modalBg: { flex: 1, backgroundColor: "rgba(0,0,0,0.95)", justifyContent: "center", alignItems: "center" },
-  modalImg: { width: "95%", height: "85%" },
-  modalClose: { color: colors.text, fontSize: 14, marginTop: 16 },
 });

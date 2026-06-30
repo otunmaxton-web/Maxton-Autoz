@@ -211,6 +211,11 @@
   to = "/.netlify/functions/jobs-action"
   status = 200
   force = true
+[[redirects]]
+  from = "/api/jobs/earnings"
+  to = "/.netlify/functions/jobs-earnings"
+  status = 200
+  force = true
 
 # Dispatcher: assign a mechanic to a booking.
 [[redirects]]

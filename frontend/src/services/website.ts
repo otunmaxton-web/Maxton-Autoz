@@ -239,11 +239,21 @@ export const Mechanics = {
     websiteApi.post<{ ok: boolean; mechanic: MechanicProfile }>("/mechanics/me/location", input).then((r) => r.data.mechanic),
 };
 
+export type JobsEarnings = {
+  today_kobo: number;
+  week_kobo: number;
+  total_kobo: number;
+  jobs_completed: number;
+  jobs_today: number;
+  weekly: { day: string; date: string; amount_kobo: number; count: number }[];
+};
+
 export const Jobs = {
   mine: (status?: "active" | "offered" | "accepted" | "started" | "completed" | "declined" | "cancelled") =>
     websiteApi.get<{ ok: boolean; jobs: MechanicJob[] }>(`/jobs/mine${status ? `?status=${status}` : ""}`).then((r) => r.data.jobs),
   action: (job_id: number, action: "accept" | "decline" | "start" | "complete", extra?: { reason?: string; price_paid_kobo?: number }) =>
     websiteApi.post<{ ok: boolean; job: MechanicJob; no_change?: boolean }>("/jobs/action", { job_id, action, ...extra }).then((r) => r.data),
+  earnings: () => websiteApi.get<JobsEarnings & { ok: boolean }>("/jobs/earnings").then((r) => r.data),
 };
 
 /* ───── service catalog (Phase 5B) ───── */

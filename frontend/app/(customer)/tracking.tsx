@@ -206,11 +206,25 @@ export default function Tracking() {
       {/* Navy hero with status */}
       <SafeAreaView edges={["top"]} style={styles.hero}>
         <View style={styles.heroTop}>
-          <TouchableOpacity onPress={() => router.replace("/(customer)/home")} hitSlop={10} style={styles.backBtn} testID="tracking-back">
+          <TouchableOpacity
+            onPress={() => router.replace("/(customer)/home")}
+            hitSlop={10}
+            style={styles.backBtn}
+            testID="tracking-back"
+            accessibilityRole="button"
+            accessibilityLabel="Back to home"
+          >
             <Ionicons name="chevron-back" size={22} color="#fff" />
           </TouchableOpacity>
           <Text style={styles.heroTitle}>Live tracking</Text>
-          <TouchableOpacity hitSlop={10} style={styles.callBtn} onPress={() => Linking.openURL("tel:5550101")} testID="call-pro">
+          <TouchableOpacity
+            hitSlop={10}
+            style={styles.callBtn}
+            onPress={() => Linking.openURL("tel:5550101")}
+            testID="call-pro"
+            accessibilityRole="button"
+            accessibilityLabel="Call your assigned provider"
+          >
             <Ionicons name="call" size={18} color="#fff" />
           </TouchableOpacity>
         </View>
@@ -391,7 +405,14 @@ export default function Tracking() {
       <SafeAreaView edges={["bottom"]} style={styles.stickyBar}>
         <View style={styles.stickyInner}>
           {!isCompleted && !isPaid && (
-            <TouchableOpacity testID="cancel-booking" onPress={cancel} style={styles.cancelBtn} activeOpacity={0.7}>
+            <TouchableOpacity
+              testID="cancel-booking"
+              onPress={cancel}
+              style={styles.cancelBtn}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel this rescue request"
+            >
               <Text style={styles.cancelText}>Cancel</Text>
             </TouchableOpacity>
           )}
@@ -400,6 +421,8 @@ export default function Tracking() {
             onPress={isPaid ? () => router.replace("/(customer)/home") : pay}
             activeOpacity={0.85}
             style={[styles.payBtn, { flex: isCompleted || isPaid ? 1 : 1.6 }]}
+            accessibilityRole="button"
+            accessibilityLabel={isPaid ? "Return to home" : `Pay ${formatPrice(bkg.price)} for this booking`}
           >
             <Text style={styles.payText}>{isPaid ? "Back to home" : `Pay ${formatPrice(bkg.price)}`}</Text>
             <Ionicons name="arrow-forward" size={18} color={colors.onPrimary} />
