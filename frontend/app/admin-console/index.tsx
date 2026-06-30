@@ -27,8 +27,10 @@ type Tile = {
 
 const TILES: Tile[] = [
   { key: "services", title: "Services", subtitle: "Catalog & pricing", icon: "construct-outline", route: "/admin-console/services", emoji: "⚙️" },
+  { key: "faqs", title: "FAQs", subtitle: "Per-service Q&A", icon: "help-circle-outline", route: "/admin-console/faqs", emoji: "❓" },
   { key: "reviews", title: "Reviews", subtitle: "Approve / reject", icon: "star-outline", route: "/admin-console/reviews", emoji: "⭐" },
-  { key: "bookings", title: "Bookings", subtitle: "All recent bookings", icon: "calendar-outline", route: "/admin", emoji: "📅" },
+  { key: "bookings", title: "Bookings", subtitle: "Status & detail", icon: "calendar-outline", route: "/admin-console/bookings", emoji: "📅" },
+  { key: "stats", title: "Stats", subtitle: "Revenue & KPIs", icon: "bar-chart-outline", route: "/admin", emoji: "📊" },
   { key: "providers", title: "Providers", subtitle: "KYC + verification", icon: "people-outline", route: "/admin-verify", emoji: "👔" },
 ];
 
