@@ -2,17 +2,19 @@
 
 Receives Maxton Autoz marketing-site contact submissions.
 - Validates payload
-- Persists to MongoDB if MONGODB_URI is set (collection: contact_messages)
 - Sends email via SendGrid if SENDGRID_API_KEY + SENDGRID_FROM_EMAIL + CONTACT_TO_EMAIL set
 - Always logs to stdout (visible in Vercel dashboard → Logs)
 - Returns JSON { ok: true, id: 'msg_...' }
 
 Environment variables (set in Vercel → Project → Settings → Environment Variables):
-  MONGODB_URI            (optional) full mongodb:// or mongodb+srv:// URL
-  MONGODB_DB             (optional) default 'maxton_autoz'
   SENDGRID_API_KEY       (optional) SG.xxx
   SENDGRID_FROM_EMAIL    (optional) verified sender, e.g. noreply@maxtonautoz.com
   CONTACT_TO_EMAIL       (optional) where submissions are emailed, default hello@maxtonautoz.com
+
+NOTE: MongoDB persistence was removed on 2026-06-30 — the platform now uses
+PostgreSQL exclusively via the Netlify Functions backend
+(/app/website-netlify/netlify/functions/contact.mts). This Vercel handler is
+kept only as a lightweight fallback for the marketing-site static deploy.
 """
 from http.server import BaseHTTPRequestHandler
 import json
@@ -62,20 +64,14 @@ def _validate(body):
 
 
 def _persist_mongo(doc):
-    """Best-effort insert into MongoDB; never raises."""
-    uri = os.environ.get("MONGODB_URI")
-    if not uri:
-        return False
-    try:
-        from pymongo import MongoClient  # type: ignore
+    """No-op shim — MongoDB persistence removed 2026-06-30.
 
-        db_name = os.environ.get("MONGODB_DB", "maxton_autoz")
-        client = MongoClient(uri, serverSelectionTimeoutMS=4000)
-        client[db_name].contact_messages.insert_one(doc)
-        return True
-    except Exception as e:
-        print(f"[contact] mongo insert failed: {e}", file=sys.stderr, flush=True)
-        return False
+    The canonical path is now POST `/api/contact` on the Netlify Functions
+    backend, which writes to PostgreSQL. This Vercel handler stays alive only
+    so the marketing-site static deploy doesn't 404 on legacy form posts.
+    Always returns False so the response payload remains backwards-compatible.
+    """
+    return False
 
 
 def _send_sendgrid(doc):

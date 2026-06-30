@@ -91,7 +91,16 @@ export default function Admin() {
             <Text style={styles.h1}>Admin</Text>
             <Text style={styles.sub}>Welcome, {user?.name} · {user?.email}</Text>
           </View>
-          <TouchableOpacity onPress={load} testID="refresh-admin"><Text style={{ color: colors.primary, fontWeight: "700" }}>↻</Text></TouchableOpacity>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <TouchableOpacity
+              onPress={() => router.push("/admin-console")}
+              testID="open-admin-console"
+              style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 100, backgroundColor: colors.primary }}
+            >
+              <Text style={{ color: colors.onPrimary, fontWeight: "900", fontSize: 11 }}>CONSOLE</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={load} testID="refresh-admin"><Text style={{ color: colors.primary, fontWeight: "700" }}>↻</Text></TouchableOpacity>
+          </View>
         </View>
 
         {/* Revenue hero */}

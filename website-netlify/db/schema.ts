@@ -352,3 +352,33 @@ export const serviceReviews = pgTable(
     byService: index("service_reviews_service_idx").on(t.serviceSlug, t.approved, t.createdAt),
   }),
 );
+
+
+/**
+ * D — Admin audit log. Every admin action (CRUD on services, FAQs,
+ * reviews, bookings, providers, role changes) appends one row here so we have
+ * a forensic trail. Append-only; never modified or deleted in code.
+ */
+export const adminAuditLog = pgTable(
+  "admin_audit_log",
+  {
+    id: serial().primaryKey(),
+    /** users.id of the admin who performed the action. */
+    adminUserId: integer("admin_user_id").notNull(),
+    /** email at time of action (denormalised for fast log reads). */
+    adminEmail: text("admin_email").notNull().default(""),
+    /** Short verb identifier, e.g. "services.update", "review.approve". */
+    action: text("action").notNull(),
+    /** Optional target row id / slug for the action (free-form text). */
+    targetId: text("target_id"),
+    /** Optional JSON blob describing the diff / payload. */
+    meta: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    byAdmin: index("admin_audit_admin_idx").on(t.adminUserId, t.createdAt),
+    byAction: index("admin_audit_action_idx").on(t.action, t.createdAt),
+  }),
+);

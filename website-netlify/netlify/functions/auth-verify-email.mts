@@ -22,6 +22,8 @@ import {
   preflightOk,
   verifyVerifyEmailToken,
   publicUser,
+  rateLimit,
+  getClientIp,
 } from "./lib/auth";
 import { wrapHandler } from "./lib/wrap";
 import { log } from "./lib/logger";
@@ -29,6 +31,12 @@ import { log } from "./lib/logger";
 const inner: Handler = async (event: HandlerEvent) => {
   if (event.httpMethod === "OPTIONS") return preflightOk();
   if (event.httpMethod !== "POST") return methodNotAllowed();
+
+  // 20 verification attempts per IP per 15 minutes — prevents token enumeration.
+  const rl = await rateLimit(`verify-email:${getClientIp(event)}`, 20, 15 * 60);
+  if (!rl.ok) {
+    return jsonResponse(429, { ok: false, error: "rate_limited", retry_after: rl.retryAfterSeconds });
+  }
 
   const body = parseBody<{ token?: string }>(event) || {};
   const token = typeof body.token === "string" ? body.token.trim() : "";

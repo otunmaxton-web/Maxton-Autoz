@@ -1,13 +1,19 @@
 import type { Handler, HandlerEvent } from "@netlify/functions";
 import {
   bcryptHashPassword, db, schema, getUserByEmail, jsonResponse, methodNotAllowed, parseBody,
-  preflightOk, verifyResetToken, eq,
+  preflightOk, verifyResetToken, eq, rateLimit, getClientIp,
 } from "./lib/auth";
 import { wrapHandler } from "./lib/wrap";
 
 const inner: Handler = async (event: HandlerEvent) => {
   if (event.httpMethod === "OPTIONS") return preflightOk();
   if (event.httpMethod !== "POST") return methodNotAllowed();
+
+  // Brute-force guard: 10 attempts per IP per 15 minutes.
+  const rl = await rateLimit(`reset:${getClientIp(event)}`, 10, 15 * 60);
+  if (!rl.ok) {
+    return jsonResponse(429, { ok: false, error: "rate_limited", retry_after: rl.retryAfterSeconds });
+  }
 
   const body = parseBody<{ reset_token?: string; new_password?: string }>(event);
   const token = String(body?.reset_token ?? "").trim();

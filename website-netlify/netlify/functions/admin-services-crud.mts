@@ -33,6 +33,7 @@ import {
 import { isAdmin } from "./lib/roles";
 import { wrapHandler } from "./lib/wrap";
 import { log } from "./lib/logger";
+import { logAdminAction } from "./lib/admin-audit";
 
 type Body = {
   slug?: string; parent_slug?: string | null; category?: string;
@@ -136,6 +137,7 @@ const inner: Handler = async (event: HandlerEvent) => {
     }).returning();
 
     log.info("services-created", { event, user: String(auth.user.id), slug: body.slug, id: String(inserted[0].id) });
+    await logAdminAction(event, auth.user, "services.create", String(inserted[0].id), { slug: body.slug, name: body.name });
     return jsonResponse(201, { ok: true, service: serialize(inserted[0]) });
   }
 
@@ -167,6 +169,7 @@ const inner: Handler = async (event: HandlerEvent) => {
 
     const updated = await db.update(schema.services).set(update).where(eq(schema.services.id, id)).returning();
     log.info("services-updated", { event, user: String(auth.user.id), id: String(id), fields: Object.keys(update).length - 1 });
+    await logAdminAction(event, auth.user, "services.update", String(id), { fields: Object.keys(update) });
     return jsonResponse(200, { ok: true, service: serialize(updated[0]) });
   }
 
@@ -190,6 +193,7 @@ const inner: Handler = async (event: HandlerEvent) => {
     await db.delete(schema.services).where(eq(schema.services.id, id));
 
     log.info("services-deleted", { event, user: String(auth.user.id), id: String(id), slug: target.slug, was_category: !target.parentSlug });
+    await logAdminAction(event, auth.user, "services.delete", String(id), { slug: target.slug, was_category: !target.parentSlug });
     return jsonResponse(200, { ok: true, id: String(id) });
   }
 

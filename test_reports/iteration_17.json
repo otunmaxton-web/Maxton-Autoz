@@ -1,0 +1,54 @@
+{
+  "summary": "Backend regression for Maxton Autoz: all 8 *.test.mjs suites pass (136/136 assertions, includes the new service_seed_shape.test.mjs at 16/16). Static checks for D (admin_audit_log table, logAdminAction helper, idempotent CREATE TABLE IF NOT EXISTS migration, and 3 calls inside admin-services-crud.mts) all confirmed. Mobile admin route group at /admin-console/ lints clean, exports default, has role-gate on entry, hits correct websiteApi endpoints. Customer services screens lint clean. MONGO_AUDIT.md + STRIPE_STATUS.md present and accurate. CRITICAL: production rate-limit smoke test FAILED — burst of 12 reset-password, 22 verify-email, 33 refresh calls produced ZERO 429s. The code in /app/website-netlify is correct (rate-limit is the very first check after method gate in all 3 handlers) which means https://maxtonautoz.com has not yet been redeployed with the new code.",
+  "backend_issues": {
+    "critical": [
+      {
+        "endpoint": "POST /api/auth/reset-password, /api/auth/verify-email, /api/auth/refresh on https://maxtonautoz.com",
+        "issue": "Rate-limit not active in production. Sent 12/22/33 rapid calls per endpoint; every response was 400 or 401 — no 429. Source files (/app/website-netlify/netlify/functions/auth-reset-password.mts:13, auth-verify-email.mts:36, auth-refresh.mts:14) place rateLimit() before parseBody, so an effective deploy would return 429 on the 11th/21st/31st call regardless of payload. Conclusion: production has not been redeployed with the (D) commit. One-line fix: trigger a Netlify deploy of the website-netlify site (no code change required).",
+        "priority": "HIGH"
+      }
+    ],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/website-netlify/tests/auth_secret_alias.test.mjs (19/19)",
+    "/app/website-netlify/tests/integration_e2e.test.mjs (16/16 against production)",
+    "/app/website-netlify/tests/phase3_jobs_wiring.test.mjs (48/48)",
+    "/app/website-netlify/tests/phase5_booking_fields.test.mjs (12/12)",
+    "/app/website-netlify/tests/roles.test.mjs (14/14)",
+    "/app/website-netlify/tests/service_seed_shape.test.mjs (16/16 — new)",
+    "/app/website-netlify/tests/verify_email.test.mjs (5/5)",
+    "/app/website-netlify/tests/wrap_jwt_missing.test.mjs (6/6)",
+    "/tmp/rate_limit_smoke.mjs (production smoke — flagged DEPLOY-NEEDED)"
+  ],
+  "action_items": [
+    "Deploy /app/website-netlify to Netlify so the new rate-limits on /api/auth/reset-password, /api/auth/verify-email, /api/auth/refresh, /api/auth/change-password take effect in production. Re-run /tmp/rate_limit_smoke.mjs post-deploy to confirm 429 on the 11th / 21st / 31st calls.",
+    "Apply migration 20260630022614_d_admin_audit_log on the production Netlify Database (it's idempotent so safe to re-run).",
+    "After deploy, smoke-test logAdminAction by creating, updating, then deleting one service via /api/admin/services and confirming 3 new rows appear in admin_audit_log.",
+    "Follow-up (deferred per main agent): debug the mobile web-preview Unmatched Route at /admin-console/ — likely Metro caching from CI mode; code structure is sound."
+  ],
+  "critical_code_review_comments": [
+    "Phase5 booking_fields tests print noisy DB errors when run locally (no NETLIFY_DATABASE_URL in the sandbox). The test assertions still pass (12/12) because they verify the booking handler does not 500, but the noise is misleading. Optional: silence those logs in tests when DB is intentionally absent.",
+    "Mobile services.tsx maps both r.active and !==false, plus reads r.position OR r.display_order — duplication acceptable but a small toRow normaliser test would help.",
+    "admin-audit.ts swallows all errors silently (only console.warn). That's the intended design ('Never block the admin op') but consider adding a Sentry/log.error breadcrumb so audit-log write failures are surfaced operationally."
+  ],
+  "updated_files": [
+    "/app/website-netlify/package.json (added tsx 4.22.4 as devDependency to run the .mjs test runner)",
+    "/app/website-netlify/yarn.lock (regen)"
+  ],
+  "success_rate": {
+    "backend": "100% on test suites (136/136 assertions); rate-limit production smoke 0/3 (deploy pending)",
+    "frontend": "n/a — web-preview routing known broken; lint clean across /admin-console/*.tsx and /(customer)/services/**"
+  },
+  "seed_data_creation": "None. integration_e2e.test.mjs registers a fresh timestamped test user against production (mobile-e2e+<ts>@maxton.test); cleanup not required (idempotent).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Re-run /tmp/rate_limit_smoke.mjs and tests/integration_e2e.test.mjs AFTER the next Netlify deploy. Expected: rate_limit_smoke first_429 indices = 11, 21, 31. Also re-run service_seed_shape.test.mjs whenever lib/service-seed.ts changes. tsx is now in node_modules; the harness command is `for t in tests/*.test.mjs; do npx tsx \"$t\"; done` from /app/website-netlify.",
+  "rca_of_issue": "Rate-limit absence in production has a single root cause: the website-netlify Netlify site has not been redeployed since the D commit added rateLimit() to auth-reset-password.mts, auth-verify-email.mts, auth-refresh.mts and auth-change-password.mts. Verified by inspecting each handler — rateLimit is the first action after the method gate, before parseBody, so deployed code would short-circuit to 429 well before validation returns 400/401. Reproduction: `node /tmp/rate_limit_smoke.mjs` — all 67 requests returned 400/401, none 429. Mitigation: deploy and re-test."
+}

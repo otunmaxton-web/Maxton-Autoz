@@ -9,8 +9,8 @@
  */
 import type { Handler, HandlerEvent } from "@netlify/functions";
 import {
-  authResponse, bcryptComparePassword, bcryptHashPassword, db, schema, jsonResponse,
-  methodNotAllowed, parseBody, preflightOk, publicUser, requireAuth, shouldUseCookieAuth,
+  authResponse, bcryptComparePassword, bcryptHashPassword, db, schema, getClientIp, jsonResponse,
+  methodNotAllowed, parseBody, preflightOk, publicUser, rateLimit, requireAuth, shouldUseCookieAuth,
   issueTokenPair, eq,
 } from "./lib/auth";
 import { wrapHandler } from "./lib/wrap";
@@ -18,6 +18,12 @@ import { wrapHandler } from "./lib/wrap";
 const inner: Handler = async (event: HandlerEvent) => {
   if (event.httpMethod === "OPTIONS") return preflightOk();
   if (event.httpMethod !== "POST") return methodNotAllowed();
+
+  // Per-IP throttle BEFORE auth so unauthenticated spam can't burn CPU on bcrypt.
+  const rl = await rateLimit(`change-pw:${getClientIp(event)}`, 10, 15 * 60);
+  if (!rl.ok) {
+    return jsonResponse(429, { ok: false, error: "rate_limited", retry_after: rl.retryAfterSeconds });
+  }
 
   const auth = await requireAuth(event);
   if ("error" in auth) return auth.error;

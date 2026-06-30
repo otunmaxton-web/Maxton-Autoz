@@ -16,6 +16,7 @@ import pg from "pg";
 // db/schema.ts
 var schema_exports = {};
 __export(schema_exports, {
+  adminAuditLog: () => adminAuditLog,
   adminLogins: () => adminLogins,
   authAttempts: () => authAttempts,
   bookings: () => bookings,
@@ -320,6 +321,29 @@ var serviceReviews = pgTable(
   },
   (t) => ({
     byService: index("service_reviews_service_idx").on(t.serviceSlug, t.approved, t.createdAt)
+  })
+);
+var adminAuditLog = pgTable(
+  "admin_audit_log",
+  {
+    id: serial().primaryKey(),
+    /** users.id of the admin who performed the action. */
+    adminUserId: integer("admin_user_id").notNull(),
+    /** email at time of action (denormalised for fast log reads). */
+    adminEmail: text("admin_email").notNull().default(""),
+    /** Short verb identifier, e.g. "services.update", "review.approve". */
+    action: text("action").notNull(),
+    /** Optional target row id / slug for the action (free-form text). */
+    targetId: text("target_id"),
+    /** Optional JSON blob describing the diff / payload. */
+    meta: jsonb().$type().notNull().default({}),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => ({
+    byAdmin: index("admin_audit_admin_idx").on(t.adminUserId, t.createdAt),
+    byAction: index("admin_audit_action_idx").on(t.action, t.createdAt)
   })
 );
 
