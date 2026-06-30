@@ -75,19 +75,19 @@ const DRAWER_GROUPS: { title: string; items: DrawerItem[] }[] = [
     title: "OVERVIEW",
     items: [
       { label: "Dashboard",   icon: "grid-outline",     path: "/admin-console" },
-      { label: "Analytics",   icon: "bar-chart-outline" },
-      { label: "Reports",     icon: "document-text-outline" },
-      { label: "Notifications", icon: "notifications-outline", path: "/(customer)/notifications" },
-      { label: "Audit Logs",  icon: "receipt-outline" },
+      { label: "Analytics",   icon: "bar-chart-outline", path: "/admin-console/analytics" },
+      { label: "Reports",     icon: "document-text-outline", path: "/admin-console/analytics" },
+      { label: "Notifications", icon: "notifications-outline", path: "/admin-console/notifications" },
+      { label: "Audit Logs",  icon: "receipt-outline",   path: "/admin-console/audit-logs" },
     ],
   },
   {
     title: "PEOPLE",
     items: [
       { label: "Users",       icon: "people-outline",   path: "/admin-console/users" },
-      { label: "Customers",   icon: "person-outline" },
-      { label: "Providers",   icon: "construct-outline" },
-      { label: "Admins",      icon: "shield-checkmark-outline" },
+      { label: "Customers",   icon: "person-outline",   path: "/admin-console/users" },
+      { label: "Providers",   icon: "construct-outline", path: "/admin-console/providers" },
+      { label: "Admins",      icon: "shield-checkmark-outline", path: "/admin-console/users" },
     ],
   },
   {
@@ -101,9 +101,9 @@ const DRAWER_GROUPS: { title: string; items: DrawerItem[] }[] = [
   {
     title: "CATALOG",
     items: [
-      { label: "Services",            icon: "pricetag-outline" },
-      { label: "Service Categories",  icon: "albums-outline" },
-      { label: "Service Subcategories", icon: "list-outline" },
+      { label: "Services",            icon: "pricetag-outline", path: "/admin-console/services" },
+      { label: "Service Categories",  icon: "albums-outline",   path: "/admin-console/services" },
+      { label: "Service Subcategories", icon: "list-outline",   path: "/admin-console/services" },
     ],
   },
   {
