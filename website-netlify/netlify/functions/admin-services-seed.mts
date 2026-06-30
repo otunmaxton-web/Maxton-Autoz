@@ -47,6 +47,7 @@ const inner: Handler = async (event: HandlerEvent) => {
       shortDescription: s.short_description,
       description: s.description,
       icon: s.icon,
+      imageUrl: s.image_url || "",
       basePriceKobo: null,
       etaMin: null,
       active: true,
@@ -57,7 +58,8 @@ const inner: Handler = async (event: HandlerEvent) => {
       set: {
         category: s.category, name: s.name,
         shortDescription: s.short_description, description: s.description,
-        icon: s.icon, position: i, updatedAt: now,
+        icon: s.icon, imageUrl: s.image_url || "",
+        position: i, updatedAt: now,
       },
     });
     rootsUpserted++;

@@ -140,7 +140,7 @@ async function serveCategoriesFlat() {
       categories: SERVICE_SEED.map((s, i) => ({
         id: String(i + 1), slug: s.slug, category: s.category, name: s.name,
         short_description: s.short_description, description: s.description,
-        icon: s.icon, image_url: "", is_active: true, display_order: i,
+        icon: s.icon, image_url: s.image_url ?? "", is_active: true, display_order: i,
       })),
     });
   }
@@ -282,7 +282,7 @@ async function serveHierarchy() {
       services: SERVICE_SEED.map((s, i) => ({
         id: String(i + 1), slug: s.slug, category: s.category, name: s.name,
         short_description: s.short_description, description: s.description, icon: s.icon,
-        image_url: "", is_active: true, display_order: i,
+        image_url: s.image_url ?? "", is_active: true, display_order: i,
         subservices: s.subservices.map((sub, j) => ({
           id: `${i}_${j}`, slug: sub.slug, parent_slug: s.slug, name: sub.name,
           short_description: sub.short_description, description: sub.description,

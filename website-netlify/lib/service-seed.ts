@@ -48,6 +48,9 @@ export type SeedCategory = {
   short_description: string;
   description: string;
   icon: string;
+  /** Banner photo shown on website + mobile category cards. Mobile mirrors
+   *  the URL when present; falls back to a gradient otherwise. */
+  image_url?: string;
   subservices: SeedSubservice[];
 };
 
@@ -85,6 +88,8 @@ export const SERVICE_SEED: SeedCategory[] = [
     description:
       "Skip the workshop wait. Maxton Autoz dispatches a certified mechanic to your home, office or roadside for diagnostics, repairs and routine maintenance using factory-spec parts.",
     icon: "wrench",
+    image_url:
+      "https://images.unsplash.com/photo-1615906655593-ad0386982a0f?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Nzd8MHwxfHNlYXJjaHwxfHxtZWNoYW5pYyUyMGVuZ2luZXxlbnwwfHx8fDE3ODI3OTk3ODF8MA&ixlib=rb-4.1.0&q=85",
     subservices: [
       {
         slug: "mm_roadside_assistance",
@@ -260,6 +265,8 @@ export const SERVICE_SEED: SeedCategory[] = [
     description:
       "Reliable local recovery across Lagos, Abuja and Port Harcourt. Wheel-lift or flatbed dispatch, insurance documentation, and live GPS tracking. Pricing scales with vehicle class and distance.",
     icon: "truck",
+    image_url:
+      "https://images.unsplash.com/photo-1730514785075-b065c757b653?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Nzd8MHwxfHNlYXJjaHwzfHx0b3clMjB0cnVja3xlbnwwfHx8fDE3ODI3OTk3ODF8MA&ixlib=rb-4.1.0&q=85",
     subservices: [
       {
         slug: "ldt_sedan_tow",
@@ -355,6 +362,8 @@ export const SERVICE_SEED: SeedCategory[] = [
     description:
       "Commercial-grade recovery for trucks, buses, trailers and construction equipment. We dispatch wreckers and low-loaders inter-state with cargo logistics support. All vehicles fully insured.",
     icon: "truck",
+    image_url:
+      "https://images.pexels.com/photos/17429097/pexels-photo-17429097.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
     subservices: [
       {
         slug: "hdt_truck_tow",
@@ -449,6 +458,8 @@ export const SERVICE_SEED: SeedCategory[] = [
     description:
       "Maxton dispatches a tire technician to your location with the exact tire size for your vehicle. We carry the 10 most common Nigerian-market sizes, multi-brand stock, and same-day mounting. Pick your tire size to see pricing, suitable vehicles, popular brands and add-on services.",
     icon: "circle",
+    image_url:
+      "https://images.unsplash.com/photo-1444947295498-07f60c19a4ff?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMzl8MHwxfHNlYXJjaHwzfHxjYXIlMjB0aXJlfGVufDB8fHx8MTc4Mjc5OTc4MXww&ixlib=rb-4.1.0&q=85",
     subservices: [
       // 10 tire sizes — Nigerian-market pricing per product spec (Phase 2).
       // Brand list mirrors the 13-brand panel: Michelin, Bridgestone, Goodyear,
@@ -738,6 +749,8 @@ export const SERVICE_SEED: SeedCategory[] = [
     description:
       "Mobile battery service across Lagos, Abuja and Port Harcourt. Step 1: pick your battery capacity (Ah) by vehicle class. Step 2: tell us if you need a Boost, Replacement, Testing, Alternator Check, Charging System Inspection or Installation. All 8 capacities supported in 8 major brands.",
     icon: "battery-charging",
+    image_url:
+      "https://images.pexels.com/photos/32282232/pexels-photo-32282232.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
     subservices: [
       {
         slug: "bs_35ah",
@@ -925,6 +938,8 @@ export const SERVICE_SEED: SeedCategory[] = [
     description:
       "Rent a clean, insured Maxton fleet vehicle by the day, week or month. All rentals include airport pickup option, 24/7 roadside assistance, and full comprehensive insurance. Self-drive or chauffeured.",
     icon: "car",
+    image_url:
+      "https://images.pexels.com/photos/17081564/pexels-photo-17081564.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
     subservices: [
       {
         slug: "cr_sedan",
