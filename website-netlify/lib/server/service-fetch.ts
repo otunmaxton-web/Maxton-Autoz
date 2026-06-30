@@ -237,7 +237,9 @@ export async function fetchCategoriesList(): Promise<CategoryCardDTO[]> {
         short_description: s.short_description ?? "",
         description: s.description ?? "",
         icon: s.icon ?? "",
-        image_url: "",
+        // Use the seed's image_url so even DB-less local dev (or a fresh
+        // pre-seed deploy) still renders category banners.
+        image_url: s.image_url ?? "",
         display_order: i,
         sub_count: (s.subservices || []).length,
         starting_from_kobo: prices.length ? Math.min(...prices) : null,
@@ -324,7 +326,7 @@ export async function fetchCategoryPage(slug: string): Promise<CategoryPageDTO |
         id: cleaned, slug: cleaned, name: seedCat.name,
         short_description: seedCat.short_description ?? "",
         description: seedCat.description ?? "",
-        icon: seedCat.icon ?? "", image_url: "", display_order: 0,
+        icon: seedCat.icon ?? "", image_url: seedCat.image_url ?? "", display_order: 0,
         sub_count: (seedCat.subservices || []).length,
         starting_from_kobo: (seedCat.subservices || [])
           .map((x) => x.base_price_kobo ?? null)
@@ -335,7 +337,9 @@ export async function fetchCategoryPage(slug: string): Promise<CategoryPageDTO |
         id: sub.slug, slug: sub.slug, name: sub.name,
         short_description: sub.short_description ?? "",
         description: sub.description ?? "",
-        icon: seedCat.icon ?? "", image_url: "",
+        // Subs without their own image fall back to the parent banner so
+        // every card has something to show.
+        icon: seedCat.icon ?? "", image_url: seedCat.image_url ?? "",
         base_price_kobo: sub.base_price_kobo ?? null,
         min_price_kobo: sub.min_price_kobo ?? null,
         max_price_kobo: sub.max_price_kobo ?? null,
@@ -369,7 +373,12 @@ export async function fetchCategoryPage(slug: string): Promise<CategoryPageDTO |
       id: String(s.id), slug: s.slug, name: s.name,
       short_description: s.shortDescription,
       description: s.description,
-      icon: s.icon, image_url: s.imageUrl,
+      icon: s.icon,
+      // Sub-services don't have their own image yet in the schema; inherit the
+      // parent category banner so every card renders an image instead of an
+      // empty rectangle. Once admin per-sub uploads land, this becomes:
+      //   s.imageUrl || cat.imageUrl
+      image_url: s.imageUrl || cat.imageUrl,
       base_price_kobo: s.basePriceKobo,
       min_price_kobo: s.marketLowKobo,
       max_price_kobo: s.marketHighKobo,
