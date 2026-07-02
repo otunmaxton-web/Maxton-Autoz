@@ -132,11 +132,15 @@ type Props = {
 export default function AdminShell({ children, scrollable = true, refreshControl }: Props) {
   const router = useRouter();
   const pathname = usePathname();
-  const { user, logout } = useAuth();
+  const { user, loading, logout } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [comingSoonLabel, setComingSoonLabel] = useState<string | null>(null);
 
   useEffect(() => {
+    // Wait for AuthContext.bootstrap() to finish before making a routing
+    // decision — otherwise refreshing /admin-console briefly flashes the
+    // login screen even for logged-in admins.
+    if (loading) return;
     if (!user) {
       router.replace("/(auth)/login");
       return;
@@ -145,9 +149,10 @@ export default function AdminShell({ children, scrollable = true, refreshControl
     if (role !== "admin" && role !== "super_admin") {
       router.replace("/(customer)/home");
     }
-  }, [user, router]);
+  }, [user, loading, router]);
 
   if (
+    loading ||
     !user ||
     (String(user.role || "").toLowerCase() !== "admin" &&
       String(user.role || "").toLowerCase() !== "super_admin")
