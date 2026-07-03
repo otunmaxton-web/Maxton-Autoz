@@ -6,8 +6,11 @@ import { useAuth } from "@/src/context/AuthContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import type { ThemeMode } from "@/src/theme/palette";
 import { colors } from "@/src/api";
+import { Auth } from "@/src/services/website";
 
-const WEBSITE_URL = "https://maxton-autoz-website-y4nh.vercel.app";
+// Prod domain. Keep in sync with EAS builds — this is the URL surfaced under
+// "Visit maxtonautoz.com" and used as the fallback website link.
+const WEBSITE_URL = "https://maxtonautoz.com";
 
 export default function Account() {
   const { user, signOut } = useAuth();
@@ -20,6 +23,33 @@ export default function Account() {
     if (Platform.OS !== "web") {
       Alert.alert("Theme saved", "The new theme will apply on next app launch.");
     }
+  };
+
+  const onDeleteAccount = () => {
+    Alert.alert(
+      "Delete your account?",
+      "This permanently removes your Maxton Autoz account, saved vehicles, and personal info. Past bookings are anonymised for our records. This cannot be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await Auth.deleteMe();
+              Alert.alert("Account deleted", "Your account has been permanently removed.");
+              await signOut();
+              router.replace("/");
+            } catch (e: any) {
+              Alert.alert(
+                "Could not delete",
+                e?.response?.data?.error || e?.message || "Please try again in a moment.",
+              );
+            }
+          },
+        },
+      ],
+    );
   };
 
   return (
@@ -76,17 +106,34 @@ export default function Account() {
 
         {/* ── Security / Biometric ─────────────────────── */}
 
-        <View style={styles.upsellBox}>
-          <Text style={styles.upsellTitle}>⭐ Maxton Premium</Text>
-          <Text style={styles.upsellSub}>Unlimited rescues, priority dispatch, 20% off all services.</Text>
-          <Text style={styles.upsellPrice}>₦4,999/mo</Text>
-          <TouchableOpacity testID="subscribe-cta" style={styles.upsellBtn}>
-            <Text style={{ color: colors.primary, fontWeight: "900", letterSpacing: 1 }}>UPGRADE</Text>
-          </TouchableOpacity>
-        </View>
+        {/* ── Maxton Premium — hidden on iOS builds until StoreKit IAP
+              is integrated (Apple 3.1.1 requires digital subscriptions to
+              use in-app purchase). ────────────────────────────────────── */}
+        {Platform.OS !== "ios" && (
+          <View style={styles.upsellBox}>
+            <Text style={styles.upsellTitle}>⭐ Maxton Premium</Text>
+            <Text style={styles.upsellSub}>Unlimited rescues, priority dispatch, 20% off all services.</Text>
+            <Text style={styles.upsellPrice}>₦4,999/mo</Text>
+            <TouchableOpacity testID="subscribe-cta" style={styles.upsellBtn}>
+              <Text style={{ color: colors.primary, fontWeight: "900", letterSpacing: 1 }}>UPGRADE</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         <TouchableOpacity testID="logout-btn" style={styles.logout} onPress={async () => { await signOut(); router.replace("/"); }}>
           <Text style={{ color: colors.emergency, fontWeight: "800" }}>SIGN OUT</Text>
+        </TouchableOpacity>
+
+        {/* ── Account deletion (Apple 5.1.1(v) requirement) ─────────── */}
+        <TouchableOpacity
+          testID="delete-account-btn"
+          style={styles.deleteAccount}
+          onPress={onDeleteAccount}
+          accessibilityRole="button"
+          accessibilityLabel="Delete my account permanently"
+        >
+          <Ionicons name="trash-outline" size={16} color={colors.emergency} />
+          <Text style={{ color: colors.emergency, fontWeight: "700", fontSize: 13 }}>Delete my account</Text>
         </TouchableOpacity>
 
         {/* ── Website link ─────────────────────────────── */}
@@ -101,7 +148,7 @@ export default function Account() {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.websiteTitle}>Visit maxtonautoz.com</Text>
-            <Text style={styles.websiteSub} numberOfLines={1}>maxton-autoz-website-y4nh.vercel.app</Text>
+            <Text style={styles.websiteSub} numberOfLines={1}>maxtonautoz.com</Text>
           </View>
           <Ionicons name="open-outline" size={18} color={colors.textDim} />
         </TouchableOpacity>
@@ -133,6 +180,7 @@ const styles = StyleSheet.create({
   upsellPrice: { color: colors.onPrimary, fontSize: 28, fontWeight: "900", marginTop: 8 },
   upsellBtn: { backgroundColor: colors.onPrimary, paddingHorizontal: 28, paddingVertical: 12, borderRadius: 100, marginTop: 12 },
   logout: { padding: 16, alignItems: "center", marginTop: 24, borderWidth: 1, borderColor: colors.emergency, borderRadius: 12 },
+  deleteAccount: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 12, marginTop: 12, opacity: 0.85 },
   websiteCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.surface, padding: 14, borderRadius: 14, marginTop: 16, borderWidth: 1, borderColor: colors.borderSoft },
   websiteIcon: { width: 38, height: 38, borderRadius: 10, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
   websiteTitle: { color: colors.text, fontSize: 14, fontWeight: "800" },

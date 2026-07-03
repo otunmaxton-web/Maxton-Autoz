@@ -144,6 +144,13 @@ export const Auth = {
   async changePassword(current_password: string, new_password: string): Promise<void> {
     await websiteApi.post("/auth/change-password", { current_password, new_password });
   },
+  /**
+   * Permanently delete the authenticated user's account. Required by Apple
+   * App Store guideline 5.1.1(v). Caller MUST invoke signOut() after 2xx.
+   */
+  async deleteMe(): Promise<void> {
+    await websiteApi.delete("/users/me");
+  },
 };
 
 export const Vehicles = {

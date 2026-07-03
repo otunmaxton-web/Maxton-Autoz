@@ -1,0 +1,29 @@
+{
+  "summary": "Apple App Store readiness fixes verified. app.json parses cleanly (NSPrivacyAccessedAPITypes, NSCameraUsageDescription, NSFaceIDUsageDescription, usesNonExemptEncryption:false all present under expo.ios). Customer account screen (/(customer)/account.tsx) renders correctly on web preview after login as mobile-e2e+1782484024@maxton.test — testIDs delete-account-btn, subscribe-cta, logout-btn, visit-website, acct-vehicles, acct-history, acct-max, acct-diagnose, acct-share, theme-light/dark/system all render. subscribe-cta present on web (Platform.OS==='web') and correctly gated by Platform.OS!=='ios'. Auth.deleteMe() in src/services/website.ts posts DELETE to /users/me on websiteApi (baseURL=https://maxtonautoz.com/api). visit-website successfully opens https://maxtonautoz.com. Netlify function /website-netlify/netlify/functions/users-delete-me.mts passes static review: method guard (OPTIONS→preflightOk, non-DELETE→405 via methodNotAllowed), requireAuth() with 401 on missing, Number.isFinite guard on uid, bookings+quoteRequests anonymised with deleted+{uid}@maxton.local (text userId), vehicles hard-deleted by text userId, mechanics hard-deleted by integer userId, users hard-deleted last by integer id, best-effort logAdminAction in try/catch, wrapped in wrapHandler. netlify.toml redirect lines 214-219 correctly maps /api/users/me → users-delete-me with method=['DELETE'] condition. No red-screen errors, no console errors on account screen. No deprecated Expo packages (expo-av, expo-barcode-scanner, expo-background-fetch) found.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Delete-account Alert modal (WEB PREVIEW ONLY)", "issue": "React Native Web's Alert.alert with multiple buttons does not display a visible dialog in the browser preview (no window.confirm, no in-app modal renders in DOM). The onPress handler fires without error but the user cannot see or confirm the alert on web. This is a known RN-Web limitation and does NOT affect iOS/Android native builds where Alert.alert works normally. End-to-end delete flow must be verified on a real device or via Expo Go, not the web preview. No action required for Apple submission — Apple reviews on iOS device where Alert works natively.", "affected_testIDs": ["delete-account-btn"]}
+    ],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/test_reports/iteration_19.json"],
+  "action_items": [
+    "OPTIONAL: To make the delete confirmation testable/visible on web preview, main agent could swap Alert.alert for an in-app custom Modal (already useful for consistent cross-platform UX). Not blocking Apple submission.",
+    "Verify delete flow end-to-end on a real iOS/Android device (or Expo Go) once possible — Alert.alert cannot be triggered on the web preview harness. Static + code review confirms handler and route wiring are correct."
+  ],
+  "critical_code_review_comments": [
+    "users-delete-me.mts correctly matches schema types: bookings.userId/quoteRequests.userId/vehicles.userId are text (uses uidText), mechanics.userId and users.id are integer (uses uidNum). No type mismatches.",
+    "Deletion ordering is correct: PII rows anonymised first, dependent rows deleted before users row.",
+    "Non-fatal audit-log try/catch is compliant with GDPR/Apple 5.1.1(v) 'no side-effect blocks primary deletion' rule."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (static review — 8/8 handler checks pass, netlify.toml redirect correct)", "frontend": "100% (all 11 target testIDs rendered on account screen, login/nav works, no console errors)"},
+  "seed_data_creation": "None. No live user was deleted (per request).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "The delete-account flow's confirmation Alert can only be visually verified on iOS/Android native — RN-Web's Alert.alert is a no-op for multi-button dialogs. All static, code-level, and testID-presence checks pass. On first UI test the Metro bundle was stale and served the (provider) variant of /account (which has a vercel.app URL and no delete button); after `sudo supervisorctl restart expo` the correct (customer) variant with delete-account-btn rendered. Future testers hitting /account may want to restart expo first if seeing stale content.",
+  "rca_of_issue": "N/A — no regressions found. Initial stale-bundle observation resolved after expo restart."
+}
