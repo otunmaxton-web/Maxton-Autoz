@@ -24,7 +24,18 @@ jobs:
           node-version: 20
           cache: yarn
           cache-dependency-path: website-netlify/yarn.lock
-      - run: yarn install --frozen-lockfile --network-timeout 100000
+      # Belt-and-braces: install without --frozen-lockfile so a legitimately
+      # missing-but-resolvable dep doesn't hard-fail CI, then explicitly check
+      # that yarn didn't need to modify yarn.lock. If it did, that's a signal
+      # that the committed lockfile drifted — fail with a clear remediation.
+      - name: Install deps
+        run: yarn install --network-timeout 100000
+      - name: Verify yarn.lock is in sync with package.json
+        run: |
+          if ! git diff --exit-code yarn.lock; then
+            echo "::error::yarn.lock drifted from package.json. Run 'yarn install' locally in website-netlify/ and commit the updated yarn.lock."
+            exit 1
+          fi
       - name: TypeScript check
         run: npx tsc --noEmit --skipLibCheck
       - name: ESLint
