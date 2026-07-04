@@ -16,6 +16,7 @@ import pg from "pg";
 // db/schema.ts
 var schema_exports = {};
 __export(schema_exports, {
+  accountDeletionRequests: () => accountDeletionRequests,
   adminAuditLog: () => adminAuditLog,
   adminLogins: () => adminLogins,
   authAttempts: () => authAttempts,
@@ -344,6 +345,32 @@ var adminAuditLog = pgTable(
   (t) => ({
     byAdmin: index("admin_audit_admin_idx").on(t.adminUserId, t.createdAt),
     byAction: index("admin_audit_action_idx").on(t.action, t.createdAt)
+  })
+);
+var accountDeletionRequests = pgTable(
+  "account_deletion_requests",
+  {
+    id: serial().primaryKey(),
+    /** Optional users.id if the submitter was signed in. Null for anon. */
+    userId: integer("user_id"),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    phone: text("phone").notNull().default(""),
+    reason: text("reason").notNull().default(""),
+    /** pending | approved | rejected | completed */
+    status: text("status").notNull().default("pending"),
+    /** Free-form admin note captured at approve/reject time. */
+    adminNote: text("admin_note").notNull().default(""),
+    /** users.id of the admin who resolved this request, if any. */
+    resolvedByUserId: integer("resolved_by_user_id"),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => ({
+    byStatus: index("acct_del_status_idx").on(t.status, t.createdAt),
+    byEmail: index("acct_del_email_idx").on(t.email)
   })
 );
 

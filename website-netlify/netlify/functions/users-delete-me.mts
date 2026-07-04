@@ -1,14 +1,22 @@
 /**
- * DELETE /api/users/me — permanently delete the current user's account.
- * Required by Apple App Store guideline 5.1.1(v) for account-based apps.
+ * DELETE /api/users/me  (alias: DELETE /api/account/delete)
  *
- * Policy:
- *   1. Anonymise bookings + quote_requests (retain financial rows, strip PII).
- *   2. Hard-delete vehicles (PII-only, no historical value once user is gone).
- *   3. Hard-delete mechanic profile (if any).
- *   4. Hard-delete the user row itself last.
+ * Self-service account deletion. Required by:
+ *   - Apple App Store guideline 5.1.1(v)
+ *   - Google Play "User data" policy
  *
- * The frontend must call `signOut()` immediately after a 2xx.
+ * Flow:
+ *   1. Verify Bearer/cookie JWT.
+ *   2. Rate-limit (5 attempts / 15 min per IP+email+action) so a stolen token
+ *      can't wipe accounts en-masse.
+ *   3. If body includes { password }, re-verify it against passwordHash to
+ *      prevent a leaked short-lived access token from being enough to delete.
+ *      Callers without a passwordHash (Google-OAuth users) can skip the field.
+ *   4. Anonymise bookings + quote_requests PII (keep financial rows).
+ *   5. Hard-delete vehicles, mechanic profile, refresh tokens, user row.
+ *   6. Fire-and-forget: audit-log + confirmation email.
+ *
+ * The frontend MUST call `signOut()` immediately after a 2xx.
  */
 import type { Handler, HandlerEvent } from "@netlify/functions";
 import { eq } from "drizzle-orm";
@@ -19,9 +27,15 @@ import {
   methodNotAllowed,
   preflightOk,
   requireAuth,
+  bcryptComparePassword,
+  rateLimit,
+  rateKey,
+  getClientIp,
+  header,
 } from "./lib/auth";
 import { wrapHandler } from "./lib/wrap";
 import { logAdminAction } from "./lib/admin-audit";
+import { sendEmail, SUPPORT_EMAIL_TO } from "./lib/email";
 
 const inner: Handler = async (event: HandlerEvent) => {
   if (event.httpMethod === "OPTIONS") return preflightOk();
@@ -34,9 +48,50 @@ const inner: Handler = async (event: HandlerEvent) => {
   if (!Number.isFinite(uidNum)) return jsonResponse(400, { ok: false, error: "invalid_user" });
   const uidText = String(uidNum);
 
+  // --- Rate-limit: 5 delete attempts per 15 min per (IP + email) ------------
+  const rl = await rateLimit(rateKey(event, auth.user.email || "", "account.delete"), 5, 900);
+  if (!rl.ok) {
+    return jsonResponse(429, {
+      ok: false,
+      error: "rate_limited",
+      retry_after_seconds: rl.retryAfterSeconds,
+    });
+  }
+
+  // --- Password re-verification (skip if the account has no password ----
+  //     hash, e.g. pure Google-OAuth users). --------------------------
+  let body: { password?: string } = {};
+  try {
+    body = event.body ? JSON.parse(event.body) : {};
+  } catch {
+    body = {};
+  }
+
+  // Reload the user with passwordHash. `auth.user` may be the PublicUser shape.
+  const rows = await db
+    .select({ id: schema.users.id, passwordHash: schema.users.passwordHash })
+    .from(schema.users)
+    .where(eq(schema.users.id, uidNum))
+    .limit(1);
+  const full = rows[0];
+  if (!full) return jsonResponse(401, { ok: false, error: "unauthenticated" });
+
+  if (full.passwordHash) {
+    const supplied = typeof body.password === "string" ? body.password : "";
+    if (!supplied) {
+      return jsonResponse(400, { ok: false, error: "password_required" });
+    }
+    const good = await bcryptComparePassword(supplied, full.passwordHash);
+    if (!good) {
+      return jsonResponse(401, { ok: false, error: "invalid_password" });
+    }
+  }
+
   // --- Anonymise PII on rows we keep (bookings / quotes carry financial info) --
   const anonEmail = `deleted+${uidNum}@maxton.local`;
   const anonName = "Deleted User";
+  const originalEmail = auth.user.email || "";
+  const originalName = (auth.user as any).name || "";
 
   await db
     .update(schema.bookings)
@@ -50,25 +105,77 @@ const inner: Handler = async (event: HandlerEvent) => {
 
   // --- Hard-delete PII-only rows -----------------------------------------
   await db.delete(schema.vehicles).where(eq(schema.vehicles.userId, uidText));
-
-  // Mechanic profile (if the user was a mechanic). userId is an integer here.
   await db.delete(schema.mechanics).where(eq(schema.mechanics.userId, uidNum));
 
-  // --- Delete the user itself --------------------------------------------
+  // --- Delete the user itself (also invalidates refresh_token_hash column) --
   await db.delete(schema.users).where(eq(schema.users.id, uidNum));
 
-  // Best-effort audit trail (does not block deletion on failure).
+  // --- Mark any pending deletion requests for this user as completed -----
+  try {
+    await db
+      .update(schema.accountDeletionRequests)
+      .set({ status: "completed", updatedAt: new Date() })
+      .where(eq(schema.accountDeletionRequests.userId, uidNum));
+  } catch {
+    /* table may not exist yet on very old envs — non-fatal */
+  }
+
+  // --- Non-blocking side effects: audit + confirmation email --------------
   try {
     await logAdminAction(
       event,
-      { id: uidNum, email: auth.user.email || "" },
+      { id: uidNum, email: originalEmail },
       "user.self_delete",
       uidText,
-      { via: "mobile_app" },
+      {
+        via: header(event, "user-agent")?.includes("Expo") ? "mobile_app" : "web",
+        ip: getClientIp(event),
+      },
     );
-  } catch {
-    /* audit-log failures are non-fatal for GDPR/Apple compliance */
+  } catch { /* non-fatal */ }
+
+  // Confirmation email to the (now former) user.
+  if (originalEmail) {
+    void sendEmail({
+      to: originalEmail,
+      subject: "Your Maxton Autoz account has been deleted",
+      text:
+`Hi${originalName ? " " + originalName : ""},
+
+This is confirmation that your Maxton Autoz account (${originalEmail}) has been permanently deleted, as you requested.
+
+What we deleted:
+  - Your profile, contact info and saved preferences
+  - Your saved vehicles
+  - Your mechanic profile (if any)
+  - Your authentication credentials and refresh tokens
+
+What we anonymised (kept for legal/tax records):
+  - Past bookings and paid quote history — your name, email and phone were replaced with 'Deleted User'.
+
+If this wasn't you, contact us immediately at ${SUPPORT_EMAIL_TO}.
+
+Thank you for riding with us.
+— The Maxton Autoz team
+https://maxtonautoz.com`,
+    });
   }
+
+  // Notify support so we have a running trail of self-serve deletions.
+  void sendEmail({
+    to: SUPPORT_EMAIL_TO,
+    subject: `[Deletion] User ${originalEmail || uidNum} self-deleted their account`,
+    text:
+`Automatic notification: a user just completed self-serve account deletion.
+
+  User ID: ${uidNum}
+  Email: ${originalEmail || "(none)"}
+  Time: ${new Date().toISOString()}
+  IP: ${getClientIp(event)}
+  Path: DELETE /api/users/me
+
+Row deletion + PII anonymisation completed. No follow-up needed.`,
+  });
 
   return jsonResponse(200, { ok: true, deleted: true });
 };

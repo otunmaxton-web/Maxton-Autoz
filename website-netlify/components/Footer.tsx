@@ -78,7 +78,8 @@ export default function Footer() {
         <div className="mt-14 border-t border-white/10 pt-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <p className="text-xs text-white/50">© {new Date().getFullYear()} Maxton Autoz. All rights reserved.</p>
           <div className="flex gap-5 text-xs text-white/60">
-            <Link href="#" className="hover:text-white">Privacy</Link>
+            <Link href="/privacy-policy" className="hover:text-white">Privacy</Link>
+            <Link href="/privacy-policy#account-deletion" className="hover:text-white">Delete account</Link>
             <Link href="#" className="hover:text-white">Terms</Link>
             <Link href="#" className="hover:text-white">Cookies</Link>
             <span className="flex items-center gap-1.5">

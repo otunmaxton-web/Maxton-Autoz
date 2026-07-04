@@ -1,4 +1,5 @@
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, Platform, Linking } from "react-native";
+import { useState } from "react";
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, Platform, Linking, Modal, TextInput, KeyboardAvoidingView, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -17,6 +18,12 @@ export default function Account() {
   const router = useRouter();
   const { mode, setMode } = useTheme();
 
+  // Delete-account modal state
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [errMsg, setErrMsg] = useState<string | null>(null);
+
   const onSwitchTheme = async (next: ThemeMode) => {
     if (next === mode) return;
     await setMode(next);
@@ -25,31 +32,48 @@ export default function Account() {
     }
   };
 
-  const onDeleteAccount = () => {
-    Alert.alert(
-      "Delete your account?",
-      "This permanently removes your Maxton Autoz account, saved vehicles, and personal info. Past bookings are anonymised for our records. This cannot be undone.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              await Auth.deleteMe();
-              Alert.alert("Account deleted", "Your account has been permanently removed.");
-              await signOut();
-              router.replace("/");
-            } catch (e: any) {
-              Alert.alert(
-                "Could not delete",
-                e?.response?.data?.error || e?.message || "Please try again in a moment.",
-              );
-            }
-          },
-        },
-      ],
-    );
+  const openDelete = () => {
+    setPassword("");
+    setErrMsg(null);
+    setDeleteOpen(true);
+  };
+
+  const closeDelete = () => {
+    if (submitting) return;
+    setDeleteOpen(false);
+  };
+
+  const onConfirmDelete = async () => {
+    setErrMsg(null);
+    if (!password) {
+      setErrMsg("Please enter your current password to confirm.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await Auth.deleteMe(password);
+      setDeleteOpen(false);
+      setSubmitting(false);
+      if (Platform.OS === "web") {
+        window.alert("Your Maxton Autoz account has been permanently deleted.");
+      } else {
+        Alert.alert("Account deleted", "Your Maxton Autoz account has been permanently deleted.");
+      }
+      await signOut();
+      router.replace("/");
+    } catch (e: any) {
+      setSubmitting(false);
+      const server = e?.response?.data?.error;
+      const msg =
+        server === "invalid_password"
+          ? "That password doesn't match. Please try again."
+          : server === "password_required"
+            ? "Please enter your current password to confirm."
+            : server === "rate_limited"
+              ? "Too many attempts. Please wait a few minutes and try again."
+              : (e?.response?.data?.error || e?.message || "Please try again in a moment.");
+      setErrMsg(msg);
+    }
   };
 
   return (
@@ -104,8 +128,6 @@ export default function Account() {
             : "Always uses dark theme, regardless of system."}
         </Text>
 
-        {/* ── Security / Biometric ─────────────────────── */}
-
         {/* ── Maxton Premium — hidden on iOS builds until StoreKit IAP
               is integrated (Apple 3.1.1 requires digital subscriptions to
               use in-app purchase). ────────────────────────────────────── */}
@@ -124,11 +146,11 @@ export default function Account() {
           <Text style={{ color: colors.emergency, fontWeight: "800" }}>SIGN OUT</Text>
         </TouchableOpacity>
 
-        {/* ── Account deletion (Apple 5.1.1(v) requirement) ─────────── */}
+        {/* ── Account deletion (Apple 5.1.1(v) + Google Play requirement) ─── */}
         <TouchableOpacity
           testID="delete-account-btn"
           style={styles.deleteAccount}
-          onPress={onDeleteAccount}
+          onPress={openDelete}
           accessibilityRole="button"
           accessibilityLabel="Delete my account permanently"
         >
@@ -154,6 +176,68 @@ export default function Account() {
         </TouchableOpacity>
         <Text style={styles.versionText}>Maxton Autoz · v1.0.0</Text>
       </ScrollView>
+
+      {/* ── Delete confirm modal (cross-platform; unlike Alert.alert this
+            renders on web preview too so QA can validate the flow). ──── */}
+      <Modal visible={deleteOpen} animationType="fade" transparent onRequestClose={closeDelete}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          style={styles.modalBackdrop}
+        >
+          <View style={styles.modalCard} testID="delete-modal">
+            <View style={styles.modalIconWrap}>
+              <Ionicons name="warning-outline" size={22} color={colors.emergency} />
+            </View>
+            <Text style={styles.modalTitle}>Delete your account?</Text>
+            <Text style={styles.modalBody}>
+              This permanently removes your Maxton Autoz account, saved vehicles and personal
+              info. Past bookings are anonymised for our records. This cannot be undone.
+            </Text>
+
+            <Text style={styles.modalLabel}>CONFIRM YOUR PASSWORD</Text>
+            <TextInput
+              testID="delete-password"
+              value={password}
+              onChangeText={setPassword}
+              placeholder="Current password"
+              placeholderTextColor={colors.textDim}
+              secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="current-password"
+              style={styles.modalInput}
+              editable={!submitting}
+            />
+
+            {errMsg ? (
+              <Text style={styles.modalError} testID="delete-error">{errMsg}</Text>
+            ) : null}
+
+            <View style={styles.modalBtnRow}>
+              <TouchableOpacity
+                testID="delete-cancel"
+                onPress={closeDelete}
+                style={[styles.modalBtn, styles.modalBtnGhost]}
+                disabled={submitting}
+              >
+                <Text style={styles.modalBtnGhostText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="delete-confirm"
+                onPress={onConfirmDelete}
+                style={[styles.modalBtn, styles.modalBtnDanger, (!password || submitting) && { opacity: 0.6 }]}
+                disabled={submitting || !password}
+              >
+                {submitting ? (
+                  <ActivityIndicator color="#fff" size="small" />
+                ) : (
+                  <Text style={styles.modalBtnDangerText}>Yes, delete</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -186,4 +270,20 @@ const styles = StyleSheet.create({
   websiteTitle: { color: colors.text, fontSize: 14, fontWeight: "800" },
   websiteSub: { color: colors.textDim, fontSize: 11, marginTop: 2 },
   versionText: { color: colors.textMuted, fontSize: 11, textAlign: "center", marginTop: 14, letterSpacing: 0.5 },
+
+  // ── Delete modal ────────────────────────────────
+  modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center", padding: 20 },
+  modalCard: { width: "100%", maxWidth: 420, backgroundColor: colors.surface, borderRadius: 18, padding: 22, borderWidth: 1, borderColor: colors.border },
+  modalIconWrap: { width: 46, height: 46, borderRadius: 14, backgroundColor: "rgba(220,38,38,0.12)", alignItems: "center", justifyContent: "center", marginBottom: 12 },
+  modalTitle: { color: colors.text, fontSize: 20, fontWeight: "900" },
+  modalBody: { color: colors.textDim, fontSize: 13, marginTop: 8, lineHeight: 19 },
+  modalLabel: { color: colors.textDim, fontSize: 10, fontWeight: "800", letterSpacing: 1.4, marginTop: 18, marginBottom: 6 },
+  modalInput: { backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, color: colors.text, fontSize: 15 },
+  modalError: { color: colors.emergency, fontSize: 12, marginTop: 10 },
+  modalBtnRow: { flexDirection: "row", gap: 10, marginTop: 20 },
+  modalBtn: { flex: 1, paddingVertical: 12, borderRadius: 100, alignItems: "center", justifyContent: "center" },
+  modalBtnGhost: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  modalBtnGhostText: { color: colors.text, fontWeight: "800", fontSize: 14 },
+  modalBtnDanger: { backgroundColor: colors.emergency },
+  modalBtnDangerText: { color: "#fff", fontWeight: "800", fontSize: 14 },
 });

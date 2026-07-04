@@ -146,10 +146,16 @@ export const Auth = {
   },
   /**
    * Permanently delete the authenticated user's account. Required by Apple
-   * App Store guideline 5.1.1(v). Caller MUST invoke signOut() after 2xx.
+   * App Store guideline 5.1.1(v) and Google Play "User data" policy.
+   * Caller MUST invoke signOut() after 2xx.
+   *
+   * A password is required for accounts that have one (bcrypt-hashed on the
+   * server). Users who signed in via Google OAuth only can call without it.
    */
-  async deleteMe(): Promise<void> {
-    await websiteApi.delete("/users/me");
+  async deleteMe(password?: string): Promise<void> {
+    await websiteApi.delete("/users/me", {
+      data: password ? { password } : {},
+    });
   },
 };
 

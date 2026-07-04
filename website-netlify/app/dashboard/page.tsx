@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Calendar, Car, ClipboardList, LogOut, Shield, MapPin, ArrowRight } from "lucide-react";
+import { Calendar, Car, ClipboardList, LogOut, Shield, MapPin, ArrowRight, Trash2 } from "lucide-react";
 import { useAuth } from "@/lib/authContext";
 
 export default function DashboardPage() {
@@ -112,6 +112,25 @@ export default function DashboardPage() {
             <div className="mt-1 text-sm text-white/70 flex items-center gap-1.5"><MapPin size={12} /> Lagos, Nigeria</div>
           </div>
           <a href="tel:+2348109964986" className="inline-flex items-center gap-2 rounded-full bg-gold px-5 py-3 text-sm font-bold text-navy">+234 810 996 4986 <ArrowRight size={14} /></a>
+        </div>
+
+        {/* Account settings ── delete account (Google Play + Apple 5.1.1(v)) */}
+        <div className="mt-10 card p-6 md:p-7 border-red-200">
+          <div className="flex items-start justify-between gap-4 flex-wrap">
+            <div>
+              <span className="eyebrow">• Account settings</span>
+              <h3 className="mt-1 font-display text-xl font-black text-navy">Delete your account</h3>
+              <p className="mt-2 text-sm text-ink-500 max-w-md">
+                Permanently remove your profile, saved vehicles and mechanic data. Past bookings are anonymised. This cannot be undone.
+              </p>
+            </div>
+            <Link
+              href="/delete-account"
+              className="inline-flex items-center gap-2 rounded-full border border-red-300 bg-white text-red-700 px-5 py-3 text-sm font-bold hover:bg-red-50"
+            >
+              <Trash2 size={14} /> Delete account
+            </Link>
+          </div>
         </div>
       </div>
     </section>

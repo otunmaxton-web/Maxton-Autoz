@@ -218,6 +218,22 @@
   conditions = { method = ["DELETE"] }
   force = true
 [[redirects]]
+  from = "/api/account/delete"
+  to = "/.netlify/functions/users-delete-me"
+  status = 200
+  conditions = { method = ["DELETE"] }
+  force = true
+[[redirects]]
+  from = "/api/account/deletion-request"
+  to = "/.netlify/functions/account-deletion-request"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/api/admin/deletion-requests"
+  to = "/.netlify/functions/admin-deletion-requests"
+  status = 200
+  force = true
+[[redirects]]
   from = "/api/jobs/earnings"
   to = "/.netlify/functions/jobs-earnings"
   status = 200

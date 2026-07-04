@@ -382,3 +382,37 @@ export const adminAuditLog = pgTable(
     byAction: index("admin_audit_action_idx").on(t.action, t.createdAt),
   }),
 );
+
+
+/**
+ * Public account-deletion requests. Filed from the /delete-account form by
+ * visitors who may or may not be logged in (Google Play + Apple require the
+ * page to be reachable without login). Admin reviews the queue and either
+ * approves (which triggers the real delete pipeline) or rejects.
+ */
+export const accountDeletionRequests = pgTable(
+  "account_deletion_requests",
+  {
+    id: serial().primaryKey(),
+    /** Optional users.id if the submitter was signed in. Null for anon. */
+    userId: integer("user_id"),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    phone: text("phone").notNull().default(""),
+    reason: text("reason").notNull().default(""),
+    /** pending | approved | rejected | completed */
+    status: text("status").notNull().default("pending"),
+    /** Free-form admin note captured at approve/reject time. */
+    adminNote: text("admin_note").notNull().default(""),
+    /** users.id of the admin who resolved this request, if any. */
+    resolvedByUserId: integer("resolved_by_user_id"),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    byStatus: index("acct_del_status_idx").on(t.status, t.createdAt),
+    byEmail: index("acct_del_email_idx").on(t.email),
+  }),
+);

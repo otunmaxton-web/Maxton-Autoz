@@ -44,6 +44,8 @@ jobs:
         run: node tests/auth_secret_alias.test.mjs
       - name: Wrap-handler tests
         run: node tests/wrap_jwt_missing.test.mjs
+      - name: Account deletion feature tests
+        run: node tests/account_deletion_shape.test.mjs
       - name: Production build
         env:
           # Dummy values so build-time module imports don't fail; real values
