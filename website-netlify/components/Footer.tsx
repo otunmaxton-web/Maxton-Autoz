@@ -49,6 +49,7 @@ export default function Footer() {
               <li><Link href="/#coverage" className="hover:text-white">Coverage</Link></li>
               <li><Link href="/contact" className="hover:text-white">Contact</Link></li>
               <li><Link href="/faq" className="hover:text-white">FAQ</Link></li>
+              <li><Link href="/delete-account" className="hover:text-white">Delete account</Link></li>
             </ul>
           </div>
 
