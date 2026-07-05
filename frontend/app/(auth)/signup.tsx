@@ -5,7 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/src/context/AuthContext";
-import { colors, gradients, api } from "@/src/api";
+import { colors, gradients } from "@/src/api";
 
 export default function Signup() {
   const router = useRouter();
@@ -20,9 +20,6 @@ export default function Signup() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [role, setRole] = useState<"customer" | "provider">("customer");
   const [busy, setBusy] = useState(false);
-  const [otpStep, setOtpStep] = useState(false);
-  const [otpCode, setOtpCode] = useState("");
-  const [devOtp, setDevOtp] = useState<string>("");
 
   // Derived full name (saved to backend)
   const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
@@ -61,40 +58,9 @@ export default function Signup() {
     return null;
   };
 
-  const sendOtp = async () => {
-    if (!phone || phone.length < 7) return Alert.alert("Phone required", "Enter your phone first");
-    setBusy(true);
-    try {
-      const r = await api.post("/auth/send-otp", { phone });
-      setDevOtp(r.data.dev_code || "");
-      setOtpStep(true);
-      Alert.alert("Code sent", r.data.dev_code ? `DEV mode: code is ${r.data.dev_code}` : "Check your phone for the 6-digit code");
-    } catch (e: any) {
-      Alert.alert("Error", e?.response?.data?.detail || "Failed to send code");
-    }
-    setBusy(false);
-  };
-
-  const verifyAndSignup = async () => {
-    if (!firstName.trim() || !lastName.trim()) return Alert.alert("Missing", "Please enter your first and last name");
-    const cleanEmail = email.trim().toLowerCase();
-    const epErr = validateEmailPhone();
-    if (epErr) return Alert.alert("Check your details", epErr);
-    const err = validatePasswords();
-    if (err) return Alert.alert("Password", err);
-    setBusy(true);
-    try {
-      if (normalizedPhone && otpCode) {
-        await api.post("/auth/verify-otp", { phone: normalizedPhone, code: otpCode });
-      }
-      await signUp({ email: cleanEmail, password, name: fullName, phone: normalizedPhone, role });
-      router.replace("/");
-    } catch (e: any) {
-      Alert.alert("Signup failed", e?.response?.data?.detail || "Try again");
-    }
-    setBusy(false);
-  };
-
+  // Simple, single-step signup. No OTP — phone is stored as-is and can be
+  // verified later out-of-band if needed. This mirrors the website's
+  // /register flow so both platforms behave the same.
   const onSignup = async () => {
     if (!firstName.trim() || !lastName.trim()) return Alert.alert("Missing", "Please enter your first and last name");
     const cleanEmail = email.trim().toLowerCase();
@@ -102,21 +68,14 @@ export default function Signup() {
     if (epErr) return Alert.alert("Check your details", epErr);
     const err = validatePasswords();
     if (err) return Alert.alert("Password", err);
-    if (phone && !otpStep) {
-      await sendOtp();
-      return;
-    }
-    if (otpStep) {
-      await verifyAndSignup();
-      return;
-    }
-    // No phone provided — proceed without OTP
+
     setBusy(true);
     try {
       await signUp({ email: cleanEmail, password, name: fullName, phone: normalizedPhone, role });
       router.replace("/");
     } catch (e: any) {
-      Alert.alert("Signup failed", e?.response?.data?.detail || "Try again");
+      const serverMsg = e?.response?.data?.error || e?.response?.data?.detail;
+      Alert.alert("Signup failed", serverMsg || e?.message || "Try again");
     }
     setBusy(false);
   };
@@ -242,29 +201,10 @@ export default function Signup() {
           <TouchableOpacity testID="signup-submit" onPress={onSignup} disabled={busy} style={styles.ctaShadow}>
             <LinearGradient colors={gradients.primary} start={{x:0,y:0}} end={{x:1,y:1}} style={styles.cta}>
               <Text style={styles.ctaText}>
-                {busy ? "..." : otpStep ? "VERIFY & CREATE ACCOUNT" : phone ? "SEND CODE" : "CREATE ACCOUNT"}
+                {busy ? "..." : "CREATE ACCOUNT"}
               </Text>
             </LinearGradient>
           </TouchableOpacity>
-
-          {otpStep && (
-            <View style={{ marginTop: 16 }}>
-              <Text style={styles.label}>OTP CODE {devOtp ? `(dev: ${devOtp})` : ""}</Text>
-              <TextInput
-                testID="signup-otp"
-                style={styles.input}
-                value={otpCode}
-                onChangeText={setOtpCode}
-                placeholder="6-digit code"
-                placeholderTextColor={colors.textDim}
-                keyboardType="number-pad"
-                maxLength={6}
-              />
-              <TouchableOpacity testID="resend-otp" onPress={sendOtp} style={{ marginTop: 8 }}>
-                <Text style={{ color: colors.primary, fontSize: 13, textAlign: "center" }}>Resend code</Text>
-              </TouchableOpacity>
-            </View>
-          )}
 
           <TouchableOpacity testID="goto-login" onPress={() => router.replace("/(auth)/login")} style={{ marginTop: 20 }}>
             <Text style={styles.subText}>Already have an account? <Text style={{ color: colors.primary }}>Sign in</Text></Text>
