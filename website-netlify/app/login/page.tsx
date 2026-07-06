@@ -8,7 +8,10 @@ import { useAuth, authErrorMessage } from "@/lib/authContext";
 function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
-  const redirect = params.get("redirect") || "/dashboard";
+  // Explicit ?redirect=… wins. Otherwise we route based on role AFTER the
+  // login response arrives (Pros land on /pro/dashboard, everyone else on
+  // /dashboard). Keeps parity with the mobile app's role-based routing.
+  const explicitRedirect = params.get("redirect");
   const { login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -25,7 +28,11 @@ function LoginForm() {
     if (!r.ok) { setErr(authErrorMessage(r.error || "")); return; }
     // Force the password change on first sign-in (e.g. the seeded admin).
     if (r.user?.must_change_password) { router.replace("/change-password?forced=1"); return; }
-    router.replace(redirect);
+    // Role-based routing: mechanics/pros go straight to the Pro dashboard.
+    // If the URL specified an explicit ?redirect= we honour it (link-in flows).
+    const isPro = r.user?.role === "mechanic";
+    const dest = explicitRedirect || (isPro ? "/pro/dashboard" : "/dashboard");
+    router.replace(dest);
   }
 
   return (

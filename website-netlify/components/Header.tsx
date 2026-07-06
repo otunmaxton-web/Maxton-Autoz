@@ -20,6 +20,10 @@ export default function Header() {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const { user, isAuthenticated, isLoading, logout } = useAuth();
+  // Pros never see the customer "Become a Pro" upsell, and their header
+  // dashboard link resolves to their own surface instead of /dashboard.
+  const isPro = user?.role === "mechanic";
+  const dashboardHref = isPro ? "/pro/dashboard" : "/dashboard";
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -52,12 +56,14 @@ export default function Header() {
               {n.label}
             </Link>
           ))}
-          <Link
-            href="/become-a-pro"
-            className="ml-2 inline-flex items-center gap-1.5 rounded-full border border-gold/60 bg-gold/10 hover:bg-gold/20 text-gold px-3.5 py-1.5 text-[13px] font-bold transition"
-          >
-            <Briefcase size={13} /> Become a Pro
-          </Link>
+          {!isPro && (
+            <Link
+              href="/become-a-pro"
+              className="ml-2 inline-flex items-center gap-1.5 rounded-full border border-gold/60 bg-gold/10 hover:bg-gold/20 text-gold px-3.5 py-1.5 text-[13px] font-bold transition"
+            >
+              <Briefcase size={13} /> Become a Pro
+            </Link>
+          )}
         </nav>
 
         <div className="hidden lg:flex items-center gap-2">
@@ -66,7 +72,7 @@ export default function Header() {
           ) : isAuthenticated && user ? (
             <>
               <Link
-                href="/dashboard"
+                href={dashboardHref}
                 className="inline-flex items-center gap-1.5 text-sm font-semibold text-white/85 hover:text-white px-3"
               >
                 <LayoutDashboard size={14} /> {user.name.split(" ")[0]}
@@ -119,14 +125,17 @@ export default function Header() {
             <Link
               href="/become-a-pro"
               onClick={() => setOpen(false)}
-              className="rounded-xl border border-gold/60 bg-gold/10 px-4 py-3 text-base font-bold text-gold hover:bg-gold/20 inline-flex items-center gap-2"
+              className={clsx(
+                "rounded-xl border border-gold/60 bg-gold/10 px-4 py-3 text-base font-bold text-gold hover:bg-gold/20 inline-flex items-center gap-2",
+                isPro && "hidden",
+              )}
             >
               <Briefcase size={14} /> Become a Pro
             </Link>
             {isAuthenticated && user ? (
               <>
                 <Link
-                  href="/dashboard"
+                  href={dashboardHref}
                   onClick={() => setOpen(false)}
                   className="mt-2 w-full inline-flex items-center justify-center gap-2 rounded-full bg-white px-5 py-3.5 text-[14px] font-bold text-navy"
                 >

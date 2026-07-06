@@ -14,6 +14,8 @@ export default function DashboardPage() {
     if (isLoading) return;
     if (!isAuthenticated) { router.replace("/login?redirect=/dashboard"); return; }
     if (user?.must_change_password) router.replace("/change-password?forced=1");
+    // Pros never see the customer dashboard — they get their own surface.
+    if (user?.role === "mechanic") { router.replace("/pro/dashboard"); return; }
   }, [isLoading, isAuthenticated, user, router]);
 
   useEffect(() => {

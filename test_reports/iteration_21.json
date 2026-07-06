@@ -1,0 +1,26 @@
+{
+  "summary": "Frontend-only verification of role-based routing on the maxtonautoz WEBSITE (Next.js under /app/website-netlify) — spun up locally on http://localhost:3010 with `yarn dev --port 3010`. All requirements from the review request PASS. Because Postgres/Netlify Functions aren't available in-container, /api/* was intercepted via Playwright page.route() to return role=user vs role=mechanic — this is exactly the surface the code change touches (client-side useEffect redirects + Header conditional). Verified: (T1 CUSTOMER) POST login with role=user → router.replace lands on /dashboard; page renders customer surfaces (Book a service, Get a quote, My vehicles, Bookings, Quote requests); Header shows the gold Become-a-Pro pill; Header dashboard link resolves to /dashboard. (T2 PRO) POST login with role=mechanic → router.replace lands on /pro/dashboard NOT /dashboard; Application status card renders with PENDING + onboarding step message; Header Become-a-Pro pill is HIDDEN (desktop + mobile hamburger both confirmed via screenshot); Header dashboard link resolves to /pro/dashboard. (T3 REDIRECT) A mechanic manually navigating to /dashboard is bounced to /pro/dashboard by the useEffect in app/dashboard/page.tsx:18. (T4 NO CROSS-LINKS) `main a[href='/dashboard']` = 0 and `main a[href='/book']` = 0 on the pro dashboard — no visible customer-surface links leak into the Pro dashboard body. Mobile viewport (390×844) hamburger menu also correctly hides the Become-a-Pro row for mechanics (Header.tsx uses `isPro && 'hidden'` on the mobile pill). No console errors, no pageerrors, no runtime issues.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": ["/app/test_reports/iteration_21.json"],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "app/login/page.tsx:33-35 correctly derives `isPro = r.user?.role === 'mechanic'` and uses router.replace() (not push) so the login page is not left in history — matches mobile parity.",
+    "app/login/page.tsx:14,34 honours ?redirect= override BEFORE role-based routing, which is the right precedence for deep-link flows (e.g. /login?redirect=/pro/dashboard/settings).",
+    "app/dashboard/page.tsx:18 uses router.replace('/pro/dashboard') inside the same useEffect that gates auth — the redirect fires immediately when user hydrates, before any data fetch runs, so pros never see a flash of the customer dashboard. Good.",
+    "components/Header.tsx:25-26 keeps a single source of truth for `dashboardHref` and reuses it for both desktop nav and mobile hamburger — no duplication.",
+    "components/Header.tsx:130 uses `isPro && 'hidden'` on the mobile Become-a-Pro pill (rather than an early-return) which is fine but slightly less consistent with desktop's `!isPro && (...)` guard on line 59. Cosmetic — no functional impact."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (frontend-only test as requested)", "frontend": "100% (4/4 flows: customer landing, pro landing, pro-redirect from /dashboard, pro-dashboard render + zero cross-links)"},
+  "seed_data_creation": "None — used Playwright page.route() to mock /api/auth/login, /api/auth/me, /api/pro/me, /api/vehicles, /api/bookings/mine, /api/quotes/mine because Netlify Functions + Postgres aren't reachable from the container. The review request explicitly OK'd this ('the routing logic is client-side so you should still be able to unit-verify the useEffect redirects').",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "To rerun locally: `cd /app/website-netlify && yarn dev --port 3010`. Note yarn dev shows a harmless '$ next dev -p 4000 -H 0.0.0.0 --port 3010' — the trailing --port flag wins so it does actually bind to 3010 (verified via curl). The website depends on Netlify Functions for /api/*, so real login/register calls will 404 in local Next.js dev; use page.route() mocks (see iteration_21 script in the conversation) or point NETLIFY_DATABASE_URL + run `netlify dev` for real end-to-end. For a real Postgres test you can also register on https://maxtonautoz.com and then load http://localhost:3010 with the maxton.access_token cookie/localStorage copied over — but the fetch('/api/auth/me') call will still hit localhost:3010 which has no such route. So mocking is the pragmatic path for pure routing tests.",
+  "rca_of_issue": "N/A — the role-based routing fix is working correctly on the website side, mirroring the mobile app's fix from iteration 20. Confirmed by DOM inspection at each step: role=user → /dashboard renders with customer surfaces + Become-a-Pro pill; role=mechanic → /pro/dashboard renders with Application status card and NO Become-a-Pro pill or customer links; a mechanic visiting /dashboard is redirected via useEffect at app/dashboard/page.tsx:18."
+}
