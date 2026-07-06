@@ -1,5 +1,0 @@
-# Python deps for Vercel serverless functions in /api/*.py
-# Vercel auto-detects this file and installs into the Lambda layer.
-# Keep minimal — cold-start latency scales with import size.
-pymongo==4.10.1
-dnspython==2.7.0

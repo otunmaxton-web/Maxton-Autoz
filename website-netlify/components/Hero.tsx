@@ -2,7 +2,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useState } from "react";
-import { MapPin, Navigation, ArrowRight, Phone, ShieldCheck, Star, Clock, ChevronDown } from "lucide-react";
+import { MapPin, Navigation, ArrowRight, Phone, ShieldCheck, Star, Clock, ChevronDown, Briefcase } from "lucide-react";
 
 const SERVICES_OPTIONS = [
   { id: "tow_light", label: "Light-duty towing", eta: "~25 min" },
@@ -72,6 +72,16 @@ export default function Hero() {
               <a href="tel:+2348109964986" className="inline-flex items-center justify-center gap-1.5 rounded-full border border-white/25 bg-white/10 backdrop-blur px-6 py-3.5 text-[14px] font-bold text-white hover:bg-white/15 transition">
                 <Phone size={14} /> 24/7 Emergency
               </a>
+            </div>
+
+            {/* Become a Pro secondary CTA — surfaces recruitment funnel at the top of the site */}
+            <div className="mt-4">
+              <Link
+                href="/become-a-pro"
+                className="inline-flex items-center gap-1.5 rounded-full border border-gold/60 bg-gold/15 px-4 py-2 text-[12.5px] font-bold text-gold hover:bg-gold/25 transition"
+              >
+                <Briefcase size={12} /> Become a Pro &mdash; earn with Maxton <ArrowRight size={11} />
+              </Link>
             </div>
 
             {/* Trust strip */}

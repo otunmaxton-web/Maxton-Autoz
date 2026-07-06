@@ -24,6 +24,12 @@ __export(schema_exports, {
   contactMessages: () => contactMessages,
   jobs: () => jobs,
   mechanics: () => mechanics,
+  professionalDocuments: () => professionalDocuments,
+  professionalProfiles: () => professionalProfiles,
+  professionalRatings: () => professionalRatings,
+  professionalTransactions: () => professionalTransactions,
+  professionalWallets: () => professionalWallets,
+  professionalWithdrawals: () => professionalWithdrawals,
   quoteRequests: () => quoteRequests,
   serviceFaqs: () => serviceFaqs,
   serviceFeatures: () => serviceFeatures,
@@ -372,6 +378,120 @@ var accountDeletionRequests = pgTable(
     byStatus: index("acct_del_status_idx").on(t.status, t.createdAt),
     byEmail: index("acct_del_email_idx").on(t.email)
   })
+);
+var professionalWallets = pgTable(
+  "professional_wallets",
+  {
+    id: serial().primaryKey(),
+    mechanicId: integer("mechanic_id").notNull().unique(),
+    /** Withdrawable now. */
+    availableKobo: bigint("available_kobo", { mode: "number" }).notNull().default(0),
+    /** In escrow (job accepted, not yet completed). */
+    pendingKobo: bigint("pending_kobo", { mode: "number" }).notNull().default(0),
+    /** Never decreases. Includes tips. */
+    lifetimeKobo: bigint("lifetime_kobo", { mode: "number" }).notNull().default(0),
+    tipsKobo: bigint("tips_kobo", { mode: "number" }).notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+  }
+);
+var professionalTransactions = pgTable(
+  "professional_transactions",
+  {
+    id: serial().primaryKey(),
+    mechanicId: integer("mechanic_id").notNull(),
+    jobId: integer("job_id"),
+    /** payout | tip | bonus | adjustment | withdrawal | reversal */
+    type: text().notNull(),
+    amountKobo: bigint("amount_kobo", { mode: "number" }).notNull(),
+    description: text().notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => ({
+    byMechanic: index("pro_txn_mechanic_idx").on(t.mechanicId, t.createdAt)
+  })
+);
+var professionalDocuments = pgTable(
+  "professional_documents",
+  {
+    id: serial().primaryKey(),
+    mechanicId: integer("mechanic_id").notNull(),
+    /** nin | drivers_license | proof_of_address | passport_photo | professional_id */
+    docType: text("doc_type").notNull(),
+    /** Base64 data URL OR external URL (Cloudinary etc.) when Phase 2b lands. */
+    dataUrl: text("data_url").notNull().default(""),
+    /** pending | approved | rejected */
+    status: text().notNull().default("pending"),
+    reviewNote: text("review_note").notNull().default(""),
+    reviewedByUserId: integer("reviewed_by_user_id"),
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true })
+  },
+  (t) => ({
+    byMechanic: index("pro_docs_mechanic_idx").on(t.mechanicId, t.docType),
+    byStatus: index("pro_docs_status_idx").on(t.status)
+  })
+);
+var professionalRatings = pgTable(
+  "professional_ratings",
+  {
+    id: serial().primaryKey(),
+    mechanicId: integer("mechanic_id").notNull(),
+    jobId: integer("job_id").notNull(),
+    customerUserId: integer("customer_user_id"),
+    stars: integer().notNull(),
+    review: text().notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => ({
+    byMechanic: index("pro_ratings_mechanic_idx").on(t.mechanicId, t.createdAt),
+    byJob: index("pro_ratings_job_idx").on(t.jobId)
+  })
+);
+var professionalWithdrawals = pgTable(
+  "professional_withdrawals",
+  {
+    id: serial().primaryKey(),
+    mechanicId: integer("mechanic_id").notNull(),
+    amountKobo: bigint("amount_kobo", { mode: "number" }).notNull(),
+    feeKobo: bigint("fee_kobo", { mode: "number" }).notNull().default(0),
+    /** paystack | flutterwave | bank_transfer */
+    method: text().notNull().default("bank_transfer"),
+    /** Snapshot of the pro's bank details at request time. */
+    bankName: text("bank_name").notNull().default(""),
+    accountNumber: text("account_number").notNull().default(""),
+    accountName: text("account_name").notNull().default(""),
+    status: text().notNull().default("pending"),
+    adminNote: text("admin_note").notNull().default(""),
+    resolvedByUserId: integer("resolved_by_user_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true })
+  },
+  (t) => ({
+    byMechanic: index("pro_withdrawal_mechanic_idx").on(t.mechanicId, t.createdAt),
+    byStatus: index("pro_withdrawal_status_idx").on(t.status, t.createdAt)
+  })
+);
+var professionalProfiles = pgTable(
+  "professional_profiles",
+  {
+    id: serial().primaryKey(),
+    mechanicId: integer("mechanic_id").notNull().unique(),
+    address: text().notNull().default(""),
+    city: text().notNull().default(""),
+    state: text().notNull().default(""),
+    /** mobile_mechanic | tow_operator | battery | lockout | fuel | inspection */
+    category: text().notNull().default(""),
+    bankName: text("bank_name").notNull().default(""),
+    accountNumber: text("account_number").notNull().default(""),
+    accountName: text("account_name").notNull().default(""),
+    emergencyContactName: text("emergency_contact_name").notNull().default(""),
+    emergencyContactPhone: text("emergency_contact_phone").notNull().default(""),
+    /** step 1..6, 0 = not-started, 6 = complete-and-submitted-for-review */
+    onboardingStep: integer("onboarding_step").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()
+  }
 );
 
 // db/index.ts

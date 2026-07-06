@@ -16,13 +16,19 @@ function fmt(n: number) { return `₦${(Number(n||0)/100).toLocaleString("en-NG"
 
 export default function ProDashboardPage() {
   const router = useRouter();
-  const { isAuthenticated, isLoading, fetchAuthed } = useAuth();
+  const { isAuthenticated, isLoading, user, fetchAuthed } = useAuth();
   const [me, setMe] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (isLoading) return;
     if (!isAuthenticated) { router.replace("/login?redirect=/pro/dashboard"); return; }
+    // Only mechanics may view the Pro dashboard. Everyone else goes to the
+    // customer dashboard (admins have their own /admin surface).
+    if (user && user.role !== "mechanic") {
+      router.replace(user.role === "admin" ? "/admin" : "/dashboard");
+      return;
+    }
     (async () => {
       try {
         const r = await fetchAuthed("/api/pro/me");
@@ -30,9 +36,9 @@ export default function ProDashboardPage() {
         if (d.ok) setMe(d);
       } finally { setLoading(false); }
     })();
-  }, [isAuthenticated, isLoading, router, fetchAuthed]);
+  }, [isAuthenticated, isLoading, user, router, fetchAuthed]);
 
-  if (isLoading || loading) return (
+  if (isLoading || loading || !user || user.role !== "mechanic") return (
     <section className="section bg-ink-50 min-h-[60vh]"><div className="container-page"><Loader2 className="animate-spin text-navy" /></div></section>
   );
 
