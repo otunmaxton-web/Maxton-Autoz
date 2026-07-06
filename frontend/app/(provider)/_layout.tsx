@@ -42,6 +42,9 @@ export default function ProviderLayout() {
         tabBarIcon: ({ color, size }) => <Ionicons name="person" size={size - 4} color={color} />,
       }} />
       <Tabs.Screen name="verification" options={{ href: null }} />
+      <Tabs.Screen name="schedule" options={{ href: null }} />
+      <Tabs.Screen name="messages" options={{ href: null }} />
+      <Tabs.Screen name="settings" options={{ href: null }} />
     </Tabs>
   );
 }

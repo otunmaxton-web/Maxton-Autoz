@@ -99,6 +99,30 @@ export default function ProviderAccount() {
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
           </TouchableOpacity>
+          <TouchableOpacity testID="goto-schedule" onPress={() => router.push("/(provider)/schedule" as any)} style={[styles.row, styles.rowDivider]} activeOpacity={0.6}>
+            <View style={styles.rowIcon}><Ionicons name="calendar-outline" size={20} color={colors.primary} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowText}>Schedule</Text>
+              <Text style={styles.rowSub}>Weekly hours & blocked dates</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+          <TouchableOpacity testID="goto-messages" onPress={() => router.push("/(provider)/messages" as any)} style={[styles.row, styles.rowDivider]} activeOpacity={0.6}>
+            <View style={styles.rowIcon}><Ionicons name="chatbubbles-outline" size={20} color={colors.primary} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowText}>Messages</Text>
+              <Text style={styles.rowSub}>Chat with your customers</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+          <TouchableOpacity testID="goto-settings" onPress={() => router.push("/(provider)/settings" as any)} style={[styles.row, styles.rowDivider]} activeOpacity={0.6}>
+            <View style={styles.rowIcon}><Ionicons name="settings-outline" size={20} color={colors.primary} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.rowText}>Settings</Text>
+              <Text style={styles.rowSub}>Payout, specialties, notifications</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
           {user?.is_admin && (
             <TouchableOpacity testID="goto-admin-dashboard" onPress={() => router.push("/admin")} style={styles.row} activeOpacity={0.6}>
               <View style={styles.rowIcon}><Ionicons name="analytics-outline" size={20} color={colors.primary} /></View>

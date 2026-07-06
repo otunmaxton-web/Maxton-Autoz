@@ -561,6 +561,51 @@ export const Pro = {
   async rateBooking(bookingId: string | number, stars: number, review?: string): Promise<void> {
     await websiteApi.post(`/bookings/${bookingId}/rate`, { stars, review: review || "" });
   },
+
+  /* ─── Session B.1: Schedule / Messages / Settings ─── */
+  async getSchedule(): Promise<Array<{ id: number; day_of_week: number; start_min: number; end_min: number; active: boolean }>> {
+    const r = await websiteApi.get<{ ok: true; schedule: any[] }>("/pro/schedule");
+    return r.data.schedule;
+  },
+  async saveSchedule(schedule: Array<{ day_of_week: number; start_min: number; end_min: number; active: boolean }>): Promise<any[]> {
+    const r = await websiteApi.put<{ ok: true; schedule: any[] }>("/pro/schedule", { schedule });
+    return r.data.schedule;
+  },
+  async getBlockedDates(): Promise<Array<{ id: number; blocked_date: string; reason: string }>> {
+    const r = await websiteApi.get<{ ok: true; blocked: any[] }>("/pro/blocked-dates");
+    return r.data.blocked;
+  },
+  async blockDate(blocked_date: string, reason?: string): Promise<void> {
+    await websiteApi.post("/pro/blocked-dates", { blocked_date, reason: reason || "" });
+  },
+  async unblockDate(id: number): Promise<void> {
+    await websiteApi.delete(`/pro/blocked-dates?id=${id}`);
+  },
+  async messageThreads(): Promise<Array<{ other_user_id: number; other_name: string; other_email: string; last_body: string; last_at: string; unread: number }>> {
+    const r = await websiteApi.get<{ ok: true; threads: any[] }>("/pro/messages/threads");
+    return r.data.threads;
+  },
+  async messages(other: number): Promise<Array<{ id: number; booking_id: number | null; from_user_id: number; to_user_id: number; body: string; image_url: string | null; created_at: string; read_at: string | null }>> {
+    const r = await websiteApi.get<{ ok: true; messages: any[] }>(`/pro/messages?other=${other}`);
+    return r.data.messages;
+  },
+  async sendMessage(to_user_id: number, body: string, opts?: { image_url?: string; booking_id?: number }): Promise<any> {
+    const r = await websiteApi.post<{ ok: true; message: any }>("/pro/messages", { to_user_id, body, ...opts });
+    return r.data.message;
+  },
+  async getSettings(): Promise<{ profile: any; pro: any }> {
+    const r = await websiteApi.get<{ ok: true; profile: any; pro: any }>("/pro/settings");
+    return { profile: r.data.profile, pro: r.data.pro };
+  },
+  async saveSettings(patch: {
+    bank_name?: string; account_number?: string; account_name?: string;
+    specialties?: string[];
+    notify_new_jobs?: boolean; notify_messages?: boolean; notify_payouts?: boolean;
+    auto_accept?: boolean;
+  }): Promise<any> {
+    const r = await websiteApi.put<{ ok: true; profile: any }>("/pro/settings", patch);
+    return r.data.profile;
+  },
 };
 
 export function kobo(n: number | null | undefined): string {

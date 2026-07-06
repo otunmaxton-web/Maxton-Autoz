@@ -431,6 +431,227 @@ async function withdrawalsHandler(event: HandlerEvent) {
   return jsonResponse(200, { ok: true, withdrawal_id: row.id, fee_kobo: feeKobo, amount_kobo: amountKobo });
 }
 
+/* ═══════════════ Session B.1 — Schedule / Messages / Settings ═══════════════ */
+
+/** GET  /api/pro/schedule   → 7 weekly rows { day_of_week, start_min, end_min, active }
+ *  PUT  /api/pro/schedule   → body { schedule: [{day_of_week, start_min, end_min, active}] } (upsert all)
+ */
+async function scheduleHandler(event: HandlerEvent) {
+  const { userId } = requireAuth(event);
+  const pro = await getOrCreatePro(userId);
+
+  if (event.httpMethod === "GET") {
+    const rows = await db.select().from(schema.professionalSchedules)
+      .where(eq(schema.professionalSchedules.mechanicId, pro.id));
+    return jsonResponse(200, { ok: true, schedule: rows });
+  }
+
+  const body = JSON.parse(event.body || "{}");
+  const items = Array.isArray(body.schedule) ? body.schedule : [];
+  for (const it of items) {
+    const dow = Number(it.day_of_week);
+    if (!Number.isInteger(dow) || dow < 0 || dow > 6) continue;
+    const startMin = Math.max(0, Math.min(1440, Number(it.start_min ?? 480)));
+    const endMin = Math.max(startMin, Math.min(1440, Number(it.end_min ?? 1080)));
+    const active = Boolean(it.active ?? true);
+    // upsert
+    await db.execute(sql`
+      INSERT INTO professional_schedules (mechanic_id, day_of_week, start_min, end_min, active, updated_at)
+      VALUES (${pro.id}, ${dow}, ${startMin}, ${endMin}, ${active}, now())
+      ON CONFLICT (mechanic_id, day_of_week) DO UPDATE
+        SET start_min = EXCLUDED.start_min,
+            end_min   = EXCLUDED.end_min,
+            active    = EXCLUDED.active,
+            updated_at = now()
+    `);
+  }
+  const rows = await db.select().from(schema.professionalSchedules)
+    .where(eq(schema.professionalSchedules.mechanicId, pro.id));
+  return jsonResponse(200, { ok: true, schedule: rows });
+}
+
+/** GET   /api/pro/blocked-dates            → list of blocked date rows
+ *  POST  /api/pro/blocked-dates  body { blocked_date, reason? }
+ *  DELETE /api/pro/blocked-dates?id=NN
+ */
+async function blockedDatesHandler(event: HandlerEvent) {
+  const { userId } = requireAuth(event);
+  const pro = await getOrCreatePro(userId);
+
+  if (event.httpMethod === "GET") {
+    const rows = await db.select().from(schema.professionalBlockedDates)
+      .where(eq(schema.professionalBlockedDates.mechanicId, pro.id))
+      .orderBy(desc(schema.professionalBlockedDates.blockedDate));
+    return jsonResponse(200, { ok: true, blocked: rows });
+  }
+
+  if (event.httpMethod === "DELETE") {
+    const id = Number(new URLSearchParams((event.rawQuery || "").split("?").pop() || "").get("id") || 0);
+    if (!id) return jsonResponse(400, { ok: false, error: "id_required" });
+    await db.delete(schema.professionalBlockedDates)
+      .where(and(eq(schema.professionalBlockedDates.id, id), eq(schema.professionalBlockedDates.mechanicId, pro.id)));
+    return jsonResponse(200, { ok: true });
+  }
+
+  // POST
+  const body = JSON.parse(event.body || "{}");
+  const blockedDate = String(body.blocked_date || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(blockedDate)) return jsonResponse(400, { ok: false, error: "blocked_date_invalid" });
+  const reason = String(body.reason || "").slice(0, 200);
+  await db.execute(sql`
+    INSERT INTO professional_blocked_dates (mechanic_id, blocked_date, reason)
+    VALUES (${pro.id}, ${blockedDate}::date, ${reason})
+    ON CONFLICT (mechanic_id, blocked_date) DO UPDATE SET reason = EXCLUDED.reason
+  `);
+  return jsonResponse(200, { ok: true });
+}
+
+/** GET   /api/pro/messages/threads         → { threads: [{other_user_id, other_name, last_body, last_at, unread}] }
+ */
+async function messagesThreadsHandler(event: HandlerEvent) {
+  const { userId } = requireAuth(event);
+  const rows = await db.execute(sql`
+    WITH t AS (
+      SELECT
+        CASE WHEN from_user_id = ${userId} THEN to_user_id ELSE from_user_id END AS other_id,
+        body,
+        created_at,
+        read_at,
+        to_user_id
+      FROM professional_messages
+      WHERE from_user_id = ${userId} OR to_user_id = ${userId}
+    ),
+    latest AS (
+      SELECT DISTINCT ON (other_id) other_id, body, created_at
+      FROM t
+      ORDER BY other_id, created_at DESC
+    ),
+    unread AS (
+      SELECT other_id, COUNT(*)::int AS cnt
+      FROM t
+      WHERE to_user_id = ${userId} AND read_at IS NULL
+      GROUP BY other_id
+    )
+    SELECT l.other_id AS other_user_id,
+           u.name    AS other_name,
+           u.email   AS other_email,
+           l.body    AS last_body,
+           l.created_at AS last_at,
+           COALESCE(un.cnt, 0) AS unread
+    FROM latest l
+    LEFT JOIN users u ON u.id = l.other_id
+    LEFT JOIN unread un ON un.other_id = l.other_id
+    ORDER BY l.created_at DESC
+    LIMIT 50
+  `);
+  return jsonResponse(200, { ok: true, threads: rows.rows || rows });
+}
+
+/** GET  /api/pro/messages?other=NN[&booking=NN]   → chat history (paged newest last)
+ *  POST /api/pro/messages   body { to_user_id, body, image_url?, booking_id? }
+ */
+async function messagesHandler(event: HandlerEvent) {
+  const { userId } = requireAuth(event);
+
+  if (event.httpMethod === "GET") {
+    const q = new URLSearchParams((event.rawQuery || "").split("?").pop() || "");
+    const other = Number(q.get("other") || 0);
+    if (!other) return jsonResponse(400, { ok: false, error: "other_required" });
+    const rows = await db.execute(sql`
+      SELECT id, booking_id, from_user_id, to_user_id, body, image_url, created_at, read_at
+      FROM professional_messages
+      WHERE (from_user_id = ${userId} AND to_user_id = ${other})
+         OR (from_user_id = ${other}  AND to_user_id = ${userId})
+      ORDER BY created_at ASC
+      LIMIT 200
+    `);
+    // mark inbound as read
+    await db.execute(sql`
+      UPDATE professional_messages
+         SET read_at = now()
+       WHERE to_user_id = ${userId} AND from_user_id = ${other} AND read_at IS NULL
+    `);
+    return jsonResponse(200, { ok: true, messages: rows.rows || rows });
+  }
+
+  // POST
+  const body = JSON.parse(event.body || "{}");
+  const to = Number(body.to_user_id || 0);
+  const text = String(body.body || "").slice(0, 2000);
+  const imageUrl = body.image_url ? String(body.image_url).slice(0, 800) : null;
+  const bookingId = body.booking_id ? Number(body.booking_id) : null;
+  if (!to || (!text && !imageUrl)) return jsonResponse(400, { ok: false, error: "invalid_payload" });
+  const [row] = await db.insert(schema.professionalMessages).values({
+    fromUserId: userId,
+    toUserId: to,
+    body: text,
+    imageUrl: imageUrl || undefined,
+    bookingId: bookingId || undefined,
+  }).returning();
+  return jsonResponse(200, { ok: true, message: row });
+}
+
+/** GET  /api/pro/settings   → { profile, wallet, notifications, specialties, auto_accept }
+ *  PUT  /api/pro/settings   → body { bank_name?, account_number?, account_name?, specialties?, notify_new_jobs?, notify_messages?, notify_payouts?, auto_accept? }
+ */
+async function settingsHandler(event: HandlerEvent) {
+  const { userId } = requireAuth(event);
+  const pro = await getOrCreatePro(userId);
+
+  if (event.httpMethod === "GET") {
+    const [profile] = await db.select().from(schema.professionalProfiles)
+      .where(eq(schema.professionalProfiles.mechanicId, pro.id))
+      .limit(1);
+    return jsonResponse(200, {
+      ok: true,
+      profile: profile || null,
+      pro: { id: pro.id, status: pro.status, name: pro.name, email: pro.email, phone: pro.phone },
+    });
+  }
+
+  // PUT
+  const body = JSON.parse(event.body || "{}");
+  const patch: Record<string, any> = { updatedAt: new Date() };
+  if (typeof body.bank_name === "string") patch.bankName = body.bank_name.slice(0, 100);
+  if (typeof body.account_number === "string") patch.accountNumber = body.account_number.replace(/\D/g, "").slice(0, 20);
+  if (typeof body.account_name === "string") patch.accountName = body.account_name.slice(0, 120);
+  if (Array.isArray(body.specialties)) patch.specialties = body.specialties.slice(0, 12);
+  if (typeof body.notify_new_jobs === "boolean") patch.notifyNewJobs = body.notify_new_jobs;
+  if (typeof body.notify_messages === "boolean") patch.notifyMessages = body.notify_messages;
+  if (typeof body.notify_payouts === "boolean") patch.notifyPayouts = body.notify_payouts;
+  if (typeof body.auto_accept === "boolean") patch.autoAccept = body.auto_accept;
+
+  // Ensure a profile row exists (getOrCreatePro doesn't guarantee professional_profiles row)
+  await db.execute(sql`
+    INSERT INTO professional_profiles (mechanic_id) VALUES (${pro.id})
+    ON CONFLICT (mechanic_id) DO NOTHING
+  `);
+  // Apply patch one column at a time using tagged sql (safe, simple, no raw builder needed)
+  const map: Record<string, string> = {
+    bankName: "bank_name",
+    accountNumber: "account_number",
+    accountName: "account_name",
+    specialties: "specialties",
+    notifyNewJobs: "notify_new_jobs",
+    notifyMessages: "notify_messages",
+    notifyPayouts: "notify_payouts",
+    autoAccept: "auto_accept",
+  };
+  for (const [k, v] of Object.entries(patch)) {
+    if (k === "updatedAt") continue;
+    const col = map[k];
+    if (!col) continue;
+    const val = k === "specialties" ? JSON.stringify(v) : v;
+    await db.execute(sql`UPDATE professional_profiles SET ${sql.raw(col)} = ${val}, updated_at = now() WHERE mechanic_id = ${pro.id}`);
+  }
+  const [profile] = await db.select().from(schema.professionalProfiles)
+    .where(eq(schema.professionalProfiles.mechanicId, pro.id))
+    .limit(1);
+  return jsonResponse(200, { ok: true, profile });
+}
+
+
+
 const inner: Handler = async (event: HandlerEvent) => {
   if (event.httpMethod === "OPTIONS") return preflightOk();
   const p = pathOf(event);
@@ -444,6 +665,11 @@ const inner: Handler = async (event: HandlerEvent) => {
   if (p === "/earnings" && m === "GET") return earningsHandler(event);
   if (p === "/wallet" && m === "GET") return walletHandler(event);
   if (p === "/withdrawals" && (m === "GET" || m === "POST")) return withdrawalsHandler(event);
+  if (p === "/schedule" && (m === "GET" || m === "PUT")) return scheduleHandler(event);
+  if (p === "/blocked-dates" && (m === "GET" || m === "POST" || m === "DELETE")) return blockedDatesHandler(event);
+  if (p === "/messages" && (m === "GET" || m === "POST")) return messagesHandler(event);
+  if (p === "/messages/threads" && m === "GET") return messagesThreadsHandler(event);
+  if (p === "/settings" && (m === "GET" || m === "PUT")) return settingsHandler(event);
 
   // /jobs/:id/action
   const jm = p.match(/^\/jobs\/(\d+)\/action$/);

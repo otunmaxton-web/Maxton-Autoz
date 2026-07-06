@@ -9,7 +9,7 @@
  * After ANY change to this file run `npx drizzle-kit generate` to emit a new
  * migration into netlify/database/migrations (Netlify applies them on deploy).
  */
-import { pgTable, serial, text, integer, bigint, boolean, jsonb, numeric, timestamp, index } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, bigint, boolean, jsonb, numeric, timestamp, date, index } from "drizzle-orm/pg-core";
 
 /** Registered accounts. role is "user" (customer) or "admin". */
 export const users = pgTable(
@@ -567,5 +567,47 @@ export const professionalProfiles = pgTable(
     onboardingStep: integer("onboarding_step").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+);
+
+
+/* ═══════════════ Session B.1 — Pro portal Schedule / Messages / Settings ═══════════════ */
+
+export const professionalSchedules = pgTable(
+  "professional_schedules",
+  {
+    id: serial().primaryKey(),
+    mechanicId: integer("mechanic_id").notNull(),
+    dayOfWeek: integer("day_of_week").notNull(), // 0=Sun..6=Sat
+    startMin: integer("start_min").notNull().default(480),
+    endMin: integer("end_min").notNull().default(1080),
+    active: boolean().notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+);
+
+export const professionalBlockedDates = pgTable(
+  "professional_blocked_dates",
+  {
+    id: serial().primaryKey(),
+    mechanicId: integer("mechanic_id").notNull(),
+    blockedDate: date("blocked_date").notNull(),
+    reason: text().notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+);
+
+export const professionalMessages = pgTable(
+  "professional_messages",
+  {
+    id: serial().primaryKey(),
+    bookingId: integer("booking_id"),
+    fromUserId: integer("from_user_id").notNull(),
+    toUserId: integer("to_user_id").notNull(),
+    body: text().notNull().default(""),
+    imageUrl: text("image_url"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    readAt: timestamp("read_at", { withTimezone: true }),
   },
 );
