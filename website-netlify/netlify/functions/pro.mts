@@ -364,6 +364,73 @@ async function walletHandler(event: HandlerEvent) {
   return jsonResponse(200, { ok: true, wallet, txns });
 }
 
+async function withdrawalsHandler(event: HandlerEvent) {
+  const p = await requirePro(event);
+  if ("error" in p) return p.error;
+
+  if (event.httpMethod === "GET") {
+    const rows = await db
+      .select()
+      .from(schema.professionalWithdrawals)
+      .where(eq(schema.professionalWithdrawals.mechanicId, p.mechanicId))
+      .orderBy(desc(schema.professionalWithdrawals.createdAt))
+      .limit(50);
+    return jsonResponse(200, { ok: true, withdrawals: rows });
+  }
+
+  // POST — file a cashout request.
+  const body = event.body ? JSON.parse(event.body) : {};
+  const amountKobo = Math.floor(Number(body.amount_kobo) || 0);
+  if (!Number.isFinite(amountKobo) || amountKobo < 50000) {
+    // Minimum ₦500 cashout.
+    return jsonResponse(400, { ok: false, error: "min_amount_500" });
+  }
+
+  // Feature fee: flat 1% platform fee on withdrawals, minimum ₦50.
+  const feeKobo = Math.max(5000, Math.ceil(amountKobo * 0.01));
+  const totalDebit = amountKobo + feeKobo;
+
+  // Load wallet + profile bank details.
+  const [wallet] = await db.select().from(schema.professionalWallets).where(eq(schema.professionalWallets.mechanicId, p.mechanicId)).limit(1);
+  const [profile] = await db.select().from(schema.professionalProfiles).where(eq(schema.professionalProfiles.mechanicId, p.mechanicId)).limit(1);
+  if (!wallet || Number(wallet.availableKobo) < totalDebit) {
+    return jsonResponse(400, { ok: false, error: "insufficient_balance", need_kobo: totalDebit, available_kobo: Number(wallet?.availableKobo || 0) });
+  }
+  if (!profile?.accountNumber || !profile?.bankName) {
+    return jsonResponse(400, { ok: false, error: "bank_details_missing", hint: "Add your bank details in step 5 of onboarding." });
+  }
+
+  // Debit available balance immediately (funds move to "in-flight"). Reversed
+  // on rejection by the admin flow.
+  await db
+    .update(schema.professionalWallets)
+    .set({
+      availableKobo: sql`${schema.professionalWallets.availableKobo} - ${totalDebit}`,
+      updatedAt: new Date(),
+    })
+    .where(eq(schema.professionalWallets.mechanicId, p.mechanicId));
+
+  const [row] = await db
+    .insert(schema.professionalWithdrawals)
+    .values({
+      mechanicId: p.mechanicId,
+      amountKobo, feeKobo,
+      method: "bank_transfer",
+      bankName: profile.bankName,
+      accountNumber: profile.accountNumber,
+      accountName: profile.accountName,
+      status: "pending",
+    })
+    .returning({ id: schema.professionalWithdrawals.id });
+
+  await db.insert(schema.professionalTransactions).values({
+    mechanicId: p.mechanicId, type: "withdrawal", amountKobo: -totalDebit,
+    description: `Cashout request WD-${row.id} (fee: ₦${(feeKobo/100).toFixed(2)})`,
+  });
+
+  return jsonResponse(200, { ok: true, withdrawal_id: row.id, fee_kobo: feeKobo, amount_kobo: amountKobo });
+}
+
 const inner: Handler = async (event: HandlerEvent) => {
   if (event.httpMethod === "OPTIONS") return preflightOk();
   const p = pathOf(event);
@@ -376,6 +443,7 @@ const inner: Handler = async (event: HandlerEvent) => {
   if (p === "/jobs" && m === "GET") return jobsFeedHandler(event);
   if (p === "/earnings" && m === "GET") return earningsHandler(event);
   if (p === "/wallet" && m === "GET") return walletHandler(event);
+  if (p === "/withdrawals" && (m === "GET" || m === "POST")) return withdrawalsHandler(event);
 
   // /jobs/:id/action
   const jm = p.match(/^\/jobs\/(\d+)\/action$/);

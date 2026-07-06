@@ -246,6 +246,21 @@
   status = 200
   force = true
 [[redirects]]
+  from = "/api/admin/withdrawals"
+  to = "/.netlify/functions/admin-withdrawals"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/api/bookings/*/track"
+  to = "/.netlify/functions/bookings-track?id=:splat"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/api/bookings/*/rate"
+  to = "/.netlify/functions/bookings-rate?id=:splat"
+  status = 200
+  force = true
+[[redirects]]
   from = "/api/jobs/earnings"
   to = "/.netlify/functions/jobs-earnings"
   status = 200

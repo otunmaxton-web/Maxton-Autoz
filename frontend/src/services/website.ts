@@ -546,6 +546,21 @@ export const Pro = {
     const r = await websiteApi.get<{ ok: true; wallet: any; txns: any[] }>("/pro/wallet");
     return { wallet: r.data.wallet, txns: r.data.txns };
   },
+  async requestCashout(amountKobo: number): Promise<{ withdrawal_id: number; fee_kobo: number }> {
+    const r = await websiteApi.post<{ ok: true; withdrawal_id: number; fee_kobo: number; amount_kobo: number }>("/pro/withdrawals", { amount_kobo: amountKobo });
+    return { withdrawal_id: r.data.withdrawal_id, fee_kobo: r.data.fee_kobo };
+  },
+  async withdrawals(): Promise<any[]> {
+    const r = await websiteApi.get<{ ok: true; withdrawals: any[] }>("/pro/withdrawals");
+    return r.data.withdrawals;
+  },
+  async trackBooking(bookingId: string | number, email?: string): Promise<any> {
+    const r = await websiteApi.get<any>(`/bookings/${bookingId}/track`, { params: email ? { email } : {} });
+    return r.data;
+  },
+  async rateBooking(bookingId: string | number, stars: number, review?: string): Promise<void> {
+    await websiteApi.post(`/bookings/${bookingId}/rate`, { stars, review: review || "" });
+  },
 };
 
 export function kobo(n: number | null | undefined): string {

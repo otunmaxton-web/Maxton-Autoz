@@ -20,11 +20,31 @@ export default function ProWallet() {
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  const onCashOut = () => {
-    Alert.alert(
-      "Cash out coming soon",
-      "Instant cashout via Paystack + Flutterwave lands in Phase 4. Your available balance is safe and will be paid to your bank on next weekly payout.",
-    );
+  const [cashingOut, setCashingOut] = useState(false);
+
+  const onCashOut = async () => {
+    if (available <= 0) return;
+    const feeEst = Math.max(5000, Math.ceil(available * 0.01));
+    const netEst = available - feeEst;
+    const proceed = typeof window !== "undefined" && window.confirm
+      ? window.confirm(`Withdraw ₦${(available/100).toLocaleString()}?\nFee: ₦${(feeEst/100).toLocaleString()}\nYou'll receive ₦${(netEst/100).toLocaleString()} by bank transfer within 24 hours.`)
+      : true;
+    if (!proceed) return;
+    setCashingOut(true);
+    try {
+      const r = await Pro.requestCashout(available - feeEst);
+      Alert.alert("Request filed", `Cashout WD-${r.withdrawal_id} filed. Admin will complete the bank transfer within 24 hours.`);
+      await load();
+    } catch (e: any) {
+      const err = e?.response?.data?.error;
+      Alert.alert("Cashout failed",
+        err === "min_amount_500" ? "Minimum withdrawal is ₦500."
+        : err === "insufficient_balance" ? "Not enough in your available balance."
+        : err === "bank_details_missing" ? "Add your bank details in your onboarding first."
+        : e?.message || "Try again in a moment.");
+    } finally {
+      setCashingOut(false);
+    }
   };
 
   if (loading) return <SafeAreaView style={s.c}><View style={s.center}><ActivityIndicator color={colors.warning} /></View></SafeAreaView>;
@@ -42,9 +62,9 @@ export default function ProWallet() {
         <View style={s.hero}>
           <Text style={s.heroLabel}>AVAILABLE BALANCE</Text>
           <Text style={s.heroValue}>{kobo(available)}</Text>
-          <TouchableOpacity testID="pro-cashout" onPress={onCashOut} style={[s.cta, available <= 0 && { opacity: 0.5 }]} disabled={available <= 0}>
+          <TouchableOpacity testID="pro-cashout" onPress={onCashOut} style={[s.cta, (available <= 0 || cashingOut) && { opacity: 0.5 }]} disabled={available <= 0 || cashingOut}>
             <Ionicons name="cash-outline" size={16} color={colors.warning} />
-            <Text style={s.ctaText}>CASH OUT NOW</Text>
+            <Text style={s.ctaText}>{cashingOut ? "SUBMITTING…" : "CASH OUT NOW"}</Text>
           </TouchableOpacity>
         </View>
 
