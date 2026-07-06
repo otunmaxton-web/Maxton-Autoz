@@ -13,13 +13,14 @@ export default function Index() {
       router.replace("/onboarding");
     } else if (user.role === "admin") {
       router.replace("/admin-console");
-    } else if (user.role === "provider" || user.role === "mechanic") {
-      // Approved mechanic → land on the Pro tab group (Home tab is first).
-      router.replace("/(provider)");
     } else {
-      // Customer role — always land on the customer home. Customers can
-      // opt-in to the Pro dashboard from Profile → "Become a Pro".
-      router.replace("/(customer)/home");
+      // Mobile is Pro-first. Every logged-in non-admin user lands on the Pro
+      // tab group. Approved mechanics see their live dashboard; everyone else
+      // (customers who signed up on mobile, incomplete pros) sees a "Become a
+      // Pro" onboarding card that promotes them and unlocks Jobs/Earnings.
+      // Customer-only screens are still reachable programmatically for backward
+      // compatibility, but they're no longer the default entry.
+      router.replace("/(provider)");
     }
   }, [user, loading, router]);
 

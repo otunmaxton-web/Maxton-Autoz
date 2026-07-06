@@ -1,10 +1,11 @@
 import { useEffect, useState, useCallback } from "react";
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, ActivityIndicator, Switch, Alert } from "react-native";
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, ActivityIndicator, Switch, Alert, Platform } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { colors } from "@/src/api";
-import { Pro, kobo, type ProSummary } from "@/src/services/website";
+import { Pro, Mechanics, kobo, type ProSummary } from "@/src/services/website";
+import { useAuth } from "@/src/context/AuthContext";
 
 /**
  * Pro Home. Uber-Driver-inspired dashboard.
@@ -14,26 +15,48 @@ import { Pro, kobo, type ProSummary } from "@/src/services/website";
  */
 export default function ProHome() {
   const router = useRouter();
+  const { user, refresh } = useAuth();
   const [me, setMe] = useState<ProSummary | null>(null);
   const [todayKobo, setTodayKobo] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [togglingOnline, setTogglingOnline] = useState(false);
+  const [promoting, setPromoting] = useState(false);
+  const [notAProYet, setNotAProYet] = useState(false);
 
   const load = useCallback(async () => {
     try {
       const [m, e] = await Promise.all([Pro.me(), Pro.earnings("today")]);
       setMe(m);
       setTodayKobo(e.total_kobo);
+      setNotAProYet(false);
     } catch (err: any) {
-      // silently degrade; likely no pro row yet
+      // Most common case: this account isn't a mechanic yet. Show the
+      // "Become a Pro" onboarding card rather than an empty dashboard.
+      const status = err?.response?.status;
+      if (status === 404 || status === 403 || user?.role === "customer") {
+        setNotAProYet(true);
+      }
       // eslint-disable-next-line no-console
       console.warn("[ProHome] load", err?.message || err);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [user?.role]);
+
+  async function becomeAPro() {
+    if (promoting) return;
+    setPromoting(true);
+    try {
+      await Mechanics.register({});
+      await refresh();
+      await load();
+    } catch (e: any) {
+      const msg = e?.response?.data?.error || e?.message || "Could not upgrade to a Pro account. Please try again.";
+      if (Platform.OS === "web") window.alert(msg); else Alert.alert("Become a Pro", msg);
+    } finally { setPromoting(false); }
+  }
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
@@ -67,6 +90,48 @@ export default function ProHome() {
   if (loading) {
     return (
       <SafeAreaView style={s.c}><View style={s.center}><ActivityIndicator size="large" color={colors.warning} /></View></SafeAreaView>
+    );
+  }
+
+  // If this account isn't a mechanic yet, show a full-screen "Become a Pro"
+  // onboarding card. This is the default landing for freshly-signed-up
+  // customers on the Pro-first mobile app.
+  if (notAProYet && !me) {
+    return (
+      <SafeAreaView style={s.c} testID="pro-home-onboarding">
+        <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 32, paddingBottom: 40 }}>
+          <View style={s.onbHero}>
+            <Ionicons name="briefcase" size={44} color={colors.warning} />
+            <Text style={s.onbTitle}>Become a Maxton Pro</Text>
+            <Text style={s.onbSub}>Get paid to help stranded drivers across Nigeria — set your own hours, cash out weekly.</Text>
+          </View>
+          <View style={s.onbCard}>
+            {[
+              { icon: "cash-outline" as const, title: "Weekly cashouts", body: "Get paid every Friday, straight to your bank." },
+              { icon: "flash-outline" as const, title: "Live job feed", body: "See rescue jobs near you the moment they're posted." },
+              { icon: "shield-checkmark-outline" as const, title: "You're insured on-job", body: "Full liability coverage while you're online." },
+              { icon: "star-outline" as const, title: "Build your rating", body: "Higher rating → more jobs → more earnings." },
+            ].map((it) => (
+              <View key={it.title} style={s.onbRow}>
+                <View style={s.onbIcon}><Ionicons name={it.icon} size={22} color={colors.warning} /></View>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.onbRowTitle}>{it.title}</Text>
+                  <Text style={s.onbRowBody}>{it.body}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
+          <TouchableOpacity onPress={becomeAPro} disabled={promoting} style={s.onbCta} testID="become-pro-cta">
+            {promoting ? <ActivityIndicator color="#000" /> : (
+              <>
+                <Text style={s.onbCtaTxt}>Start your application</Text>
+                <Ionicons name="arrow-forward" size={18} color="#000" />
+              </>
+            )}
+          </TouchableOpacity>
+          <Text style={s.onbFine}>Takes 3 minutes • KYC review in 24-48 hours • You can go online right after approval</Text>
+        </ScrollView>
+      </SafeAreaView>
     );
   }
 
@@ -158,6 +223,17 @@ export default function ProHome() {
 const s = StyleSheet.create({
   c: { flex: 1, backgroundColor: colors.bg },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  onbHero: { alignItems: "center", paddingTop: 8, paddingBottom: 20 },
+  onbTitle: { color: colors.text, fontSize: 26, fontWeight: "800", marginTop: 12, textAlign: "center" },
+  onbSub: { color: colors.textDim, fontSize: 14, marginTop: 8, textAlign: "center", paddingHorizontal: 8, lineHeight: 20 },
+  onbCard: { backgroundColor: colors.surface, borderRadius: 18, padding: 16, borderWidth: 1, borderColor: colors.border },
+  onbRow: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.05)" },
+  onbIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(245,158,11,0.15)", alignItems: "center", justifyContent: "center" },
+  onbRowTitle: { color: colors.text, fontWeight: "700", fontSize: 15 },
+  onbRowBody: { color: colors.textDim, fontSize: 13, marginTop: 2 },
+  onbCta: { flexDirection: "row", alignItems: "center", justifyContent: "center", backgroundColor: colors.warning, paddingVertical: 16, borderRadius: 100, marginTop: 20, gap: 8 },
+  onbCtaTxt: { color: "#000", fontWeight: "800", fontSize: 16 },
+  onbFine: { color: colors.textDim, fontSize: 11, textAlign: "center", marginTop: 12, paddingHorizontal: 12 },
   hi: { color: colors.text, fontSize: 26, fontWeight: "800" },
   sub: { color: colors.textDim, fontSize: 14, marginTop: 4, marginBottom: 18 },
   hero: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: 18, padding: 18, borderWidth: 1, borderColor: colors.border },

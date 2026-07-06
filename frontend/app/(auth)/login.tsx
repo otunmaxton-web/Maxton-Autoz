@@ -133,7 +133,7 @@ export default function Login() {
             {(["customer", "provider"] as const).map(r => (
               <TouchableOpacity key={r} testID={`role-${r}`} onPress={() => setRole(r)}
                 style={[styles.roleBtn, role === r && styles.roleBtnActive]}>
-                <Text style={[styles.roleText, role === r && { color: colors.onPrimary }]}>{r === "customer" ? "I need help" : "I'm a Pro"}</Text>
+                <Text style={[styles.roleText, role === r && { color: colors.onPrimary }]}>{r === "customer" ? "Customer" : "I'm a Pro"}</Text>
               </TouchableOpacity>
             ))}
           </View>
