@@ -443,40 +443,10 @@ async def me_secure(authorization: Optional[str] = Header(None)):
     return {"user": with_admin_flag(user)}
 
 
-@api.post("/auth/send-otp")
-async def send_otp(body: SendOtpIn):
-    """Send SMS OTP for phone verification. DEV STUB: always returns code 123456."""
-    phone = body.phone.strip()
-    if len(phone) < 7:
-        raise HTTPException(400, "Invalid phone")
-    code = DEV_OTP
-    expires = datetime.now(timezone.utc) + timedelta(minutes=5)
-    await db.otps.update_one(
-        {"phone": phone},
-        {"$set": {"phone": phone, "code": code, "expires_at": expires, "attempts": 0}},
-        upsert=True,
-    )
-    logger.info("[OTP STUB] phone=%s code=%s (SMS skipped — configure Twilio/Termii to enable)", phone, code)
-    return {"ok": True, "dev_code": code, "expires_in_min": 5}
-
-
-@api.post("/auth/verify-otp")
-async def verify_otp(body: VerifyOtpIn):
-    phone = body.phone.strip()
-    rec = await db.otps.find_one({"phone": phone}, {"_id": 0})
-    if not rec:
-        raise HTTPException(400, "No OTP requested for this number")
-    exp = rec.get("expires_at")
-    if isinstance(exp, datetime) and exp.tzinfo is None:
-        exp = exp.replace(tzinfo=timezone.utc)
-    if exp and exp < datetime.now(timezone.utc):
-        raise HTTPException(400, "OTP expired")
-    if (rec.get("code") or "") != body.code.strip():
-        await db.otps.update_one({"phone": phone}, {"$inc": {"attempts": 1}})
-        raise HTTPException(400, "Invalid OTP")
-    await db.otps.delete_one({"phone": phone})
-    await db.users.update_one({"phone": phone}, {"$set": {"phone_verified": True}})
-    return {"ok": True, "verified": True}
+# OTP endpoints removed (2026-07-06). The mobile signup + login flows do not
+# require phone verification anymore; the sole caller of /auth/send-otp and
+# /auth/verify-otp was removed when the FastAPI signup path was retired in
+# Phase 1. The `otps` Mongo collection can be dropped after Session B.2c.
 
 
 @api.post("/auth/forgot-password")
