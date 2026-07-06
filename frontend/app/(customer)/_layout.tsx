@@ -31,21 +31,21 @@ export default function CustomerLayout() {
       }} />
       <Tabs.Screen name="diagnose" options={{ href: null }} />
       <Tabs.Screen name="history" options={{
-        title: "Bookings",
+        title: "Requests",
         tabBarIcon: ({ color, focused }) => (
-          <Ionicons name={focused ? "calendar" : "calendar-outline"} size={22} color={color} />
+          <Ionicons name={focused ? "list" : "list-outline"} size={22} color={color} />
+        ),
+      }} />
+      <Tabs.Screen name="quotes" options={{
+        title: "Quotes",
+        tabBarIcon: ({ color, focused }) => (
+          <Ionicons name={focused ? "document-text" : "document-text-outline"} size={22} color={color} />
         ),
       }} />
       <Tabs.Screen name="vehicles" options={{
         title: "Vehicles",
         tabBarIcon: ({ color, focused }) => (
           <Ionicons name={focused ? "car-sport" : "car-sport-outline"} size={22} color={color} />
-        ),
-      }} />
-      <Tabs.Screen name="messages" options={{
-        title: "Messages",
-        tabBarIcon: ({ color, focused }) => (
-          <Ionicons name={focused ? "chatbubble" : "chatbubble-outline"} size={22} color={color} />
         ),
       }} />
       <Tabs.Screen name="notifications" options={{ href: null }} />

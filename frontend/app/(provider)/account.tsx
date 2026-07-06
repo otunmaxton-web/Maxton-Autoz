@@ -110,8 +110,8 @@ export default function ProviderAccount() {
           <TouchableOpacity testID="goto-messages" onPress={() => router.push("/(provider)/messages" as any)} style={[styles.row, styles.rowDivider]} activeOpacity={0.6}>
             <View style={styles.rowIcon}><Ionicons name="chatbubbles-outline" size={20} color={colors.primary} /></View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.rowText}>Messages</Text>
-              <Text style={styles.rowSub}>Chat with your customers</Text>
+              <Text style={styles.rowText}>Admin messages</Text>
+              <Text style={styles.rowSub}>Support & dispatch conversations</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
           </TouchableOpacity>

@@ -509,6 +509,13 @@ async function blockedDatesHandler(event: HandlerEvent) {
 }
 
 /** GET   /api/pro/messages/threads         → { threads: [{other_user_id, other_name, last_body, last_at, unread}] }
+ *
+ *  Per the Role-Based Dashboard Restructure v2 spec, professionals can only
+ *  chat with admins/dispatchers — customers have no direct messaging. We
+ *  therefore filter the "other side" of every thread down to those roles
+ *  before returning. Legacy customer↔pro rows still exist in the table
+ *  (they were created before the spec change) but they are hidden from the
+ *  Pro UI.
  */
 async function messagesThreadsHandler(event: HandlerEvent) {
   const auth = await requireAuth(event);
@@ -545,6 +552,7 @@ async function messagesThreadsHandler(event: HandlerEvent) {
     FROM latest l
     LEFT JOIN users u ON u.id = l.other_id
     LEFT JOIN unread un ON un.other_id = l.other_id
+    WHERE u.role IN ('admin', 'super_admin', 'dispatcher')
     ORDER BY l.created_at DESC
     LIMIT 50
   `);
@@ -580,13 +588,19 @@ async function messagesHandler(event: HandlerEvent) {
     return jsonResponse(200, { ok: true, messages: rows.rows || rows });
   }
 
-  // POST
+  // POST — enforce Pro↔Admin only (per Role-Based Dashboard Restructure v2).
+  // Direct chat with customer accounts is disabled; message must be to a
+  // user whose role is admin/super_admin/dispatcher.
   const body = JSON.parse(event.body || "{}");
   const to = Number(body.to_user_id || 0);
   const text = String(body.body || "").slice(0, 2000);
   const imageUrl = body.image_url ? String(body.image_url).slice(0, 800) : null;
   const bookingId = body.booking_id ? Number(body.booking_id) : null;
   if (!to || (!text && !imageUrl)) return jsonResponse(400, { ok: false, error: "invalid_payload" });
+  const [target] = await db.select({ role: schema.users.role }).from(schema.users).where(eq(schema.users.id, to)).limit(1);
+  if (!target || !["admin", "super_admin", "dispatcher"].includes(target.role)) {
+    return jsonResponse(403, { ok: false, error: "messaging_restricted_to_admin" });
+  }
   const [row] = await db.insert(schema.professionalMessages).values({
     fromUserId: userId,
     toUserId: to,

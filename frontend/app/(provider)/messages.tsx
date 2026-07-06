@@ -87,8 +87,8 @@ export default function Messages() {
         {threads.length === 0 ? (
           <View style={s.emptyBox}>
             <Ionicons name="chatbubbles-outline" color={colors.textDim} size={48} />
-            <Text style={{ color: colors.text, fontWeight: "700", marginTop: 12 }}>No conversations yet</Text>
-            <Text style={{ color: colors.textDim, marginTop: 4, textAlign: "center" }}>Customers will start chatting once you accept their jobs.</Text>
+            <Text style={{ color: colors.text, fontWeight: "700", marginTop: 12 }}>No admin messages yet</Text>
+            <Text style={{ color: colors.textDim, marginTop: 4, textAlign: "center" }}>Support / dispatch will reach out here when you need info about a job, verification, or payouts.</Text>
           </View>
         ) : (
           <FlatList
