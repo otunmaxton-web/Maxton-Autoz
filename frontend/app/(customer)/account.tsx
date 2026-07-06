@@ -7,14 +7,14 @@ import { useAuth } from "@/src/context/AuthContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import type { ThemeMode } from "@/src/theme/palette";
 import { colors } from "@/src/api";
-import { Auth } from "@/src/services/website";
+import { Auth, Mechanics } from "@/src/services/website";
 
 // Prod domain. Keep in sync with EAS builds — this is the URL surfaced under
 // "Visit maxtonautoz.com" and used as the fallback website link.
 const WEBSITE_URL = "https://maxtonautoz.com";
 
 export default function Account() {
-  const { user, signOut } = useAuth();
+  const { user, signOut, refresh } = useAuth();
   const router = useRouter();
   const { mode, setMode } = useTheme();
 
@@ -23,6 +23,7 @@ export default function Account() {
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [promoting, setPromoting] = useState(false);
 
   const onSwitchTheme = async (next: ThemeMode) => {
     if (next === mode) return;
@@ -91,7 +92,7 @@ export default function Account() {
           { id: "history", label: "📋 Service History", path: "/(customer)/history", show: true },
           { id: "max", label: "💬 Chat with Max (24/7 Support)", path: "/max", show: true },
           { id: "diagnose", label: "🤖 AI Mechanic", path: "/(customer)/diagnose", show: true },
-          { id: "become-pro", label: "💼 Become a Pro (earn with Maxton)", path: "/(provider)", show: true },
+          { id: "become-pro", label: promoting ? "💼 Switching…" : "💼 Become a Pro (earn with Maxton)", path: "/(provider)", show: true },
           { id: "share", label: "📲 Share App / QR Code", path: "/share", show: true },
           { id: "dashboard", label: "🛡 Admin Console", path: "/admin-console", show: !!user?.is_admin },
         ].filter(it => it.show).map(it => (
@@ -99,12 +100,27 @@ export default function Account() {
             key={it.id}
             testID={`acct-${it.id}`}
             style={styles.row}
-            onPress={() => {
-              // The "Become a Pro" tile switches into a completely separate
-              // tab group (/(provider)). Use replace(), not push(), so the
-              // customer tab bar is unmounted and the pro tab bar takes over.
+            disabled={it.id === "become-pro" && promoting}
+            onPress={async () => {
+              // "Become a Pro" promotes the current user to role=mechanic on the
+              // backend, refreshes the local auth state so /app/index.tsx picks
+              // up the new role, then swaps into the (provider) tab group via
+              // router.replace() -- fully unmounting the customer surface so
+              // the user only ever sees the Pro dashboard from here on.
               if (it.id === "become-pro") {
-                router.replace(it.path as any);
+                if (promoting) return;
+                setPromoting(true);
+                try {
+                  await Mechanics.register({});
+                  await refresh();
+                  router.replace(it.path as any);
+                } catch (e: any) {
+                  const msg = e?.response?.data?.error || e?.message || "Could not upgrade to a Pro account. Please try again.";
+                  if (Platform.OS === "web") window.alert(msg);
+                  else Alert.alert("Become a Pro", msg);
+                } finally {
+                  setPromoting(false);
+                }
               } else {
                 router.push(it.path as any);
               }

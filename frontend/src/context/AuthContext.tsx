@@ -10,7 +10,7 @@
  * through the website's auth flow.
  */
 import { createContext, useContext, useEffect, useState, ReactNode, useCallback } from "react";
-import { Auth, clearTokens, getAccessToken, setTokens, type WebUser } from "@/src/services/website";
+import { Auth, Mechanics, clearTokens, getAccessToken, setTokens, type WebUser } from "@/src/services/website";
 import { track, FirebaseEvents } from "@/src/analytics";
 
 // We keep the legacy "customer" / "provider" role naming where mobile UI
@@ -100,7 +100,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       phone: data.phone,
     });
     await setTokens(res.access_token, res.refresh_token);
-    setUser(mapWebUser(res.user));
+
+    // If the user signed up as a Service Pro, immediately flip their role
+    // to "mechanic" on the backend. This creates a pending professional row
+    // so /app/index.tsx routes them into the (provider) tab group on the
+    // very next screen -- NOT the customer home. We then re-fetch /me so
+    // the local user state reflects the new role.
+    if (data.role === "provider") {
+      try {
+        await Mechanics.register({});
+        const me = await Auth.me();
+        setUser(mapWebUser(me));
+      } catch (err) {
+        // If the promotion fails (e.g. network flake), still let them into
+        // the customer surface -- they can retry from Profile -> Become a Pro.
+        // eslint-disable-next-line no-console
+        console.warn("[signUp] pro promotion failed, falling back to customer role", err);
+        setUser(mapWebUser(res.user));
+      }
+    } else {
+      setUser(mapWebUser(res.user));
+    }
     track(FirebaseEvents.SIGNUP, { method: "email", role: data.role });
   };
 
