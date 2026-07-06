@@ -8,10 +8,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/src/context/AuthContext";
 import { colors, gradients } from "@/src/api";
 import { LinearGradient } from "expo-linear-gradient";
+import { Mechanics } from "@/src/services/website";
 
 export default function Login() {
   const router = useRouter();
-  const { signIn, signInGoogle } = useAuth();
+  const { signIn, signInGoogle, refresh } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPwd, setShowPwd] = useState(false);
@@ -77,6 +78,25 @@ export default function Login() {
     setBusy(true);
     try {
       await signIn(cleanEmail, password);
+      // Honor the "I'm a Pro" toggle at login. If the user selected Pro but
+      // their backend role isn't already mechanic/admin, promote them to
+      // mechanic (idempotent) and refresh /me so /app/index.tsx routes them
+      // into the (provider) tab group instead of the customer home.
+      if (role === "provider") {
+        try {
+          await Mechanics.register({});
+          await refresh();
+        } catch (promoteErr: any) {
+          // Non-fatal — fall through to normal routing. Surface the reason so
+          // the user knows why they landed on the customer surface.
+          // eslint-disable-next-line no-console
+          console.warn("[Login] pro promotion failed", promoteErr);
+          Alert.alert(
+            "Couldn't switch to Pro",
+            "Signed in as a customer for now. Try again from Profile → Become a Pro.",
+          );
+        }
+      }
       router.replace("/");
     } catch (e: any) {
       const status = e?.response?.status;
