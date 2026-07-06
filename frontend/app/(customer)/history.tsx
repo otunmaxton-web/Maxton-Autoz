@@ -178,21 +178,11 @@ export default function History() {
               <TouchableOpacity
                 key={b.booking_id}
                 testID={`history-${b.booking_id}`}
-                onPress={() => {
-                  // Web-sourced bookings → new website-backed tracker (Postgres +
-                  // /api/bookings/:id/track). FastAPI-sourced bookings → legacy
-                  // rescue-dispatcher tracker.
-                  if (b.source === "website") {
-                    router.push({ pathname: "/(customer)/tracking/[id]", params: { id: b.booking_id } });
-                  } else {
-                    router.push({ pathname: "/(customer)/tracking", params: { bookingId: b.booking_id } });
-                  }
-                }}
+                onPress={() => { /* Tracking removed. Booking rows are display-only. */ }}
                 style={[styles.row, i !== filtered.length - 1 && styles.rowDivider]}
-                activeOpacity={0.55}
-                accessibilityRole="button"
+                activeOpacity={1}
+                accessibilityRole="summary"
                 accessibilityLabel={`Booking ${b.service_name}, status ${statusLabel(b.status).toLowerCase()}${b.price ? `, ${formatPrice(b.price)}` : ""}`}
-                accessibilityHint="Opens live tracking for this booking"
               >
                 <View style={styles.rowIcon}>
                   <Ionicons name="receipt-outline" size={20} color={colors.primary} />

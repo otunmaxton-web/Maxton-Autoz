@@ -237,16 +237,13 @@ export default function Home() {
           </TouchableOpacity>
         </SafeAreaView>
 
-        {/* ── 2. Active booking strip ──────────────────────────────────── */}
+        {/* ── 2. Active booking strip (display-only; tracking removed) ─── */}
         {active && (
-          <TouchableOpacity
-            onPress={() => router.push({ pathname: "/(customer)/tracking", params: { bookingId: active.booking_id } })}
+          <View
             style={styles.activeStrip}
-            activeOpacity={0.85}
             testID="active-tracking"
-            accessibilityRole="button"
+            accessibilityRole="summary"
             accessibilityLabel={`Live booking: ${active.service_name || "Service in progress"}`}
-            accessibilityHint="Opens live tracking for your active service"
           >
             <View style={styles.activeIcon}>
               <Ionicons name="navigate" size={18} color={T.navy} />
@@ -261,7 +258,7 @@ export default function Home() {
               </Text>
             </View>
             <View style={styles.livePill}><Text style={styles.livePillText}>LIVE</Text></View>
-          </TouchableOpacity>
+          </View>
         )}
 
         {/* ── 3. Vehicle health quick-glance ───────────────────────────── */}

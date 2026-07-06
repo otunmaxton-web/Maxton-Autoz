@@ -97,8 +97,7 @@ export default function Notifications() {
         title,
         body,
         time: relTime(b.created_at),
-        onPress: () =>
-          router.push({ pathname: "/(customer)/tracking", params: { bookingId: b.booking_id } }),
+        onPress: () => { /* Tracking removed; notifications are display-only now. */ },
       };
     });
   }, [bookings, router]);

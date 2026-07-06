@@ -379,7 +379,14 @@ export default function Booking() {
       if (legacyRes.status === "fulfilled") {
         const res: any = legacyRes.value;
         track(FirebaseEvents.BOOKING_CREATED, { booking_id: res.data.booking_id, service_id: serviceId, sub_service_id: selectedSub, price_kobo: res.data.price, emergency: emergency === "1" });
-        router.replace({ pathname: "/(customer)/tracking", params: { bookingId: res.data.booking_id } });
+        // Tracking removed — send the customer to their booking history instead.
+        setFeedback({
+          kind: "success",
+          title: "Booking confirmed",
+          message: `Your ${serviceLabel} request has been received. We'll reach out shortly.`,
+          primary: { label: "View history", onPress: () => { dismissFeedback(); router.replace("/(customer)/history"); } },
+          secondary: { label: "Book another", onPress: dismissFeedback },
+        });
       } else if (netlifyRes.status === "fulfilled") {
         const id = (netlifyRes.value as any)?.data?.id || "pending";
         track(FirebaseEvents.BOOKING_CREATED, { booking_id: id, service_id: serviceId, sub_service_id: selectedSub, price_kobo: 0, emergency: emergency === "1" });
