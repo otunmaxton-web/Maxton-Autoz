@@ -41,12 +41,7 @@ export default function CustomerLayout() {
           <Ionicons name={focused ? "calendar" : "calendar-outline"} size={22} color={color} />
         ),
       }} />
-      <Tabs.Screen name="notifications" options={{
-        title: "Inbox",
-        tabBarIcon: ({ color, focused }) => (
-          <Ionicons name={focused ? "notifications" : "notifications-outline"} size={22} color={color} />
-        ),
-      }} />
+      <Tabs.Screen name="notifications" options={{ href: null }} />
       <Tabs.Screen name="account" options={{
         title: "Profile",
         tabBarIcon: ({ color, focused }) => (
