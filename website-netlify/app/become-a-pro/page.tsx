@@ -113,9 +113,12 @@ export default function BecomeAProPage() {
               Download the Maxton app, toggle to <b>I&rsquo;m a Pro</b> on the sign-up screen, and upload your documents. We&rsquo;ll verify within 24 hours.
             </p>
             <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
-              <Link href="/#download" className="btn-light">
-                Download the app
+              <Link href="/become-a-pro/apply" className="btn-light">
+                Start application
                 <ArrowRight size={16} />
+              </Link>
+              <Link href="/#download" className="btn-outline-light">
+                Download the app
               </Link>
               <Link href="/contact" className="btn-outline-light">
                 Talk to partner team

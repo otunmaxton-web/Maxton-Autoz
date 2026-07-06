@@ -482,6 +482,76 @@ export type Booking = {
 };
 export type BookingInput = Omit<Booking, "id" | "status" | "created_at" | "is_owned">;
 
+
+/* ═══════════════════════════════════════════════════════════════
+ * Professional ("I'm A Pro") API — /api/pro/*
+ * ═══════════════════════════════════════════════════════════════ */
+
+export type ProSummary = {
+  ok: boolean;
+  pro: {
+    mechanic_id: number; user_id: number; name: string; email: string; phone: string;
+    status: "pending" | "approved" | "rejected" | "suspended";
+    online: boolean; lat: string | null; lng: string | null;
+    specialties: string[]; last_seen_at: string | null;
+  };
+  profile: any;
+  wallet: { available_kobo: number; pending_kobo: number; lifetime_kobo: number; tips_kobo: number } | null;
+  documents: Array<{ id: number; doc_type: string; status: string; review_note: string; uploaded_at: string }>;
+  stats: {
+    jobs_completed: number; jobs_offered: number; jobs_accepted: number;
+    jobs_declined: number; jobs_cancelled: number;
+    avg_rating: number; rating_count: number; acceptance_rate: number;
+  };
+};
+
+export type ProJob = {
+  job_id: number; booking_id: number; status: string;
+  offered_at: string; accepted_at: string | null; started_at: string | null; completed_at: string | null;
+  price_paid_kobo: number | null; notes: string;
+  customer_name: string; customer_phone: string;
+  service: string; vehicle_make: string; vehicle_model: string; vehicle_year: string;
+  lat: string | null; lng: string | null; address: string | null; location: string; booking_notes: string;
+  price_kobo: number | null; expected_payout_kobo: number; platform_fee_kobo: number;
+};
+
+export const Pro = {
+  async me(): Promise<ProSummary> {
+    const r = await websiteApi.get<ProSummary>("/pro/me");
+    return r.data;
+  },
+  async saveOnboarding(patch: Record<string, any>): Promise<void> {
+    await websiteApi.post("/pro/onboarding", patch);
+  },
+  async uploadDocument(docType: string, dataUrl: string): Promise<{ document_id: number }> {
+    const r = await websiteApi.post<{ ok: true; document_id: number }>("/pro/documents", { doc_type: docType, data_url: dataUrl });
+    return { document_id: r.data.document_id };
+  },
+  async setAvailability(online: boolean, lat?: number, lng?: number): Promise<void> {
+    await websiteApi.post("/pro/availability", { online, lat, lng });
+  },
+  async jobs(status?: string): Promise<ProJob[]> {
+    const r = await websiteApi.get<{ ok: true; jobs: ProJob[] }>("/pro/jobs", { params: status ? { status } : {} });
+    return r.data.jobs;
+  },
+  async jobAction(jobId: number, action: "accept" | "decline" | "en_route" | "arrived" | "start" | "complete" | "cancel", reason?: string): Promise<{ status: string }> {
+    const r = await websiteApi.post<{ ok: true; status: string }>(`/pro/jobs/${jobId}/action`, { action, reason });
+    return { status: r.data.status };
+  },
+  async earnings(period: "today" | "week" | "month" | "lifetime" = "today"): Promise<{ total_kobo: number; txns: any[]; daily: Record<string, number> }> {
+    const r = await websiteApi.get<{ ok: true; total_kobo: number; txns: any[]; daily: Record<string, number> }>("/pro/earnings", { params: { period } });
+    return { total_kobo: r.data.total_kobo, txns: r.data.txns, daily: r.data.daily };
+  },
+  async wallet(): Promise<{ wallet: any; txns: any[] }> {
+    const r = await websiteApi.get<{ ok: true; wallet: any; txns: any[] }>("/pro/wallet");
+    return { wallet: r.data.wallet, txns: r.data.txns };
+  },
+};
+
+export function kobo(n: number | null | undefined): string {
+  return `₦${((Number(n || 0)) / 100).toLocaleString("en-NG", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+}
+
 export type Quote = {
   id: string; service: string; vehicle: string; description: string;
   photo_count: number; status: string; created_at: string; is_owned: boolean;

@@ -2,6 +2,7 @@ import { Tabs } from "expo-router";
 import { colors } from "@/src/api";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Platform } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 
 export default function ProviderLayout() {
   const insets = useSafeAreaInsets();
@@ -18,11 +19,28 @@ export default function ProviderLayout() {
       },
       tabBarActiveTintColor: colors.warning,
       tabBarInactiveTintColor: colors.textDim,
-      tabBarLabelStyle: { fontSize: 11, fontWeight: "700", letterSpacing: 0.5 },
+      tabBarLabelStyle: { fontSize: 10, fontWeight: "700", letterSpacing: 0.4 },
     }}>
-      <Tabs.Screen name="jobs" options={{ title: "JOBS" }} />
-      <Tabs.Screen name="earnings" options={{ title: "EARNINGS" }} />
-      <Tabs.Screen name="account" options={{ title: "ACCOUNT" }} />
+      <Tabs.Screen name="index" options={{
+        title: "HOME",
+        tabBarIcon: ({ color, size }) => <Ionicons name="home" size={size - 4} color={color} />,
+      }} />
+      <Tabs.Screen name="jobs" options={{
+        title: "JOBS",
+        tabBarIcon: ({ color, size }) => <Ionicons name="list" size={size - 4} color={color} />,
+      }} />
+      <Tabs.Screen name="earnings" options={{
+        title: "EARNINGS",
+        tabBarIcon: ({ color, size }) => <Ionicons name="trending-up" size={size - 4} color={color} />,
+      }} />
+      <Tabs.Screen name="wallet" options={{
+        title: "WALLET",
+        tabBarIcon: ({ color, size }) => <Ionicons name="wallet" size={size - 4} color={color} />,
+      }} />
+      <Tabs.Screen name="account" options={{
+        title: "PROFILE",
+        tabBarIcon: ({ color, size }) => <Ionicons name="person" size={size - 4} color={color} />,
+      }} />
       <Tabs.Screen name="verification" options={{ href: null }} />
     </Tabs>
   );

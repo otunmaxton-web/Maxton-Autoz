@@ -2,12 +2,13 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { LayoutDashboard, Users, Calendar, ClipboardList, ChevronLeft, Shield, LogOut, Trash2 } from "lucide-react";
+import { LayoutDashboard, Users, Calendar, ClipboardList, ChevronLeft, Shield, LogOut, Trash2, Briefcase } from "lucide-react";
 import { useAuth } from "@/lib/authContext";
 
 const LINKS = [
   { href: "/admin", label: "Overview", Icon: LayoutDashboard },
   { href: "/admin/users", label: "Users", Icon: Users },
+  { href: "/admin/professionals", label: "Pros", Icon: Briefcase },
   { href: "/admin/bookings", label: "Bookings", Icon: Calendar },
   { href: "/admin/quotes", label: "Quotes", Icon: ClipboardList },
   { href: "/admin/deletion-requests", label: "Deletions", Icon: Trash2 },

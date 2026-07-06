@@ -416,3 +416,156 @@ export const accountDeletionRequests = pgTable(
     byEmail: index("acct_del_email_idx").on(t.email),
   }),
 );
+
+
+/* ─────────────────────────────────────────────────────────────
+ * Professional ("I'm A Pro") tables — Phase 1 & 2 (June-July 2026)
+ *
+ * Design notes:
+ *   - Mechanics already exists (id, userId, status, online, lat/lng, docs jsonb).
+ *   - We ADD wallet + txn + rating + withdrawal + structured documents tables.
+ *   - `professional_documents` supersedes the loose `mechanics.docs` jsonb —
+ *     `mechanics.docs` remains for backwards-compat but the review center
+ *     reads/writes `professional_documents`.
+ *   - All money is stored in kobo (integer). 15% platform fee is applied at
+ *     transaction-creation time (see /api/pro/jobs/:id/status handler).
+ * ───────────────────────────────────────────────────────────── */
+
+/**
+ * Wallet balances per pro. One-row-per-mechanic. Read-mostly; write only
+ * through the txn ledger so we never lose an audit trail.
+ */
+export const professionalWallets = pgTable(
+  "professional_wallets",
+  {
+    id: serial().primaryKey(),
+    mechanicId: integer("mechanic_id").notNull().unique(),
+    /** Withdrawable now. */
+    availableKobo: bigint("available_kobo", { mode: "number" }).notNull().default(0),
+    /** In escrow (job accepted, not yet completed). */
+    pendingKobo: bigint("pending_kobo", { mode: "number" }).notNull().default(0),
+    /** Never decreases. Includes tips. */
+    lifetimeKobo: bigint("lifetime_kobo", { mode: "number" }).notNull().default(0),
+    tipsKobo: bigint("tips_kobo", { mode: "number" }).notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+);
+
+/**
+ * Immutable ledger of every wallet movement. NEVER update or delete rows
+ * here — only insert. Reversals are new rows with negative amounts.
+ */
+export const professionalTransactions = pgTable(
+  "professional_transactions",
+  {
+    id: serial().primaryKey(),
+    mechanicId: integer("mechanic_id").notNull(),
+    jobId: integer("job_id"),
+    /** payout | tip | bonus | adjustment | withdrawal | reversal */
+    type: text().notNull(),
+    amountKobo: bigint("amount_kobo", { mode: "number" }).notNull(),
+    description: text().notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    byMechanic: index("pro_txn_mechanic_idx").on(t.mechanicId, t.createdAt),
+  }),
+);
+
+/** Structured KYC documents (Phase 2). One row per document per pro. */
+export const professionalDocuments = pgTable(
+  "professional_documents",
+  {
+    id: serial().primaryKey(),
+    mechanicId: integer("mechanic_id").notNull(),
+    /** nin | drivers_license | proof_of_address | passport_photo | professional_id */
+    docType: text("doc_type").notNull(),
+    /** Base64 data URL OR external URL (Cloudinary etc.) when Phase 2b lands. */
+    dataUrl: text("data_url").notNull().default(""),
+    /** pending | approved | rejected */
+    status: text().notNull().default("pending"),
+    reviewNote: text("review_note").notNull().default(""),
+    reviewedByUserId: integer("reviewed_by_user_id"),
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true }).notNull().defaultNow(),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  },
+  (t) => ({
+    byMechanic: index("pro_docs_mechanic_idx").on(t.mechanicId, t.docType),
+    byStatus: index("pro_docs_status_idx").on(t.status),
+  }),
+);
+
+/** Customer star ratings for completed jobs. Immutable once written. */
+export const professionalRatings = pgTable(
+  "professional_ratings",
+  {
+    id: serial().primaryKey(),
+    mechanicId: integer("mechanic_id").notNull(),
+    jobId: integer("job_id").notNull(),
+    customerUserId: integer("customer_user_id"),
+    stars: integer().notNull(),
+    review: text().notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    byMechanic: index("pro_ratings_mechanic_idx").on(t.mechanicId, t.createdAt),
+    byJob: index("pro_ratings_job_idx").on(t.jobId),
+  }),
+);
+
+/**
+ * Cashout requests. Rendered in admin queue; Paystack transfer wiring lands
+ * in Phase 4. Statuses: pending | approved | paid | rejected.
+ */
+export const professionalWithdrawals = pgTable(
+  "professional_withdrawals",
+  {
+    id: serial().primaryKey(),
+    mechanicId: integer("mechanic_id").notNull(),
+    amountKobo: bigint("amount_kobo", { mode: "number" }).notNull(),
+    feeKobo: bigint("fee_kobo", { mode: "number" }).notNull().default(0),
+    /** paystack | flutterwave | bank_transfer */
+    method: text().notNull().default("bank_transfer"),
+    /** Snapshot of the pro's bank details at request time. */
+    bankName: text("bank_name").notNull().default(""),
+    accountNumber: text("account_number").notNull().default(""),
+    accountName: text("account_name").notNull().default(""),
+    status: text().notNull().default("pending"),
+    adminNote: text("admin_note").notNull().default(""),
+    resolvedByUserId: integer("resolved_by_user_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  },
+  (t) => ({
+    byMechanic: index("pro_withdrawal_mechanic_idx").on(t.mechanicId, t.createdAt),
+    byStatus: index("pro_withdrawal_status_idx").on(t.status, t.createdAt),
+  }),
+);
+
+/**
+ * Extended pro profile — captures the onboarding form fields that don't
+ * belong on `users` or `mechanics`. Nullable so partial-onboarding pros
+ * can be resumed.
+ */
+export const professionalProfiles = pgTable(
+  "professional_profiles",
+  {
+    id: serial().primaryKey(),
+    mechanicId: integer("mechanic_id").notNull().unique(),
+    address: text().notNull().default(""),
+    city: text().notNull().default(""),
+    state: text().notNull().default(""),
+    /** mobile_mechanic | tow_operator | battery | lockout | fuel | inspection */
+    category: text().notNull().default(""),
+    bankName: text("bank_name").notNull().default(""),
+    accountNumber: text("account_number").notNull().default(""),
+    accountName: text("account_name").notNull().default(""),
+    emergencyContactName: text("emergency_contact_name").notNull().default(""),
+    emergencyContactPhone: text("emergency_contact_phone").notNull().default(""),
+    /** step 1..6, 0 = not-started, 6 = complete-and-submitted-for-review */
+    onboardingStep: integer("onboarding_step").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+);

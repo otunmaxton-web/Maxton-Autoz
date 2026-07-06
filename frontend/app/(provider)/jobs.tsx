@@ -1,359 +1,180 @@
-import { useEffect, useState, useCallback, useMemo } from "react";
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet, RefreshControl, ActivityIndicator, Switch, Alert } from "react-native";
-import { useRouter } from "expo-router";
+import { useCallback, useState } from "react";
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, RefreshControl, ActivityIndicator, Alert, Linking } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { colors, formatPrice } from "@/src/api";
-import { useAuth } from "@/src/context/AuthContext";
-import { Jobs, Mechanics, type MechanicJob, type JobsEarnings } from "@/src/services/website";
+import { colors } from "@/src/api";
+import { Pro, kobo, type ProJob } from "@/src/services/website";
 
-/* ── 2026-Q3: this screen is fully Postgres-backed.
- *    Old FastAPI/Mongo `/provider/*` endpoints are deprecated.
- *
- *    Job statuses (Postgres): offered → accepted → started → completed
- *    Old → new mapping in UI:
- *      "Incoming"  = jobs in `offered`
- *      "In progress" = jobs in `accepted` | `en_route` | `started`
- *      "Completed today" = jobs in `completed` from today
- */
-function greeting() {
-  const h = new Date().getHours();
-  if (h < 12) return "Good morning";
-  if (h < 18) return "Good afternoon";
-  return "Good evening";
-}
+const STATUS_STYLE: Record<string, { bg: string; fg: string; label: string }> = {
+  offered: { bg: "#fef3c7", fg: "#92400e", label: "NEW" },
+  accepted: { bg: "#dbeafe", fg: "#1e40af", label: "ACCEPTED" },
+  en_route: { bg: "#e0e7ff", fg: "#3730a3", label: "EN ROUTE" },
+  arrived: { bg: "#ede9fe", fg: "#5b21b6", label: "ARRIVED" },
+  started: { bg: "#dcfce7", fg: "#14532d", label: "WORKING" },
+  completed: { bg: "#d1fae5", fg: "#065f46", label: "DONE" },
+  declined: { bg: "#fee2e2", fg: "#991b1b", label: "DECLINED" },
+  cancelled: { bg: "#f3f4f6", fg: "#4b5563", label: "CANCELLED" },
+};
 
-export default function ProviderJobs() {
-  const router = useRouter();
-  const { user, refresh } = useAuth();
-  const [online, setOnline] = useState<boolean>(false);
-  const [jobs, setJobs] = useState<MechanicJob[]>([]);
-  const [earnings, setEarnings] = useState<JobsEarnings | null>(null);
+export default function ProJobs() {
+  const [jobs, setJobs] = useState<ProJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [tab, setTab] = useState<"jobs" | "earnings">("jobs");
-  const [open, setOpen] = useState<Record<string, boolean>>({ incoming: true, active: true, today: true });
+  const [actingId, setActingId] = useState<number | null>(null);
+  const [filter, setFilter] = useState<string>("active");
 
   const load = useCallback(async () => {
     try {
-      const [j, e, me] = await Promise.all([
-        Jobs.mine().catch(() => [] as MechanicJob[]),
-        Jobs.earnings().catch(() => null),
-        Mechanics.me().catch(() => null),
-      ]);
-      setJobs(j);
-      setEarnings(e);
-      if (me) setOnline(!!me.online);
+      const rows = await Pro.jobs();
+      setJobs(rows);
+    } catch (e: any) {
+      // eslint-disable-next-line no-console
+      console.warn("[ProJobs] load", e?.message || e);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   }, []);
-  useEffect(() => { load(); }, [load]);
 
-  const toggle = async (v: boolean) => {
-    setOnline(v);
-    try { await Mechanics.updateLocation({ online: v }); } catch {}
-    refresh();
-  };
+  useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  const act = async (jobId: string, action: "accept" | "decline" | "start" | "complete", price?: number) => {
+  const act = async (job: ProJob, action: "accept" | "decline" | "en_route" | "arrived" | "start" | "complete" | "cancel") => {
+    if (action === "decline" || action === "cancel") {
+      // Confirm before destructive.
+      // eslint-disable-next-line no-alert
+      const ok = typeof window !== "undefined" ? window.confirm(`${action === "decline" ? "Decline" : "Cancel"} job #${job.job_id}?`) : true;
+      if (!ok) return;
+    }
+    setActingId(job.job_id);
     try {
-      await Jobs.action(Number(jobId), action, action === "complete" && price ? { price_paid_kobo: price } : undefined);
-      load();
+      const r = await Pro.jobAction(job.job_id, action);
+      Alert.alert("Updated", `Job status: ${r.status}`);
+      await load();
     } catch (e: any) {
-      Alert.alert("Error", e?.response?.data?.error || "Failed");
+      Alert.alert("Error", e?.response?.data?.error || "Failed to update job");
+    } finally {
+      setActingId(null);
     }
   };
 
-  // Buckets
-  const incoming = useMemo(() => jobs.filter((j) => j.status === "offered"), [jobs]);
-  const active = useMemo(() => jobs.filter((j) => ["accepted", "en_route", "started"].includes(j.status)), [jobs]);
-  const todayCompleted = useMemo(() => {
-    // Use earnings.jobs_today when available; otherwise fall back to date filter.
-    const completed = jobs.filter((j) => j.status === "completed");
-    if (!completed.length) return [] as MechanicJob[];
-    const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);
-    return completed.filter((j) => j.completed_at && new Date(j.completed_at) >= startOfDay);
-  }, [jobs]);
+  const filtered = jobs.filter((j) => {
+    if (filter === "active") return ["offered", "accepted", "en_route", "arrived", "started"].includes(j.status);
+    if (filter === "completed") return j.status === "completed";
+    return true;
+  });
 
-  const firstName = (user?.name || "Driver").split(" ")[0];
-  const totalToday = earnings?.today_kobo ?? todayCompleted.reduce((s, j) => s + (j.price_paid_kobo || 0), 0);
-  const totalAll = earnings?.total_kobo ?? 0;
-  const jobsCompleted = earnings?.jobs_completed ?? todayCompleted.length;
-
-  const toggleSection = (k: string) => setOpen((o) => ({ ...o, [k]: !o[k] }));
+  if (loading) return <SafeAreaView style={s.c}><View style={s.center}><ActivityIndicator color={colors.warning} /></View></SafeAreaView>;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }} testID="provider-jobs">
-      {/* Hero header */}
-      <SafeAreaView edges={["top"]} style={styles.hero}>
-        <View style={styles.heroTop}>
-          <View style={styles.brandWrap}>
-            <View style={styles.brandCircle}><Text style={styles.brandLetter}>{firstName.charAt(0).toUpperCase()}</Text></View>
-          </View>
-          <View style={styles.availPill}>
-            <Text style={[styles.availText, { color: online ? "#7DF7A8" : "rgba(255,255,255,0.7)" }]}>
-              {online ? "● Available" : "● Offline"}
-            </Text>
-            <Switch
-              testID="availability-toggle"
-              value={online}
-              onValueChange={toggle}
-              trackColor={{ true: colors.success, false: "rgba(255,255,255,0.25)" }}
-              thumbColor="#fff"
-              accessibilityLabel={online ? "Go offline" : "Go online"}
-            />
-          </View>
+    <SafeAreaView style={s.c} testID="pro-jobs">
+      <View style={s.header}>
+        <Text style={s.h1}>Jobs</Text>
+        <View style={s.filterRow}>
+          {["active", "completed", "all"].map(f => (
+            <TouchableOpacity key={f} testID={`pro-jobs-filter-${f}`} onPress={() => setFilter(f)} style={[s.filterBtn, filter === f && s.filterBtnActive]}>
+              <Text style={[s.filterText, filter === f && { color: "#fff" }]}>{f.toUpperCase()}</Text>
+            </TouchableOpacity>
+          ))}
         </View>
-        <Text style={styles.greeting}>{greeting()}, {firstName}</Text>
-        <Text style={styles.heroSub}>{online ? "You're live · matching jobs in real time" : "Go online to start receiving jobs"}</Text>
-      </SafeAreaView>
+      </View>
 
-      <ScrollView
-        style={{ flex: 1, marginTop: -28 }}
-        contentContainerStyle={{ paddingBottom: 40 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.textDim} />}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Today snapshot card */}
-        <View style={styles.alertWrap}>
-          <View style={styles.snapshotCard}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.snapshotLabel}>EARNINGS TODAY</Text>
-              <Text style={styles.snapshotValue}>{formatPrice(totalToday)}</Text>
-            </View>
-            <View style={styles.snapshotDivider} />
-            <View style={{ flex: 1, alignItems: "flex-end" }}>
-              <Text style={styles.snapshotLabel}>JOBS DONE</Text>
-              <Text style={styles.snapshotValue}>{jobsCompleted}</Text>
-            </View>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.warning} />}>
+        {filtered.length === 0 ? (
+          <View style={s.empty}>
+            <Ionicons name="clipboard-outline" size={44} color={colors.textDim} />
+            <Text style={s.emptyText}>No {filter === "all" ? "" : filter + " "}jobs yet.</Text>
+            <Text style={s.emptySub}>Go online from the Home tab to start receiving requests.</Text>
           </View>
-        </View>
+        ) : filtered.map((job) => {
+          const st = STATUS_STYLE[job.status] || STATUS_STYLE.offered;
+          return (
+            <View key={job.job_id} style={s.card} testID={`pro-job-${job.job_id}`}>
+              <View style={s.cardHead}>
+                <Text style={s.jobId}>#{job.job_id}</Text>
+                <View style={[s.pill, { backgroundColor: st.bg }]}>
+                  <Text style={[s.pillText, { color: st.fg }]}>{st.label}</Text>
+                </View>
+              </View>
+              <Text style={s.custName}>{job.customer_name || "Customer"}</Text>
+              <View style={s.row}><Ionicons name="call-outline" size={13} color={colors.textDim} /><Text style={s.rowText}>{job.customer_phone || "—"}</Text></View>
+              <View style={s.row}><Ionicons name="car-outline" size={13} color={colors.textDim} /><Text style={s.rowText}>{[job.vehicle_year, job.vehicle_make, job.vehicle_model].filter(Boolean).join(" ")} · {job.service}</Text></View>
+              <View style={s.row}><Ionicons name="location-outline" size={13} color={colors.textDim} /><Text style={s.rowText} numberOfLines={2}>{job.address || job.location || "No location"}</Text></View>
+              {job.booking_notes ? <Text style={s.notes}>“{job.booking_notes}”</Text> : null}
 
-        {/* Tabs */}
-        <View style={styles.tabWrap}>
-          <TouchableOpacity testID="tab-jobs" onPress={() => setTab("jobs")} style={styles.tabBtn} accessibilityRole="tab" accessibilityState={{ selected: tab === "jobs" }}>
-            <Text style={[styles.tabText, tab === "jobs" && styles.tabTextActive]}>My jobs</Text>
-            <View style={[styles.tabUnderline, tab === "jobs" && styles.tabUnderlineActive]} />
-          </TouchableOpacity>
-          <TouchableOpacity testID="tab-earnings" onPress={() => setTab("earnings")} style={styles.tabBtn} accessibilityRole="tab" accessibilityState={{ selected: tab === "earnings" }}>
-            <Text style={[styles.tabText, tab === "earnings" && styles.tabTextActive]}>Earnings</Text>
-            <View style={[styles.tabUnderline, tab === "earnings" && styles.tabUnderlineActive]} />
-          </TouchableOpacity>
-        </View>
+              <View style={s.priceRow}>
+                <View>
+                  <Text style={s.priceLabel}>YOUR PAYOUT</Text>
+                  <Text style={s.priceValue}>{kobo(job.expected_payout_kobo)}</Text>
+                </View>
+                <View>
+                  <Text style={s.priceLabelR}>PLATFORM FEE</Text>
+                  <Text style={s.priceValueR}>{kobo(job.platform_fee_kobo)}</Text>
+                </View>
+              </View>
 
-        {tab === "jobs" ? (
-          loading ? (
-            <ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} />
-          ) : (
-            <>
-              {/* Incoming */}
-              {(incoming.length > 0 || online) && (
-                <Section title="Incoming requests" count={incoming.length} expanded={open.incoming} onToggle={() => toggleSection("incoming")}>
-                  {incoming.length === 0 ? (
-                    <Text style={styles.empty}>No new requests. Stay tuned!</Text>
-                  ) : incoming.map((j, i) => (
-                    <View key={j.id} style={[styles.row, i === incoming.length - 1 && { borderBottomWidth: 0 }]}>
-                      <View style={styles.rowIcon}>
-                        <Ionicons name="car-sport-outline" size={20} color={colors.primary} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.rowTitle}>{j.booking?.service || "Service"} <Text style={styles.rowMeta}>(#{j.booking_id.slice(-6)})</Text></Text>
-                        <Text style={styles.rowSub} numberOfLines={1}>{j.booking?.address || j.booking?.location || "Customer location"}</Text>
-                        <View style={styles.btnRow}>
-                          <TouchableOpacity testID={`decline-${j.id}`} onPress={() => act(j.id, "decline")} style={[styles.smallBtn, styles.smallBtnGhost]} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel="Decline this job">
-                            <Text style={styles.smallBtnGhostText}>Decline</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity testID={`accept-${j.id}`} onPress={() => act(j.id, "accept")} style={[styles.smallBtn, styles.smallBtnPrimary]} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={`Accept this job for ${formatPrice(j.booking?.price_kobo || 0)}`}>
-                            <Text style={styles.smallBtnPrimaryText}>Accept{j.booking?.price_kobo ? ` · ${formatPrice(j.booking.price_kobo)}` : ""}</Text>
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                    </View>
-                  ))}
-                </Section>
-              )}
-
-              {/* Active */}
-              {active.length > 0 && (
-                <Section title="In progress" count={active.length} expanded={open.active} onToggle={() => toggleSection("active")}>
-                  {active.map((j, i) => (
-                    <View key={j.id} style={[styles.row, i === active.length - 1 && { borderBottomWidth: 0 }]}>
-                      <View style={styles.rowIcon}>
-                        <Ionicons name="navigate-outline" size={20} color={colors.primary} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.rowTitle}>{j.booking?.service || "Service"} <Text style={styles.rowMeta}>(#{j.booking_id.slice(-6)})</Text></Text>
-                        <Text style={styles.rowSub}>Status: <Text style={{ color: colors.primary, fontWeight: "700", textTransform: "uppercase" }}>{j.status.replace("_", " ")}</Text></Text>
-                        <View style={styles.btnRow}>
-                          {j.status === "accepted" && (
-                            <TouchableOpacity testID={`start-${j.id}`} onPress={() => act(j.id, "start")} style={[styles.smallBtn, styles.smallBtnPrimary]} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel="Start the job">
-                              <Text style={styles.smallBtnPrimaryText}>Start job</Text>
-                            </TouchableOpacity>
-                          )}
-                          {(j.status === "started" || j.status === "en_route") && (
-                            <TouchableOpacity
-                              testID={`complete-${j.id}`}
-                              onPress={() => act(j.id, "complete", j.booking?.price_kobo || 0)}
-                              style={[styles.smallBtn, styles.smallBtnPrimary]}
-                              activeOpacity={0.7}
-                              accessibilityRole="button"
-                              accessibilityLabel={`Complete this job for ${formatPrice(j.booking?.price_kobo || 0)}`}
-                            >
-                              <Text style={styles.smallBtnPrimaryText}>Complete job{j.booking?.price_kobo ? ` · ${formatPrice(j.booking.price_kobo)}` : ""}</Text>
-                            </TouchableOpacity>
-                          )}
-                        </View>
-                      </View>
-                    </View>
-                  ))}
-                </Section>
-              )}
-
-              {/* Completed today */}
-              <Section title="Completed today" count={todayCompleted.length} expanded={open.today} onToggle={() => toggleSection("today")}>
-                {todayCompleted.length === 0 ? (
-                  <Text style={styles.empty}>No completed jobs yet today.</Text>
-                ) : (
+              {/* Action buttons based on status */}
+              <View style={s.actions}>
+                {job.status === "offered" && (
                   <>
-                    {todayCompleted.map((j, i) => (
-                      <View key={j.id} style={[styles.row, i === todayCompleted.length - 1 && { borderBottomWidth: 0 }]}>
-                        <View style={styles.rowIcon}>
-                          <Ionicons name="checkmark-circle" size={20} color={colors.success} />
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.rowTitle}>{j.booking?.service || "Service"} <Text style={styles.rowMeta}>(#{j.booking_id.slice(-6)})</Text></Text>
-                          <Text style={styles.rowSub}>{j.booking?.address || j.booking?.location || "Customer location"}</Text>
-                        </View>
-                        <Text style={styles.rowAmount}>{formatPrice(j.price_paid_kobo || j.booking?.price_kobo || 0)}</Text>
-                      </View>
-                    ))}
-                    <View style={styles.totalRow}>
-                      <Text style={styles.totalLabel}>Total today:</Text>
-                      <Text style={styles.totalValue}>{formatPrice(totalToday)}</Text>
-                    </View>
+                    <TouchableOpacity testID={`pro-job-decline-${job.job_id}`} disabled={actingId === job.job_id} onPress={() => act(job, "decline")} style={[s.btn, s.btnGhost]}><Text style={s.btnGhostText}>Decline</Text></TouchableOpacity>
+                    <TouchableOpacity testID={`pro-job-accept-${job.job_id}`} disabled={actingId === job.job_id} onPress={() => act(job, "accept")} style={[s.btn, s.btnPrimary]}><Text style={s.btnPrimaryText}>{actingId === job.job_id ? "…" : "Accept"}</Text></TouchableOpacity>
                   </>
                 )}
-              </Section>
-            </>
-          )
-        ) : (
-          // Earnings tab — weekly chart
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>This week</Text>
-              <Text style={styles.sectionCount}>{formatPrice(earnings?.week_kobo || 0)}</Text>
-            </View>
-            {!earnings ? (
-              <ActivityIndicator color={colors.primary} style={{ padding: 32 }} />
-            ) : (
-              <View style={{ padding: 16, paddingTop: 0 }}>
-                {(() => {
-                  const max = Math.max(1, ...earnings.weekly.map((d) => d.amount_kobo));
-                  return earnings.weekly.map((d) => (
-                    <View key={d.date} style={styles.barRow}>
-                      <Text style={styles.barDay}>{d.day}</Text>
-                      <View style={styles.barTrack}>
-                        <View style={[styles.barFill, { width: `${(d.amount_kobo / max) * 100}%` }]} />
-                      </View>
-                      <Text style={styles.barAmount}>{formatPrice(d.amount_kobo)}</Text>
-                    </View>
-                  ));
-                })()}
-                <View style={styles.totalRow}>
-                  <Text style={styles.totalLabel}>Lifetime earnings:</Text>
-                  <Text style={styles.totalValue}>{formatPrice(totalAll)}</Text>
-                </View>
-                <TouchableOpacity testID="goto-earnings" onPress={() => router.push("/(provider)/earnings")} style={styles.linkRow} accessibilityRole="button" accessibilityLabel="Open full earnings breakdown">
-                  <Text style={styles.link}>Full breakdown</Text>
-                  <Ionicons name="chevron-forward" size={18} color={colors.primary} />
-                </TouchableOpacity>
+                {job.status === "accepted" && (
+                  <TouchableOpacity disabled={actingId === job.job_id} onPress={() => act(job, "en_route")} style={[s.btn, s.btnPrimary]}><Text style={s.btnPrimaryText}>I&apos;m on my way</Text></TouchableOpacity>
+                )}
+                {job.status === "en_route" && (
+                  <TouchableOpacity disabled={actingId === job.job_id} onPress={() => act(job, "arrived")} style={[s.btn, s.btnPrimary]}><Text style={s.btnPrimaryText}>I&apos;ve arrived</Text></TouchableOpacity>
+                )}
+                {job.status === "arrived" && (
+                  <TouchableOpacity disabled={actingId === job.job_id} onPress={() => act(job, "start")} style={[s.btn, s.btnPrimary]}><Text style={s.btnPrimaryText}>Start work</Text></TouchableOpacity>
+                )}
+                {job.status === "started" && (
+                  <TouchableOpacity disabled={actingId === job.job_id} onPress={() => act(job, "complete")} style={[s.btn, s.btnPrimary]}><Text style={s.btnPrimaryText}>Complete</Text></TouchableOpacity>
+                )}
+                {["accepted", "en_route", "arrived", "started"].includes(job.status) && job.customer_phone ? (
+                  <TouchableOpacity onPress={() => Linking.openURL(`tel:${job.customer_phone}`)} style={[s.btn, s.btnGhost]}><Ionicons name="call" size={14} color={colors.text} /></TouchableOpacity>
+                ) : null}
               </View>
-            )}
-          </View>
-        )}
+            </View>
+          );
+        })}
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 
-function Section({ title, count, expanded, onToggle, children }: { title: string; count: number; expanded: boolean; onToggle: () => void; children: React.ReactNode }) {
-  return (
-    <View style={styles.section}>
-      <TouchableOpacity
-        onPress={onToggle}
-        style={styles.sectionHeader}
-        activeOpacity={0.7}
-        testID={`section-${title.toLowerCase().replace(/\s/g, "-")}`}
-        accessibilityRole="button"
-        accessibilityLabel={`${title} (${count}) — ${expanded ? "tap to collapse" : "tap to expand"}`}
-        accessibilityState={{ expanded }}
-      >
-        <Text style={styles.sectionTitle}>{title} <Text style={styles.sectionCount}>({count})</Text></Text>
-        <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={20} color={colors.primary} />
-      </TouchableOpacity>
-      {expanded && <View>{children}</View>}
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  hero: { backgroundColor: colors.primary, paddingHorizontal: 20, paddingBottom: 40 },
-  heroTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 4 },
-  brandWrap: { flexDirection: "row", alignItems: "center" },
-  brandCircle: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center" },
-  brandLetter: { color: "#fff", fontSize: 16, fontWeight: "900" },
-  availPill: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 6, borderRadius: 100, backgroundColor: "rgba(255,255,255,0.18)", gap: 8 },
-  availText: { fontWeight: "700", fontSize: 12, letterSpacing: 0.5 },
-  greeting: { color: "#fff", fontSize: 28, fontWeight: "900", letterSpacing: -0.6, marginTop: 24 },
-  heroSub: { color: "rgba(255,255,255,0.8)", fontSize: 13, marginTop: 6 },
-
-  alertWrap: { paddingHorizontal: 20 },
-  snapshotCard: { flexDirection: "row", backgroundColor: colors.surface, padding: 18, borderRadius: 16, shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3, alignItems: "center" },
-  snapshotLabel: { color: colors.textDim, fontSize: 10, fontWeight: "800", letterSpacing: 1.2 },
-  snapshotValue: { color: colors.text, fontSize: 24, fontWeight: "900", marginTop: 4, letterSpacing: -0.5 },
-  snapshotDivider: { width: 1, height: 40, backgroundColor: colors.border, marginHorizontal: 16 },
-
-  tabWrap: { flexDirection: "row", paddingHorizontal: 20, marginTop: 18, borderBottomWidth: 1, borderBottomColor: colors.border },
-  tabBtn: { flex: 1, alignItems: "center", paddingVertical: 12 },
-  tabText: { color: colors.textDim, fontSize: 15, fontWeight: "700" },
-  tabTextActive: { color: colors.primary },
-  tabUnderline: { height: 3, backgroundColor: "transparent", width: "100%", marginTop: 10, borderRadius: 3 },
-  tabUnderlineActive: { backgroundColor: colors.primary },
-
-  section: { marginHorizontal: 20, marginTop: 16, backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.borderSoft, overflow: "hidden" },
-  sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 16 },
-  sectionTitle: { color: colors.primary, fontSize: 15, fontWeight: "800" },
-  sectionCount: { color: colors.textDim, fontWeight: "600" },
-
-  row: { flexDirection: "row", paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.borderSoft, gap: 12 },
-  rowIcon: { width: 36, height: 36, borderRadius: 10, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
-  rowTitle: { color: colors.text, fontSize: 14, fontWeight: "700" },
-  rowMeta: { color: colors.textMuted, fontWeight: "500" },
-  rowSub: { color: colors.textDim, fontSize: 12, marginTop: 3 },
-  rowAmount: { color: colors.text, fontSize: 14, fontWeight: "800", alignSelf: "center" },
-
-  btnRow: { flexDirection: "row", gap: 8, marginTop: 10, flexWrap: "wrap" },
-  smallBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 100 },
-  smallBtnGhost: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.bg },
-  smallBtnGhostText: { color: colors.textDim, fontWeight: "700", fontSize: 12 },
-  smallBtnPrimary: { backgroundColor: colors.primary },
-  smallBtnPrimaryText: { color: colors.onPrimary, fontWeight: "800", fontSize: 12 },
-
-  totalRow: { flexDirection: "row", justifyContent: "space-between", padding: 16, borderTopWidth: 1, borderTopColor: colors.borderSoft },
-  totalLabel: { color: colors.text, fontWeight: "700", fontSize: 13 },
-  totalValue: { color: colors.text, fontWeight: "800", fontSize: 14 },
-
-  linkRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 12, paddingHorizontal: 4 },
-  link: { color: colors.primary, fontWeight: "700", fontSize: 14 },
-
-  empty: { color: colors.textDim, fontSize: 13, padding: 16, textAlign: "center" },
-
-  // Earnings bars
-  barRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 12 },
-  barDay: { color: colors.textDim, fontSize: 12, fontWeight: "700", width: 28 },
-  barTrack: { flex: 1, height: 10, backgroundColor: colors.surfaceAlt, borderRadius: 5, overflow: "hidden" },
-  barFill: { height: "100%", backgroundColor: colors.primary, borderRadius: 5 },
-  barAmount: { color: colors.text, fontSize: 12, fontWeight: "700", width: 80, textAlign: "right" },
+const s = StyleSheet.create({
+  c: { flex: 1, backgroundColor: colors.bg },
+  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  header: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8, borderBottomWidth: 1, borderColor: colors.borderSoft },
+  h1: { color: colors.text, fontSize: 24, fontWeight: "800" },
+  filterRow: { flexDirection: "row", gap: 8, marginTop: 8 },
+  filterBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 100, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  filterBtnActive: { backgroundColor: colors.warning, borderColor: colors.warning },
+  filterText: { color: colors.textDim, fontWeight: "800", fontSize: 10, letterSpacing: 1 },
+  empty: { alignItems: "center", padding: 40 },
+  emptyText: { color: colors.text, fontWeight: "700", fontSize: 15, marginTop: 12 },
+  emptySub: { color: colors.textDim, fontSize: 12, marginTop: 4, textAlign: "center" },
+  card: { backgroundColor: colors.surface, borderRadius: 14, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: colors.border },
+  cardHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  jobId: { color: colors.textDim, fontFamily: "monospace", fontSize: 11 },
+  pill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 100 },
+  pillText: { fontSize: 9, fontWeight: "800", letterSpacing: 0.8 },
+  custName: { color: colors.text, fontSize: 17, fontWeight: "800", marginTop: 6 },
+  row: { flexDirection: "row", alignItems: "flex-start", gap: 6, marginTop: 4 },
+  rowText: { color: colors.textDim, fontSize: 12, flex: 1 },
+  notes: { color: colors.textDim, fontStyle: "italic", fontSize: 12, marginTop: 8 },
+  priceRow: { flexDirection: "row", justifyContent: "space-between", backgroundColor: colors.bg, padding: 10, borderRadius: 8, marginTop: 12, borderWidth: 1, borderColor: colors.borderSoft },
+  priceLabel: { color: colors.textDim, fontSize: 9, fontWeight: "800", letterSpacing: 1 },
+  priceValue: { color: colors.success, fontSize: 18, fontWeight: "900" },
+  priceLabelR: { color: colors.textDim, fontSize: 9, fontWeight: "800", letterSpacing: 1, textAlign: "right" },
+  priceValueR: { color: colors.textDim, fontSize: 14, fontWeight: "700", textAlign: "right" },
+  actions: { flexDirection: "row", gap: 8, marginTop: 12 },
+  btn: { flex: 1, paddingVertical: 11, borderRadius: 100, alignItems: "center", justifyContent: "center" },
+  btnPrimary: { backgroundColor: colors.warning },
+  btnPrimaryText: { color: "#fff", fontWeight: "800", fontSize: 13 },
+  btnGhost: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flex: 0.5 },
+  btnGhostText: { color: colors.text, fontWeight: "800", fontSize: 13 },
 });

@@ -233,6 +233,18 @@
   to = "/.netlify/functions/admin-deletion-requests"
   status = 200
   force = true
+# ── Professional ("I'm A Pro") ────────────────────────────────────────────
+# Consolidated router — pro.mts handles all /api/pro/* sub-paths.
+[[redirects]]
+  from = "/api/pro/*"
+  to = "/.netlify/functions/pro/:splat"
+  status = 200
+  force = true
+[[redirects]]
+  from = "/api/admin/professionals"
+  to = "/.netlify/functions/admin-professionals"
+  status = 200
+  force = true
 [[redirects]]
   from = "/api/jobs/earnings"
   to = "/.netlify/functions/jobs-earnings"

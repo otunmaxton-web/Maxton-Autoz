@@ -1,136 +1,105 @@
-import { useEffect, useState } from "react";
-import { View, Text, StyleSheet, ScrollView, ActivityIndicator, TouchableOpacity } from "react-native";
-import { useRouter } from "expo-router";
+import { useCallback, useState } from "react";
+import { View, Text, StyleSheet, ScrollView, ActivityIndicator, TouchableOpacity, RefreshControl } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
-import { colors, formatPrice } from "@/src/api";
-import { Jobs, type JobsEarnings } from "@/src/services/website";
+import { useFocusEffect } from "expo-router";
+import { colors } from "@/src/api";
+import { Pro, kobo } from "@/src/services/website";
 
-export default function Earnings() {
-  const router = useRouter();
-  const [data, setData] = useState<JobsEarnings | null>(null);
-  useEffect(() => { (async () => { try { setData(await Jobs.earnings()); } catch {} })(); }, []);
+export default function ProEarnings() {
+  const [period, setPeriod] = useState<"today" | "week" | "month">("week");
+  const [total, setTotal] = useState(0);
+  const [daily, setDaily] = useState<Record<string, number>>({});
+  const [txns, setTxns] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  if (!data) return <View style={styles.c}><ActivityIndicator color={colors.primary} style={{ marginTop: 80 }} /></View>;
+  const load = useCallback(async () => {
+    try {
+      const r = await Pro.earnings(period);
+      setTotal(r.total_kobo); setDaily(r.daily); setTxns(r.txns);
+    } catch (e) { /* silent */ }
+    finally { setLoading(false); setRefreshing(false); }
+  }, [period]);
 
-  const weekly = data.weekly || [];
-  const maxDay = Math.max(1, ...weekly.map((d) => d.amount_kobo));
-  const avgPerJob = data.jobs_completed ? data.total_kobo / data.jobs_completed : 0;
-  const weekTotal = data.week_kobo;
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  if (loading) return <SafeAreaView style={s.c}><View style={s.center}><ActivityIndicator color={colors.warning} /></View></SafeAreaView>;
+
+  const dailyEntries = Object.entries(daily);
+  const maxDaily = Math.max(1, ...dailyEntries.map(([, v]) => v));
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }} testID="earnings-screen">
-      <SafeAreaView edges={["top"]} style={styles.hero}>
-        <View style={styles.heroTop}>
-          <TouchableOpacity onPress={() => router.back()} hitSlop={10} style={styles.backBtn} testID="earnings-back">
-            <Ionicons name="chevron-back" size={22} color="#fff" />
-          </TouchableOpacity>
-          <Text style={styles.heroTitle}>Earnings</Text>
-          <View style={{ width: 36 }} />
-        </View>
-        <Text style={styles.heroLabel}>TOTAL EARNED</Text>
-        <Text style={styles.heroBigNum}>{formatPrice(data.total_kobo || 0)}</Text>
-        <Text style={styles.heroSub}>{data.jobs_completed || 0} jobs completed · all-time</Text>
-      </SafeAreaView>
-
-      <ScrollView contentContainerStyle={{ paddingTop: 20, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
-        {/* Quick stats */}
-        <View style={styles.outerWrap}>
-          <View style={styles.statRow}>
-            <View style={styles.statTile}>
-              <Text style={styles.statLabel}>TODAY</Text>
-              <Text style={styles.statValue}>{formatPrice(data.today_cents || 0)}</Text>
-            </View>
-            <View style={styles.statTile}>
-              <Text style={styles.statLabel}>THIS WEEK</Text>
-              <Text style={styles.statValue}>{formatPrice(weekTotal)}</Text>
-            </View>
-            <View style={styles.statTile}>
-              <Text style={styles.statLabel}>AVG / JOB</Text>
-              <Text style={styles.statValue}>{formatPrice(avgPerJob)}</Text>
-            </View>
-          </View>
+    <SafeAreaView style={s.c} testID="pro-earnings">
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.warning} />}>
+        <Text style={s.h1}>Earnings</Text>
+        <View style={s.periodRow}>
+          {(["today", "week", "month"] as const).map(p => (
+            <TouchableOpacity key={p} testID={`pro-earn-${p}`} onPress={() => setPeriod(p)} style={[s.periodBtn, period === p && s.periodBtnActive]}>
+              <Text style={[s.periodText, period === p && { color: "#fff" }]}>{p.toUpperCase()}</Text>
+            </TouchableOpacity>
+          ))}
         </View>
 
-        {/* Chart card */}
-        <Text style={styles.sectionTitle}>Last 7 days</Text>
-        <View style={styles.outerWrap}>
-          <View style={styles.chartCard}>
-            <View style={styles.chartHeader}>
-              <Text style={styles.chartTitle}>{formatPrice(weekTotal)}</Text>
-              <Text style={styles.chartSub}>weekly revenue</Text>
-            </View>
-            <View style={styles.chart}>
-              {weekly.map((d, i) => {
-                const amount = d.amount_kobo;
-                const h = Math.max(6, (amount / maxDay) * 140);
-                const isToday = i === weekly.length - 1;
-                return (
-                  <View key={`${d.date}-${i}`} style={styles.barCol}>
-                    <View style={[styles.bar, { height: h, backgroundColor: isToday ? colors.success : colors.primary }]} />
-                    <Text style={[styles.barDay, isToday && { color: colors.primary, fontWeight: "800" }]}>{d.day}</Text>
-                    <Text style={styles.barAmt}>{formatPrice(amount, false)}</Text>
-                  </View>
-                );
-              })}
-            </View>
-            <View style={styles.legend}>
-              <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: colors.primary }]} /><Text style={styles.legendText}>Past day</Text></View>
-              <View style={styles.legendItem}><View style={[styles.legendDot, { backgroundColor: colors.success }]} /><Text style={styles.legendText}>Today</Text></View>
-            </View>
-          </View>
+        <View style={s.totalCard}>
+          <Text style={s.totalLabel}>{period === "today" ? "TODAY'S EARNINGS" : period === "week" ? "THIS WEEK" : "THIS MONTH"}</Text>
+          <Text style={s.totalValue}>{kobo(total)}</Text>
         </View>
 
-        {/* Payout card */}
-        <Text style={styles.sectionTitle}>Payout</Text>
-        <View style={styles.outerWrap}>
-          <View style={styles.payoutCard}>
-            <View style={styles.payoutIcon}><Ionicons name="wallet-outline" size={22} color={colors.onPrimary} /></View>
+        <Text style={s.section}>DAILY BREAKDOWN (LAST 7 DAYS)</Text>
+        <View style={s.chart}>
+          {dailyEntries.map(([date, amt]) => {
+            const heightPct = Math.max(4, (amt / maxDaily) * 100);
+            const label = new Date(date).toLocaleDateString("en-NG", { weekday: "short" });
+            return (
+              <View key={date} style={s.chartCol}>
+                <View style={s.chartBarWrap}>
+                  <View style={[s.chartBar, { height: `${heightPct}%` }]} />
+                </View>
+                <Text style={s.chartLabel}>{label}</Text>
+                <Text style={s.chartValue}>{kobo(amt).replace("₦", "₦")}</Text>
+              </View>
+            );
+          })}
+        </View>
+
+        <Text style={s.section}>RECENT PAYOUTS</Text>
+        {txns.length === 0 ? (
+          <Text style={s.emptyText}>No payouts yet.</Text>
+        ) : txns.map((t) => (
+          <View key={t.id} style={s.txn}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.payoutTitle}>Instant payout</Text>
-              <Text style={styles.payoutSub}>Cash out anytime to your Nigerian bank or wallet · settles in &lt; 30 min</Text>
+              <Text style={s.txnDesc}>{t.description || `${t.type} · Job #${t.job_id ?? ""}`}</Text>
+              <Text style={s.txnDate}>{new Date(t.created_at).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" })}</Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color="rgba(255,255,255,0.85)" />
+            <Text style={s.txnAmount}>{kobo(t.amount_kobo)}</Text>
           </View>
-        </View>
+        ))}
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const s = StyleSheet.create({
   c: { flex: 1, backgroundColor: colors.bg },
-  hero: { backgroundColor: colors.primary, paddingHorizontal: 16, paddingBottom: 28 },
-  heroTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 4 },
-  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center" },
-  heroTitle: { color: "#fff", fontSize: 16, fontWeight: "700" },
-  heroLabel: { color: "rgba(255,255,255,0.78)", fontSize: 10, fontWeight: "800", letterSpacing: 1.2, marginTop: 22 },
-  heroBigNum: { color: "#fff", fontSize: 44, fontWeight: "900", marginTop: 6, letterSpacing: -2 },
-  heroSub: { color: "rgba(255,255,255,0.78)", fontSize: 13, marginTop: 4, fontWeight: "500" },
-
-  outerWrap: { paddingHorizontal: 20 },
-  statRow: { flexDirection: "row", gap: 10 },
-  statTile: { flex: 1, backgroundColor: colors.surface, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.border },
-  statLabel: { color: colors.textDim, fontSize: 9, fontWeight: "800", letterSpacing: 1.2 },
-  statValue: { color: colors.text, fontSize: 16, fontWeight: "900", marginTop: 6, letterSpacing: -0.3 },
-
-  sectionTitle: { color: colors.textDim, fontSize: 11, fontWeight: "800", letterSpacing: 1.5, marginTop: 22, marginBottom: 8, marginHorizontal: 24 },
-  chartCard: { backgroundColor: colors.surface, padding: 18, borderRadius: 16, borderWidth: 1, borderColor: colors.border },
-  chartHeader: { marginBottom: 16 },
-  chartTitle: { color: colors.text, fontSize: 24, fontWeight: "900", letterSpacing: -0.5 },
-  chartSub: { color: colors.textDim, fontSize: 12, marginTop: 2 },
-  chart: { flexDirection: "row", justifyContent: "space-between", height: 180, alignItems: "flex-end", paddingBottom: 4 },
-  barCol: { alignItems: "center", flex: 1 },
-  bar: { width: 18, borderRadius: 6 },
-  barDay: { color: colors.textDim, fontSize: 11, marginTop: 8, fontWeight: "700" },
-  barAmt: { color: colors.textMuted, fontSize: 9, fontWeight: "700", marginTop: 2 },
-  legend: { flexDirection: "row", gap: 18, marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.borderSoft },
-  legendItem: { flexDirection: "row", alignItems: "center", gap: 6 },
-  legendDot: { width: 10, height: 10, borderRadius: 5 },
-  legendText: { color: colors.textDim, fontSize: 11, fontWeight: "600" },
-
-  payoutCard: { flexDirection: "row", alignItems: "center", backgroundColor: colors.primary, padding: 16, borderRadius: 16, gap: 14 },
-  payoutIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center" },
-  payoutTitle: { color: colors.onPrimary, fontSize: 15, fontWeight: "800" },
-  payoutSub: { color: "rgba(255,255,255,0.78)", fontSize: 12, marginTop: 3, fontWeight: "500" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  h1: { color: colors.text, fontSize: 24, fontWeight: "800", marginBottom: 12 },
+  periodRow: { flexDirection: "row", gap: 8, marginBottom: 16 },
+  periodBtn: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 100, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  periodBtnActive: { backgroundColor: colors.warning, borderColor: colors.warning },
+  periodText: { color: colors.textDim, fontWeight: "800", fontSize: 10, letterSpacing: 1 },
+  totalCard: { backgroundColor: colors.warning, borderRadius: 18, padding: 22 },
+  totalLabel: { color: "rgba(255,255,255,0.85)", fontSize: 11, fontWeight: "800", letterSpacing: 1.2 },
+  totalValue: { color: "#fff", fontSize: 40, fontWeight: "900", marginTop: 4 },
+  section: { color: colors.textDim, fontSize: 10, fontWeight: "800", letterSpacing: 1.2, marginTop: 24, marginBottom: 10 },
+  chart: { flexDirection: "row", justifyContent: "space-between", height: 160, alignItems: "flex-end", backgroundColor: colors.surface, borderRadius: 14, padding: 12, borderWidth: 1, borderColor: colors.border },
+  chartCol: { flex: 1, alignItems: "center" },
+  chartBarWrap: { width: 20, height: 100, justifyContent: "flex-end" },
+  chartBar: { width: "100%", backgroundColor: colors.warning, borderRadius: 4 },
+  chartLabel: { color: colors.textDim, fontSize: 10, fontWeight: "700", marginTop: 6 },
+  chartValue: { color: colors.text, fontSize: 9, fontWeight: "600", marginTop: 2 },
+  emptyText: { color: colors.textDim, fontSize: 13, textAlign: "center", padding: 20 },
+  txn: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, padding: 12, borderRadius: 10, marginBottom: 8, borderWidth: 1, borderColor: colors.borderSoft },
+  txnDesc: { color: colors.text, fontWeight: "700", fontSize: 13 },
+  txnDate: { color: colors.textDim, fontSize: 11, marginTop: 2 },
+  txnAmount: { color: colors.success, fontWeight: "900", fontSize: 15 },
 });
