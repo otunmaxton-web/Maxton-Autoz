@@ -91,6 +91,7 @@ export default function Account() {
           { id: "history", label: "📋 Service History", path: "/(customer)/history", show: true },
           { id: "max", label: "💬 Chat with Max (24/7 Support)", path: "/max", show: true },
           { id: "diagnose", label: "🤖 AI Mechanic", path: "/(customer)/diagnose", show: true },
+          { id: "become-pro", label: "💼 Become a Pro (earn with Maxton)", path: "/(provider)", show: true },
           { id: "share", label: "📲 Share App / QR Code", path: "/share", show: true },
           { id: "dashboard", label: "🛡 Admin Console", path: "/admin-console", show: !!user?.is_admin },
         ].filter(it => it.show).map(it => (
