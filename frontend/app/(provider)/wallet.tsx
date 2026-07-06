@@ -38,7 +38,7 @@ export default function ProWallet() {
     } catch (e: any) {
       const err = e?.response?.data?.error;
       Alert.alert("Cashout failed",
-        err === "min_amount_500" ? "Minimum withdrawal is ₦500."
+        err === "min_amount_2000" ? "Minimum withdrawal is ₦2,000."
         : err === "insufficient_balance" ? "Not enough in your available balance."
         : err === "bank_details_missing" ? "Add your bank details in your onboarding first."
         : e?.message || "Try again in a moment.");

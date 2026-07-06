@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState, useEffect } from "react";
-import { Menu, X, LayoutDashboard, LogOut } from "lucide-react";
+import { Menu, X, LayoutDashboard, LogOut, Briefcase } from "lucide-react";
 import Logo from "./Logo";
 import clsx from "clsx";
 import { useAuth } from "@/lib/authContext";
@@ -52,6 +52,12 @@ export default function Header() {
               {n.label}
             </Link>
           ))}
+          <Link
+            href="/become-a-pro"
+            className="ml-2 inline-flex items-center gap-1.5 rounded-full border border-gold/60 bg-gold/10 hover:bg-gold/20 text-gold px-3.5 py-1.5 text-[13px] font-bold transition"
+          >
+            <Briefcase size={13} /> Become a Pro
+          </Link>
         </nav>
 
         <div className="hidden lg:flex items-center gap-2">
@@ -110,6 +116,13 @@ export default function Header() {
                 {n.label}
               </Link>
             ))}
+            <Link
+              href="/become-a-pro"
+              onClick={() => setOpen(false)}
+              className="rounded-xl border border-gold/60 bg-gold/10 px-4 py-3 text-base font-bold text-gold hover:bg-gold/20 inline-flex items-center gap-2"
+            >
+              <Briefcase size={14} /> Become a Pro
+            </Link>
             {isAuthenticated && user ? (
               <>
                 <Link

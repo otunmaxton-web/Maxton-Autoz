@@ -381,9 +381,9 @@ async function withdrawalsHandler(event: HandlerEvent) {
   // POST — file a cashout request.
   const body = event.body ? JSON.parse(event.body) : {};
   const amountKobo = Math.floor(Number(body.amount_kobo) || 0);
-  if (!Number.isFinite(amountKobo) || amountKobo < 50000) {
-    // Minimum ₦500 cashout.
-    return jsonResponse(400, { ok: false, error: "min_amount_500" });
+  if (!Number.isFinite(amountKobo) || amountKobo < 200000) {
+    // Minimum ₦2,000 cashout (200,000 kobo).
+    return jsonResponse(400, { ok: false, error: "min_amount_2000" });
   }
 
   // Feature fee: flat 1% platform fee on withdrawals, minimum ₦50.
