@@ -6,7 +6,7 @@
 // Until then, every track() call gracefully no-ops + mirrors to backend /api/events.
 import { Platform } from "react-native";
 import { initializeApp, getApps, FirebaseApp } from "firebase/app";
-import { api } from "@/src/api";
+import { websiteApi } from "@/src/services/website";
 
 let app: FirebaseApp | null = null;
 let analytics: any = null;
@@ -49,8 +49,9 @@ export async function initAnalytics() {
  * and mirrors to our backend /api/events for the in-app admin dashboard.
  */
 export async function track(eventName: string, params?: Record<string, any>) {
-  // Always log to backend (works in any env)
-  api.post("/events/track", { event_type: eventName, meta: params || {} }).catch(() => {});
+  // Ship to Netlify Postgres (`analytics_events` table) via /api/events/track.
+  // Was previously wired to FastAPI/Mongo; migrated in Session B.2a.
+  websiteApi.post("/events/track", { event_type: eventName, meta: params || {} }).catch(() => {});
 
   // Forward to Firebase Analytics if available
   if (!ready) await initAnalytics();

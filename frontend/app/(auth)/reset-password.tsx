@@ -5,6 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { api, colors, gradients } from "@/src/api";
+import { Auth } from "@/src/services/website";
 
 export default function ResetPassword() {
   const router = useRouter();
@@ -42,7 +43,7 @@ export default function ResetPassword() {
     if (!pwdsMatch) return Alert.alert("Password", "Passwords do not match");
     setBusy(true);
     try {
-      await api.post("/auth/reset-password", { token, new_password: password });
+      await Auth.resetPassword(token, password);
       setDone(true);
     } catch (e: any) {
       Alert.alert("Reset failed", e?.response?.data?.detail || "Link may be expired. Request a new one.");

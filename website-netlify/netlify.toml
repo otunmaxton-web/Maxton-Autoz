@@ -382,6 +382,13 @@
   status = 200
   force = true
 
+# Analytics ingestion (mobile & web) — replaces the FastAPI /api/events/track.
+[[redirects]]
+  from = "/api/events/track"
+  to = "/.netlify/functions/events-track"
+  status = 200
+  force = true
+
 # Production security headers
 [[headers]]
   for = "/*"

@@ -5,6 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import { api, colors, gradients } from "@/src/api";
+import { Auth } from "@/src/services/website";
 
 export default function ForgotPassword() {
   const router = useRouter();
@@ -19,7 +20,7 @@ export default function ForgotPassword() {
     }
     setBusy(true);
     try {
-      await api.post("/auth/forgot-password", { email: trimmed });
+      await Auth.forgotPassword(trimmed);
       setSent(true);
     } catch (e: any) {
       Alert.alert("Error", e?.response?.data?.detail || "Could not send reset link. Try again.");

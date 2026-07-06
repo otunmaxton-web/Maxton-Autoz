@@ -437,8 +437,10 @@ async function withdrawalsHandler(event: HandlerEvent) {
  *  PUT  /api/pro/schedule   → body { schedule: [{day_of_week, start_min, end_min, active}] } (upsert all)
  */
 async function scheduleHandler(event: HandlerEvent) {
-  const { userId } = requireAuth(event);
-  const pro = await getOrCreatePro(userId);
+  const auth = await requireAuth(event);
+  if ("error" in auth) return auth.error;
+  const uid = Number(auth.user.id);
+  const pro = await getOrCreatePro(uid);
 
   if (event.httpMethod === "GET") {
     const rows = await db.select().from(schema.professionalSchedules)
@@ -509,7 +511,9 @@ async function blockedDatesHandler(event: HandlerEvent) {
 /** GET   /api/pro/messages/threads         → { threads: [{other_user_id, other_name, last_body, last_at, unread}] }
  */
 async function messagesThreadsHandler(event: HandlerEvent) {
-  const { userId } = requireAuth(event);
+  const auth = await requireAuth(event);
+  if ("error" in auth) return auth.error;
+  const userId = Number(auth.user.id);
   const rows = await db.execute(sql`
     WITH t AS (
       SELECT
@@ -551,7 +555,9 @@ async function messagesThreadsHandler(event: HandlerEvent) {
  *  POST /api/pro/messages   body { to_user_id, body, image_url?, booking_id? }
  */
 async function messagesHandler(event: HandlerEvent) {
-  const { userId } = requireAuth(event);
+  const auth = await requireAuth(event);
+  if ("error" in auth) return auth.error;
+  const userId = Number(auth.user.id);
 
   if (event.httpMethod === "GET") {
     const q = new URLSearchParams((event.rawQuery || "").split("?").pop() || "");
@@ -595,8 +601,10 @@ async function messagesHandler(event: HandlerEvent) {
  *  PUT  /api/pro/settings   → body { bank_name?, account_number?, account_name?, specialties?, notify_new_jobs?, notify_messages?, notify_payouts?, auto_accept? }
  */
 async function settingsHandler(event: HandlerEvent) {
-  const { userId } = requireAuth(event);
-  const pro = await getOrCreatePro(userId);
+  const auth = await requireAuth(event);
+  if ("error" in auth) return auth.error;
+  const uid = Number(auth.user.id);
+  const pro = await getOrCreatePro(uid);
 
   if (event.httpMethod === "GET") {
     const [profile] = await db.select().from(schema.professionalProfiles)
