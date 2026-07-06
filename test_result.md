@@ -316,15 +316,28 @@ frontend:
         agent: "main"
         comment: "Rebuilt /app/frontend/app/(customer)/home.tsx into a 10-section dashboard: (1) Greeting + Vehicle pill, (2) Emergency Request CTA (Request towing now), (3) Quick Service tiles (Tow/Battery/Tire/Lockout), (4) Availability & ETA strip (X pros nearby · avg ETA), (5) Active Request tracking card (renders only when an open booking exists), (6) Vehicle Health card (renders only when primaryVehicle exists; 4 telematics rows), (7) Browse Services list, (8) Rental Availability with type chips, (9) Membership/Promotions card, (10) Recent Activity list (renders only when bookings exist) + trust footer. Uses semantic theme tokens (colors.bg/surface/primary/textDim/borderSoft) so light & dark themes both work. Verified via screenshot at 390x844 after login with test@maxton.com — Greeting/Vehicle pill/CTA/Quick tiles/Pros nearby strip/Browse Services list/Rental Availability/Membership/Trust footer all render correctly. Sections 5,6,10 are conditional. Needs frontend testing_agent verification of: visual render, navigation from CTA + Quick tiles + Service rows + Rental + Recent activity, theme parity, and no console errors."
 
+frontend:
+  - task: "Pro (provider) vs Customer route separation — layout isolation"
+    implemented: true
+    working: "NA"
+    file: "/app/frontend/app/index.tsx, /app/frontend/app/(provider)/_layout.tsx, /app/frontend/app/(provider)/index.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Regression testing pending on Pro/Customer separation. /app/index.tsx uses router.replace to send: admin→/admin-console; provider|mechanic→/(provider); customer→/(customer)/home. Provider layout has 5 tabs (Home/Jobs/Earnings/Wallet/Profile) plus a hidden verification screen (href:null). Provider home shows a 'MAXTON PRO PORTAL' badge with '← Customer view' escape hatch (testID pro-back-to-customer) that calls router.replace('/(customer)/home'). Need to verify: (a) an approved mechanic lands directly on /(provider) with NO customer tab bar visible; (b) tapping the '← Customer view' link unmounts the provider tabs and mounts the customer tabs cleanly; (c) a plain customer role NEVER routes into the provider layout; (d) no runtime errors in either group."
+
 metadata:
   created_by: "main_agent"
   version: "1.0"
-  test_sequence: 1
+  test_sequence: 2
   run_ui: true
 
 test_plan:
   current_focus:
-    - "Customer Home Page - 10 Section Dashboard"
+    - "Pro (provider) vs Customer route separation — layout isolation"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"

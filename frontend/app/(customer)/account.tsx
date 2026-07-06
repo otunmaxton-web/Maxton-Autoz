@@ -95,7 +95,21 @@ export default function Account() {
           { id: "share", label: "📲 Share App / QR Code", path: "/share", show: true },
           { id: "dashboard", label: "🛡 Admin Console", path: "/admin-console", show: !!user?.is_admin },
         ].filter(it => it.show).map(it => (
-          <TouchableOpacity key={it.id} testID={`acct-${it.id}`} style={styles.row} onPress={() => router.push(it.path as any)}>
+          <TouchableOpacity
+            key={it.id}
+            testID={`acct-${it.id}`}
+            style={styles.row}
+            onPress={() => {
+              // The "Become a Pro" tile switches into a completely separate
+              // tab group (/(provider)). Use replace(), not push(), so the
+              // customer tab bar is unmounted and the pro tab bar takes over.
+              if (it.id === "become-pro") {
+                router.replace(it.path as any);
+              } else {
+                router.push(it.path as any);
+              }
+            }}
+          >
             <Text style={styles.rowText}>{it.label}</Text>
             <Text style={{ color: colors.textDim }}>›</Text>
           </TouchableOpacity>
