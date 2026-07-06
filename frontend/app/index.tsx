@@ -13,14 +13,17 @@ export default function Index() {
       router.replace("/onboarding");
     } else if (user.role === "admin") {
       router.replace("/admin-console");
-    } else {
-      // Mobile is Pro-first. Every logged-in non-admin user lands on the Pro
-      // tab group. Approved mechanics see their live dashboard; everyone else
-      // (customers who signed up on mobile, incomplete pros) sees a "Become a
-      // Pro" onboarding card that promotes them and unlocks Jobs/Earnings.
-      // Customer-only screens are still reachable programmatically for backward
-      // compatibility, but they're no longer the default entry.
+    } else if (user.role === "provider" || user.role === "mechanic") {
+      // Service Pro → /(provider). If they aren't approved yet, the Pro
+      // Home shows a "Become a Maxton Pro" onboarding card as the ONLY
+      // interface (application step); once approved they see the full
+      // Uber-Driver-style dashboard.
       router.replace("/(provider)");
+    } else {
+      // Customer role → customer dashboard with 6 service categories,
+      // Bookings, Vehicles, Messages, Profile. Customer NEVER sees
+      // Earnings / Wallet / Online-Offline — those are Pro-only.
+      router.replace("/(customer)/home");
     }
   }, [user, loading, router]);
 

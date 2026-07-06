@@ -29,16 +29,23 @@ export default function CustomerLayout() {
           <Ionicons name={focused ? "home" : "home-outline"} size={22} color={color} />
         ),
       }} />
-      <Tabs.Screen name="diagnose" options={{
-        title: "AI Assistant",
-        tabBarIcon: ({ color, focused }) => (
-          <Ionicons name={focused ? "sparkles" : "sparkles-outline"} size={22} color={color} />
-        ),
-      }} />
+      <Tabs.Screen name="diagnose" options={{ href: null }} />
       <Tabs.Screen name="history" options={{
         title: "Bookings",
         tabBarIcon: ({ color, focused }) => (
           <Ionicons name={focused ? "calendar" : "calendar-outline"} size={22} color={color} />
+        ),
+      }} />
+      <Tabs.Screen name="vehicles" options={{
+        title: "Vehicles",
+        tabBarIcon: ({ color, focused }) => (
+          <Ionicons name={focused ? "car-sport" : "car-sport-outline"} size={22} color={color} />
+        ),
+      }} />
+      <Tabs.Screen name="messages" options={{
+        title: "Messages",
+        tabBarIcon: ({ color, focused }) => (
+          <Ionicons name={focused ? "chatbubble" : "chatbubble-outline"} size={22} color={color} />
         ),
       }} />
       <Tabs.Screen name="notifications" options={{ href: null }} />
@@ -49,7 +56,6 @@ export default function CustomerLayout() {
         ),
       }} />
       <Tabs.Screen name="booking" options={{ href: null }} />
-      <Tabs.Screen name="vehicles" options={{ href: null }} />
       {/* Phase 2 dynamic catalog routes — keep them out of the tab bar. */}
       <Tabs.Screen name="services/[slug]" options={{ href: null }} />
       <Tabs.Screen name="services/[slug]/[sub]" options={{ href: null }} />
