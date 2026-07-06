@@ -76,19 +76,7 @@ export default function ProHome() {
 
   return (
     <SafeAreaView style={s.c} testID="pro-home">
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.warning} />}>
-        {/* ─── PRO PORTAL banner: makes it unambiguous this is the pro app,
-              and offers an escape hatch back to the customer app. ─── */}
-        <View style={s.proBadge}>
-          <View style={s.proBadgeInner}>
-            <Ionicons name="briefcase" size={12} color={colors.warning} />
-            <Text style={s.proBadgeText}>MAXTON PRO PORTAL</Text>
-          </View>
-          <TouchableOpacity onPress={() => router.replace("/(customer)/home")} testID="pro-back-to-customer">
-            <Text style={s.backLink}>← Customer view</Text>
-          </TouchableOpacity>
-        </View>
-
+      <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 24, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colors.warning} />}>
         <Text style={s.hi}>Hey {me?.pro.name?.split(" ")[0] || "Pro"} 👋</Text>
         <Text style={s.sub}>Ready to earn today?</Text>
 
@@ -170,10 +158,6 @@ export default function ProHome() {
 const s = StyleSheet.create({
   c: { flex: 1, backgroundColor: colors.bg },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  proBadge: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 14 },
-  proBadgeInner: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(245,158,11,0.12)", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 100, borderWidth: 1, borderColor: "rgba(245,158,11,0.35)" },
-  proBadgeText: { color: colors.warning, fontSize: 10, fontWeight: "900", letterSpacing: 1.4 },
-  backLink: { color: colors.textDim, fontSize: 12, fontWeight: "700" },
   hi: { color: colors.text, fontSize: 26, fontWeight: "800" },
   sub: { color: colors.textDim, fontSize: 14, marginTop: 4, marginBottom: 18 },
   hero: { flexDirection: "row", alignItems: "center", backgroundColor: colors.surface, borderRadius: 18, padding: 18, borderWidth: 1, borderColor: colors.border },
