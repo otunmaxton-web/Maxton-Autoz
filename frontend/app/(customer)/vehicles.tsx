@@ -45,8 +45,22 @@ export default function Vehicles() {
 
   const load = useCallback(async () => {
     try {
-      const r = await api.get("/vehicles");
-      setList(r.data.vehicles || []);
+      // Session B.2b — FastAPI first (rescue-specific fields like `vehicle_id`,
+      // `year:int`), then Netlify Postgres normalized to the same shape as
+      // a fallback so the garage isn't empty when FastAPI is unreachable.
+      const [fastR, netR] = await Promise.all([
+        api.get("/vehicles").then((r) => (r.data?.vehicles || []) as Vehicle[]).catch(() => [] as Vehicle[]),
+        WebVehicles.list().catch(() => []),
+      ]);
+      const netNorm: Vehicle[] = netR.map((v: any) => ({
+        vehicle_id: v.id, make: v.make, model: v.model,
+        year: v.year_int || parseInt(v.year, 10) || 0, color: v.color || "—", plate: v.plate,
+      }));
+      // Prefer FastAPI; deduplicate by plate.
+      const combined = [...fastR];
+      const plates = new Set(fastR.map(x => (x.plate || "").toUpperCase()));
+      for (const v of netNorm) if (v.plate && !plates.has(v.plate.toUpperCase())) combined.push(v);
+      setList(combined);
     } catch {}
     setLoading(false);
     setRefreshing(false);

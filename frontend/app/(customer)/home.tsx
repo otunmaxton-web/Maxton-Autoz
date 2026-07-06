@@ -29,7 +29,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { api, DEFAULT_LOCATION } from "@/src/api";
 import { useAuth } from "@/src/context/AuthContext";
-import { Catalog, type ServiceCategory } from "@/src/services/website";
+import { Catalog, type ServiceCategory, Bookings as WebBookings, Vehicles as WebVehicles } from "@/src/services/website";
 import { SkelLine, SkelBox, SkelGroup } from "@/src/components/Skeleton";
 
 /* ─── Brand tokens (NAVY + WHITE only) ─────────────────────────────────── */
@@ -113,10 +113,16 @@ export default function Home() {
 
   const load = useCallback(async () => {
     try {
-      const [cats, b, v] = await Promise.all([
+      // Session B.2b — bookings & vehicles now read from Netlify Postgres first,
+      // falling back to legacy FastAPI (rescue bookings still live in Mongo).
+      // Any Netlify shape mismatch is normalized inline so downstream UI is
+      // untouched.
+      const [cats, netBookings, netVehicles, fastB, fastV] = await Promise.all([
         Catalog.categories().catch(() => [] as ServiceCategory[]),
-        api.get("/bookings").catch(() => ({ data: { bookings: [] } })),
-        api.get("/vehicles").catch(() => ({ data: { vehicles: [] } })),
+        WebBookings.mine().catch(() => []),
+        WebVehicles.list().catch(() => []),
+        api.get("/bookings").then((r) => (r.data?.bookings || []) as any[]).catch(() => []),
+        api.get("/vehicles").then((r) => (r.data?.vehicles || []) as any[]).catch(() => []),
       ]);
       const enriched = await Promise.all(
         cats.map(async (c) => {
@@ -135,11 +141,21 @@ export default function Home() {
       );
       setCards(enriched);
 
-      const bookings: any[] = b.data?.bookings || [];
+      // Prefer FastAPI rescue bookings (they carry live status/price), then
+      // Netlify website bookings for the "active" indicator.
+      const bookings: any[] = [
+        ...fastB,
+        ...netBookings.map((b: any) => ({ booking_id: b.id, status: b.status, service_id: b.service, created_at: b.created_at })),
+      ];
       const live = bookings.find((bk) => !["completed", "cancelled"].includes(bk.status)) || null;
       setActive(live);
 
-      const vehList: any[] = v.data?.vehicles || [];
+      // Vehicles: FastAPI first (has `vehicle_id`/`year:int` shape), Netlify
+      // rows normalized to the same shape as a defensive fallback.
+      const vehList: any[] = fastV.length ? fastV : netVehicles.map((v: any) => ({
+        vehicle_id: v.id, make: v.make, model: v.model,
+        year: parseInt(v.year, 10) || v.year, color: v.color || "", plate: v.plate,
+      }));
       setVehicle(vehList[0] || null);
     } catch {
       setCards([]);

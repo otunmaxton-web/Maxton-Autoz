@@ -43,14 +43,24 @@ export default function History() {
   const [filter, setFilter] = useState<"all" | "completed" | "active" | "cancelled">("all");
 
   const load = useCallback(async () => {
-    // Dual-read: FastAPI (rescue bookings) + website (service-form bookings).
-    // Both calls run in parallel; either source failing is non-fatal -- we
-    // surface whatever loaded. IDs cannot collide (`bkg_` vs `bk_` prefixes).
-    const [fastapiBookings, websiteBookings] = await Promise.all([
-      api.get("/bookings").then((r) => (r.data.bookings || []) as any[]).catch(() => []),
+    // Session B.2b: Netlify Postgres is now the primary source. FastAPI is
+    // read as a best-effort fallback for legacy rescue bookings (`bkg_` prefix)
+    // that still live in Mongo -- until Session B.2c ports them.
+    const [websiteBookings, fastapiBookings] = await Promise.all([
       WebBookings.mine().catch(() => []),
+      api.get("/bookings").then((r) => (r.data.bookings || []) as any[]).catch(() => []),
     ]);
     const merged: Booking[] = [
+      ...websiteBookings.map((b): Booking => ({
+        booking_id: b.id,
+        service_name: b.service || "Service",
+        service_id: undefined,
+        status: b.status || "pending",
+        price: undefined,
+        created_at: b.created_at,
+        provider_name: undefined,
+        source: "website",
+      })),
       ...fastapiBookings.map((b: any): Booking => ({
         booking_id: b.booking_id,
         service_name: b.service_name || b.service_id || "Service",
@@ -60,16 +70,6 @@ export default function History() {
         created_at: b.created_at,
         provider_name: b.provider_name,
         source: "fastapi",
-      })),
-      ...websiteBookings.map((b): Booking => ({
-        booking_id: b.id,
-        service_name: b.service || "Service",
-        service_id: undefined,
-        status: b.status || "pending",
-        price: undefined, // website bookings don't carry kobo pricing yet
-        created_at: b.created_at,
-        provider_name: undefined,
-        source: "website",
       })),
     ];
     // Sort newest first (defensive -- backends may not always agree on order)
