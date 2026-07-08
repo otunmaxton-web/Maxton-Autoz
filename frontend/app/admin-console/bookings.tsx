@@ -19,6 +19,12 @@ type Booking = {
   preferred_date: string; preferred_time: string;
   location: string; notes: string;
   status: string; user_id: string | null; created_at: string;
+  // Session B follow-up — live dispatch visibility. Populated by the
+  // /api/admin/bookings jobs-table join. Null until a mechanic is offered
+  // the job.
+  assigned_mechanic_id: number | null;
+  assigned_mechanic_name: string | null;
+  job_status: string | null;
 };
 
 const STATUSES = ["pending", "confirmed", "in_progress", "completed", "cancelled"] as const;
@@ -56,6 +62,14 @@ export default function AdminBookings() {
     }
   }, [q, filter]);
   useEffect(() => { load(); }, [load]);
+
+  // Auto-refresh every 12s so admin sees live job dispatch state on mobile
+  // just like on the web /admin/bookings page. Cheap polling until Session C
+  // lands Pusher/Ably real-time push.
+  useEffect(() => {
+    const t = setInterval(() => { load(); }, 12000);
+    return () => clearInterval(t);
+  }, [load]);
 
   const updateStatus = async (b: Booking, status: string) => {
     setBusyId(b._id);
@@ -147,6 +161,24 @@ export default function AdminBookings() {
                 </Text>
                 <Text style={s.bookMeta} numberOfLines={1}>{b.preferred_date || "—"} {b.preferred_time || ""} · {b.location || "no location"}</Text>
                 {b.vehicle ? <Text style={s.bookMeta}>Vehicle: <Text style={{ color: T.navy, fontWeight: "900" }}>{b.vehicle}</Text></Text> : null}
+                {/* Assigned pro row — enriched by the /api/admin/bookings join. */}
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
+                  <Ionicons name="person" size={11} color={b.assigned_mechanic_id ? T.emerald700 : T.ink400} />
+                  {b.assigned_mechanic_id ? (
+                    <>
+                      <Text style={{ fontSize: 11, fontWeight: "900", color: T.emerald700 }} numberOfLines={1}>
+                        {b.assigned_mechanic_name || `mechanic-${b.assigned_mechanic_id}`}
+                      </Text>
+                      {b.job_status ? (
+                        <View style={{ paddingHorizontal: 5, paddingVertical: 1, borderRadius: 3, backgroundColor: T.emerald50 }}>
+                          <Text style={{ fontSize: 8, fontWeight: "900", color: T.emerald700, letterSpacing: 0.5 }}>{b.job_status.toUpperCase()}</Text>
+                        </View>
+                      ) : null}
+                    </>
+                  ) : (
+                    <Text style={{ fontSize: 11, color: T.ink400 }}>Awaiting dispatch</Text>
+                  )}
+                </View>
                 {b.notes ? <Text style={s.bookNote} numberOfLines={2}>{b.notes}</Text> : null}
               </View>
               <View style={{ alignItems: "flex-end", gap: 10 }}>
