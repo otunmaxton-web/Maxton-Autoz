@@ -15,7 +15,7 @@ import { useAuth } from "@/src/context/AuthContext";
  */
 export default function ProHome() {
   const router = useRouter();
-  const { user, refresh } = useAuth();
+  const { user, refresh, signOut } = useAuth();
   const [me, setMe] = useState<ProSummary | null>(null);
   const [todayKobo, setTodayKobo] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -99,7 +99,19 @@ export default function ProHome() {
   if (notAProYet && !me) {
     return (
       <SafeAreaView style={s.c} testID="pro-home-onboarding">
-        <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 32, paddingBottom: 40 }}>
+        {/* Header with Sign Out — always let pros exit even before KYC. */}
+        <View style={s.onbHeaderRow}>
+          <View />
+          <TouchableOpacity
+            onPress={async () => { await signOut(); router.replace("/(auth)/login"); }}
+            style={s.onbSignOut}
+            testID="onboarding-sign-out"
+          >
+            <Ionicons name="log-out-outline" size={16} color={colors.emergency} />
+            <Text style={s.onbSignOutTxt}>SIGN OUT</Text>
+          </TouchableOpacity>
+        </View>
+        <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 8, paddingBottom: 40 }}>
           <View style={s.onbHero}>
             <Ionicons name="briefcase" size={44} color={colors.warning} />
             <Text style={s.onbTitle}>Become a Maxton Pro</Text>
@@ -223,6 +235,9 @@ export default function ProHome() {
 const s = StyleSheet.create({
   c: { flex: 1, backgroundColor: colors.bg },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  onbHeaderRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingTop: 12 },
+  onbSignOut: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 100, borderWidth: 1, borderColor: colors.emergency },
+  onbSignOutTxt: { color: colors.emergency, fontSize: 11, fontWeight: "800", letterSpacing: 0.8 },
   onbHero: { alignItems: "center", paddingTop: 8, paddingBottom: 20 },
   onbTitle: { color: colors.text, fontSize: 26, fontWeight: "800", marginTop: 12, textAlign: "center" },
   onbSub: { color: colors.textDim, fontSize: 14, marginTop: 8, textAlign: "center", paddingHorizontal: 8, lineHeight: 20 },

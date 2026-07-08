@@ -24,6 +24,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useRouter, usePathname } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "@/src/context/AuthContext";
+import { colors as themeColors } from "@/src/api";
 
 // EXACT website tokens (from /app/website-netlify/tailwind.config.js)
 export const ADMIN_THEME = {
@@ -158,9 +159,9 @@ export default function AdminShell({ children, scrollable = true, refreshControl
       String(user.role || "").toLowerCase() !== "super_admin")
   ) {
     return (
-      <View style={{ flex: 1, backgroundColor: ADMIN_THEME.ink50, justifyContent: "center", alignItems: "center" }}>
-        <ActivityIndicator color={ADMIN_THEME.navy} />
-        <Text style={{ marginTop: 12, color: ADMIN_THEME.ink500, fontSize: 12, fontWeight: "600" }}>
+      <View style={{ flex: 1, backgroundColor: themeColors.bg, justifyContent: "center", alignItems: "center" }}>
+        <ActivityIndicator color={themeColors.primary} />
+        <Text style={{ marginTop: 12, color: themeColors.textDim, fontSize: 12, fontWeight: "600" }}>
           Verifying admin access…
         </Text>
       </View>
@@ -188,7 +189,7 @@ export default function AdminShell({ children, scrollable = true, refreshControl
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: ADMIN_THEME.ink50 }} testID="admin-shell">
+    <View style={{ flex: 1, backgroundColor: themeColors.bg }} testID="admin-shell">
       <Stack.Screen options={{ headerShown: false }} />
 
       {/* Top bar */}
