@@ -606,6 +606,16 @@ export const Pro = {
     const r = await websiteApi.put<{ ok: true; profile: any }>("/pro/settings", patch);
     return r.data.profile;
   },
+
+  /* ─── Session B.2c hotfix: KYC documents (mobile verification screen) ─── */
+  async listDocuments(): Promise<{ documents: any[]; verification_status: string; verification_reason: string }> {
+    const r = await websiteApi.get<{ ok: true; documents: any[]; verification_status: string; verification_reason: string }>("/pro/documents");
+    return { documents: r.data.documents, verification_status: r.data.verification_status, verification_reason: r.data.verification_reason };
+  },
+  async uploadDocument(payload: { doc_type: string; image_base64: string; doc_number?: string; expires_at?: string }): Promise<{ document_id: number }> {
+    const r = await websiteApi.post<{ ok: true; document_id: number }>("/pro/documents", payload);
+    return { document_id: r.data.document_id };
+  },
 };
 
 export function kobo(n: number | null | undefined): string {

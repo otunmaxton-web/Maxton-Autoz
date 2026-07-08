@@ -682,6 +682,7 @@ const inner: Handler = async (event: HandlerEvent) => {
   if (p === "/me" && m === "GET") return meHandler(event);
   if (p === "/onboarding" && m === "POST") return onboardingHandler(event);
   if (p === "/documents" && m === "POST") return uploadDocHandler(event);
+  if (p === "/documents" && m === "GET") return listDocsHandler(event);
   if (p === "/availability" && m === "POST") return availabilityHandler(event);
   if (p === "/jobs" && m === "GET") return jobsFeedHandler(event);
   if (p === "/earnings" && m === "GET") return earningsHandler(event);

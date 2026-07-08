@@ -17,6 +17,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { api, colors } from "@/src/api";
+import { Pro } from "@/src/services/website";
 
 type DocType = "nin" | "drivers_license" | "vehicle_registration" | "insurance" | "vehicle_photo";
 
@@ -57,19 +58,23 @@ export default function Verification() {
 
   const load = useCallback(async () => {
     try {
-      const r = await api.get("/provider/documents");
-      setDocs(r.data.documents || []);
-      setStatus(r.data.verification_status || "not_started");
-      setReason(r.data.verification_reason || "");
+      // Session B.2c hotfix — hit Netlify Postgres (auth-aware). The legacy
+      // FastAPI /provider/documents endpoint returned "Missing or malformed
+      // auth token" in the APK because it doesn't validate Netlify JWTs.
+      const r = await Pro.listDocuments().catch(() => ({ documents: [], verification_status: "not_started", verification_reason: "" }));
+      setDocs(r.documents || []);
+      setStatus((r.verification_status as any) || "not_started");
+      setReason(r.verification_reason || "");
       const n: any = {};
       const ex: any = {};
-      for (const d of r.data.documents || []) {
+      for (const d of r.documents || []) {
         if (d.doc_number) n[d.doc_type] = d.doc_number;
         if (d.expires_at) ex[d.doc_type] = d.expires_at;
       }
       setNumbers(n);
       setExpiries(ex);
     } catch (e) {
+      // eslint-disable-next-line no-console
       console.warn("[verification] load failed", e);
     }
     setRefreshing(false);

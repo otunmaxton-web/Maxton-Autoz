@@ -479,8 +479,12 @@ export const professionalDocuments = pgTable(
   {
     id: serial().primaryKey(),
     mechanicId: integer("mechanic_id").notNull(),
-    /** nin | drivers_license | proof_of_address | passport_photo | professional_id */
+    /** nin | drivers_license | proof_of_address | passport_photo | professional_id | vehicle_registration | insurance | vehicle_photo */
     docType: text("doc_type").notNull(),
+    /** Optional government-issued identifier (NIN number, license #, plate #). */
+    docNumber: text("doc_number"),
+    /** Optional expiry date for docs that expire (license, insurance). */
+    expiresAt: date("expires_at"),
     /** Base64 data URL OR external URL (Cloudinary etc.) when Phase 2b lands. */
     dataUrl: text("data_url").notNull().default(""),
     /** pending | approved | rejected */
