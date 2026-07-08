@@ -103,6 +103,19 @@
 #====================================================================================================
 
 frontend:
+  - task: "Admin Full Dispatch Flow — Timeline + OSM Map + Live Polling (Web + Mobile)"
+    implemented: true
+    working: "NA"
+    file: "/app/website-netlify/netlify/functions/admin-booking-flow.mts, /app/website-netlify/app/admin/bookings/[id]/page.tsx, /app/frontend/app/admin-console/bookings/[id].tsx, /app/website-netlify/netlify.toml, /app/frontend/app/admin-console/bookings.tsx, /app/website-netlify/app/admin/bookings/page.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Built the 'complete flow of work from customer to service pro' visualization the user asked for. (1) NEW Netlify function admin-booking-flow.mts (GET /api/admin/bookings/:id/flow) — returns booking + ALL job offers + assigned pro (with live lat/lng + phone/rating/online + last_seen_at) + Haversine distance & 30 km/h ETA + a canonical 6-step timeline (Requested → Offered → Accepted → En route → Started → Completed/Cancelled with ISO timestamps and actor names). netlify.toml redirect wired at /api/admin/bookings/*/flow. (2) NEW web page /admin/bookings/[id]/page.tsx — 2-column responsive layout: LEFT is timeline (green check bullets for done steps + grey circles for pending) + customer card + service-fields chips + offer history; RIGHT is a live OpenStreetMap iframe (free, no API key) with pickup pin + assigned-pro card. Live/Paused pill, Refresh button, auto-polls every 10s. (3) NEW mobile screen /admin-console/bookings/[id].tsx — same content adapted for RN: WebView renders inline Leaflet.js HTML with OSM tiles, drawing pickup pin (red C badge), pro pin (green P badge), and a dashed polyline between them. Bounds auto-fit. Live polling every 10s with pause toggle. Legend + coord readout + tap-to-call on the pro's phone. (4) 'Flow' button added to both the web /admin/bookings row and the mobile /admin-console/bookings row so admins can jump straight into the dispatch view. (5) Verification: TSC clean across website. ESLint clean across all 5 new/modified files. Route resolution verified via localhost:3000 screenshot (correctly bounces unauth to login)."
+
+frontend:
   - task: "Mobile audit — enforce nav contract + Notifications tab"
     implemented: true
     working: "NA"
@@ -337,7 +350,7 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Pro (provider) vs Customer route separation — layout isolation"
+    - "Admin Full Dispatch Flow — Timeline + OSM Map + Live Polling (Web + Mobile)"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"

@@ -161,6 +161,15 @@
   status = 200
   force = true
 
+# Admin: single-booking full-flow view (timeline + assigned pro + map coords).
+# Must come AFTER the plain /api/admin/bookings redirect above so Netlify
+# doesn't match this splat to the list endpoint.
+[[redirects]]
+  from = "/api/admin/bookings/*/flow"
+  to = "/.netlify/functions/admin-booking-flow?id=:splat"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/api/admin/quotes"
   to = "/.netlify/functions/admin-quotes"

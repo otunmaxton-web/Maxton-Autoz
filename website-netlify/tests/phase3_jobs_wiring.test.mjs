@@ -43,6 +43,7 @@ const ENDPOINTS = [
   "admin-jobs",                // dispatcher
   "admin-dispatcher-queue",    // dispatcher
   "admin-bookings-escalate",   // dispatcher
+  "admin-booking-flow",        // NEW: full dispatch flow visualization
 ];
 
 // Endpoints that DO NOT require auth (public).
@@ -109,7 +110,7 @@ for (const name of ENDPOINTS) {
     // Pick a method the endpoint actually accepts so it doesn't short-circuit
     // to 405 BEFORE the auth check. For mechanics-me and admin-mechanics, GET
     // is the canonical read path.
-    const method = ["mechanics-me", "admin-mechanics", "jobs-mine", "admin-jobs", "admin-dispatcher-queue"].includes(name)
+    const method = ["mechanics-me", "admin-mechanics", "jobs-mine", "admin-jobs", "admin-dispatcher-queue", "admin-booking-flow"].includes(name)
       ? "GET" : "POST";
     const res = await mod.handler(eventOf(method));
     assert.equal(res.statusCode, 401, `expected 401, got ${res.statusCode}: ${res.body}`);
