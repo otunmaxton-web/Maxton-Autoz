@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { Search, Trash2, AlertCircle } from "lucide-react";
+import { Search, Trash2, AlertCircle, User } from "lucide-react";
 import AdminShell from "@/components/admin/AdminShell";
 import { useAuth } from "@/lib/authContext";
 
@@ -11,6 +11,10 @@ type Booking = {
   preferred_date: string; preferred_time: string;
   location: string; notes: string;
   status: string; user_id: string | null; created_at: string;
+  // Session B follow-up — live dispatch visibility
+  assigned_mechanic_id: number | null;
+  assigned_mechanic_name: string | null;
+  job_status: string | null;
 };
 
 const STATUSES = ["pending", "confirmed", "in_progress", "completed", "cancelled"] as const;
@@ -50,6 +54,13 @@ function Inner() {
   }, [fetchAuthed, q, filter]);
 
   useEffect(() => { if (isAuthenticated) load(); }, [isAuthenticated, load]);
+
+  // Auto-refresh every 12s so admin sees live dispatch updates without WS.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const t = setInterval(() => { load(); }, 12000);
+    return () => clearInterval(t);
+  }, [isAuthenticated, load]);
 
   async function updateStatus(b: Booking, status: string) {
     setBusyId(b._id);
@@ -120,6 +131,18 @@ function Inner() {
                   {b.preferred_date} {b.preferred_time} · {b.location}
                 </div>
                 {b.vehicle && <div className="mt-1 text-xs text-ink-500">Vehicle: <span className="font-bold text-navy">{b.vehicle}</span></div>}
+                {/* Assigned pro row — live from the jobs table via the /api/admin/bookings enrichment. */}
+                <div className="mt-1.5 flex items-center gap-1.5 text-xs">
+                  <User size={12} className={b.assigned_mechanic_id ? "text-emerald-700" : "text-ink-400"} />
+                  {b.assigned_mechanic_id ? (
+                    <span className="font-bold text-emerald-700">
+                      {b.assigned_mechanic_name || `mechanic-${b.assigned_mechanic_id}`}
+                      {b.job_status && <span className="ml-2 text-[10px] uppercase tracking-[0.1em] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">{b.job_status}</span>}
+                    </span>
+                  ) : (
+                    <span className="text-ink-400">Awaiting dispatch</span>
+                  )}
+                </div>
                 {b.notes && <p className="mt-2 text-xs text-ink-500 line-clamp-2">{b.notes}</p>}
               </div>
               <div className="text-right">

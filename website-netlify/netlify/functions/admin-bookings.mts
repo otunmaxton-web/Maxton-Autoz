@@ -5,7 +5,7 @@
  *   DELETE /api/admin/bookings?id=xxx       -> hard delete
  */
 import type { Handler, HandlerEvent } from "@netlify/functions";
-import { and, desc, eq, ilike, or, type SQL } from "drizzle-orm";
+import { and, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { CORS, db, schema, jsonResponse, parseBody, preflightOk, requireAuth } from "./lib/auth";
 import { wrapHandler } from "./lib/wrap";
 
@@ -13,7 +13,8 @@ const BOOKING_STATUSES = new Set(["pending", "confirmed", "in_progress", "comple
 
 type BookingRow = typeof schema.bookings.$inferSelect;
 
-function toPublic(b: BookingRow) {
+function toPublic(b: BookingRow, assignments?: Map<number, { mechanic_id: number; mechanic_name: string; job_status: string }>) {
+  const assigned = assignments?.get(b.id) ?? null;
   return {
     id: b.bookingId || String(b.id),
     _id: String(b.id),
@@ -25,6 +26,12 @@ function toPublic(b: BookingRow) {
     status: b.status || "pending",
     user_id: b.userId || null,
     created_at: new Date(b.createdAt).toISOString(),
+    // Session B follow-up: expose the assigned mechanic (from the jobs table)
+    // so the admin bookings list can render the "which pro received this?"
+    // column live. Null means the request hasn't been dispatched yet.
+    assigned_mechanic_id: assigned?.mechanic_id ?? null,
+    assigned_mechanic_name: assigned?.mechanic_name ?? null,
+    job_status: assigned?.job_status ?? null,
   };
 }
 
@@ -56,7 +63,34 @@ const inner: Handler = async (event: HandlerEvent) => {
       .where(conds.length ? and(...conds) : undefined)
       .orderBy(desc(schema.bookings.createdAt))
       .limit(200);
-    return jsonResponse(200, { ok: true, bookings: rows.map(toPublic) });
+
+    // Fetch the latest live job per booking (offered / accepted / en_route /
+    // started / assigned) so the admin sees the current dispatcher assignment.
+    // A single JOIN would be cleaner but the jobs table can have multiple
+    // offers per booking during reassignment, so we pick the most recent one.
+    const bookingIds = rows.map((r) => r.id);
+    const assignments = new Map<number, { mechanic_id: number; mechanic_name: string; job_status: string }>();
+    if (bookingIds.length) {
+      const jobRows = await db.execute(sql`
+        SELECT DISTINCT ON (j.booking_id)
+          j.booking_id, j.mechanic_id, j.status AS job_status, u.name AS mechanic_name
+        FROM jobs j
+        LEFT JOIN mechanics m ON m.id = j.mechanic_id
+        LEFT JOIN users u ON u.id = m.user_id
+        WHERE j.booking_id = ANY(${bookingIds}::int[])
+        ORDER BY j.booking_id, j.offered_at DESC
+      `);
+      const raw = (jobRows.rows || jobRows) as any[];
+      for (const r of raw) {
+        assignments.set(Number(r.booking_id), {
+          mechanic_id: Number(r.mechanic_id),
+          mechanic_name: r.mechanic_name || `mechanic-${r.mechanic_id}`,
+          job_status: String(r.job_status || "offered"),
+        });
+      }
+    }
+
+    return jsonResponse(200, { ok: true, bookings: rows.map((r) => toPublic(r, assignments)) });
   }
 
   if (event.httpMethod === "PATCH" || event.httpMethod === "PUT") {

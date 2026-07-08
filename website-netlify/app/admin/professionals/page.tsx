@@ -25,6 +25,9 @@ const DOC_LABELS: Record<string, string> = {
   proof_of_address: "Proof of Address",
   passport_photo: "Passport Photo",
   professional_id: "Professional ID",
+  vehicle_registration: "Vehicle Registration",
+  insurance: "Insurance Certificate",
+  vehicle_photo: "Vehicle Photo",
 };
 
 export default function AdminProfessionalsPage() {
