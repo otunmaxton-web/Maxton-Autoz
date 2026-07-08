@@ -13,7 +13,7 @@
       "barStyle": "dark-content"
     },
     "android": {
-      "package": "com.maxton.autoz",
+      "package": "com.maxtonautoz.app",
       "softwareKeyboardLayoutMode": "pan",
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
@@ -26,7 +26,7 @@
       ]
     },
     "ios": {
-      "bundleIdentifier": "com.maxton.autoz",
+      "bundleIdentifier": "com.maxtonautoz.app",
       "supportsTablet": true,
       "config": {
         "usesNonExemptEncryption": false

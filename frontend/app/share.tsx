@@ -7,7 +7,7 @@ import * as Clipboard from "expo-clipboard";
 import { colors } from "@/src/api";
 import { NavHeader } from "@/src/components/NavHeader";
 
-const PACKAGE_ID = "com.maxton.autoz";
+const PACKAGE_ID = "com.maxtonautoz.app";
 const PLAY_STORE_URL = `https://play.google.com/store/apps/details?id=${PACKAGE_ID}`;
 const APP_STORE_URL = "https://apps.apple.com/app/maxton-autoz/id0000000000"; // Update when published
 const PREVIEW_URL = process.env.EXPO_PUBLIC_BACKEND_URL || "https://emergency-garage.preview.emergentagent.com";
