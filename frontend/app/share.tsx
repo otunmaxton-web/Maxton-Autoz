@@ -51,7 +51,7 @@ export default function Share_() {
         <View style={styles.tabs}>
           {(["play", "ios", "preview"] as Tab[]).map(t => (
             <TouchableOpacity key={t} testID={`tab-${t}`} onPress={() => setTab(t)} style={[styles.tab, tab === t && styles.tabActive]}>
-              <Text style={[styles.tabText, tab === t && { color: colors.text }]}>
+              <Text style={[styles.tabText, tab === t && { color: colors.onPrimary }]}>
                 {t === "play" ? "Play Store" : t === "ios" ? "App Store" : "Web"}
               </Text>
             </TouchableOpacity>
@@ -94,7 +94,7 @@ export default function Share_() {
             <Text style={{ color: colors.text, fontWeight: "800" }}>📋 COPY LINK</Text>
           </TouchableOpacity>
           <TouchableOpacity testID="share-link" style={[styles.btn, { backgroundColor: colors.primary }]} onPress={share}>
-            <Text style={{ color: colors.text, fontWeight: "800" }}>↗ SHARE</Text>
+            <Text style={{ color: colors.onPrimary, fontWeight: "800" }}>↗ SHARE</Text>
           </TouchableOpacity>
         </View>
 
