@@ -157,7 +157,7 @@ export default function ProviderAccount() {
         </View>
 
         {/* Sign out */}
-        <TouchableOpacity testID="logout-btn" style={styles.logout} onPress={async () => { await signOut(); router.replace("/"); }} activeOpacity={0.7}>
+        <TouchableOpacity testID="logout-btn" style={styles.logout} onPress={async () => { await signOut(); router.replace("/(auth)/login"); }} activeOpacity={0.7}>
           <Ionicons name="log-out-outline" size={18} color={colors.emergency} />
           <Text style={styles.logoutText}>SIGN OUT</Text>
         </TouchableOpacity>

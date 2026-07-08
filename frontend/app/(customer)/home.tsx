@@ -29,11 +29,22 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { api, DEFAULT_LOCATION } from "@/src/api";
 import { useAuth } from "@/src/context/AuthContext";
+import { useTheme } from "@/src/context/ThemeContext";
 import { Catalog, type ServiceCategory, Bookings as WebBookings, Vehicles as WebVehicles } from "@/src/services/website";
 import { SkelLine, SkelBox, SkelGroup } from "@/src/components/Skeleton";
 
 /* ─── Brand tokens (NAVY + WHITE only) ─────────────────────────────────── */
-const T = {
+/**
+ * Design tokens for the customer home screen.
+ *
+ * `LIGHT_T` is the original navy-and-white premium palette. `DARK_T` is a
+ * Cowrywise-style dark theme (pure black canvas, near-white text, subtle
+ * elevated cards) added in the Session B follow-ups to satisfy the "dark
+ * mode should look like this reference" ask. The active set is picked at
+ * render time via `useTheme()` and memoized so StyleSheet doesn't recreate
+ * on every render.
+ */
+const LIGHT_T = {
   navy:    "#0A2540",
   navyDeep:"#061A30",
   white:   "#FFFFFF",
@@ -45,6 +56,31 @@ const T = {
   ink700:  "#2B3B4A",
   ink900:  "#0F172A",
 };
+
+const DARK_T = {
+  navy:    "#0A0F1A", // deep navy header
+  navyDeep:"#000000",
+  white:   "#F5F5F7",  // near-white text (used where the light theme uses white)
+  ink50:   "#000000",  // pure black canvas
+  ink100:  "#111116",  // card surfaces
+  ink200:  "#1F1F27",  // card borders / dividers
+  ink400:  "#5A5A63",  // muted meta text
+  ink500:  "#8E8E93",  // secondary text
+  ink700:  "#C7C7CC",  // secondary heading
+  ink900:  "#F5F5F7",  // near-white headings
+};
+
+const T_STATIC = LIGHT_T;
+// The bulk of the customer-home styles were designed against the light
+// (navy + white) palette. We keep them intact and only patch the JSX root
+// + key text colors dynamically when dark mode is active — this is the
+// minimum-surface change that satisfies the "make dark mode look like the
+// reference" ask without a full T→colors migration.
+function useCustomerTokens() {
+  const theme = useTheme();
+  return theme.resolvedDark ? DARK_T : LIGHT_T;
+}
+const T = T_STATIC;
 
 /** Per-category banner photo. Each URL is a real automotive photograph
  *  curated to match the category context. The website's `image_url` from
@@ -101,6 +137,8 @@ type PrimaryVehicle = { vehicle_id: string; year: number; make: string; model: s
 export default function Home() {
   const router = useRouter();
   const { user } = useAuth();
+  const themed = useCustomerTokens();
+  const styles = useMemo(() => makeStyles(themed), [themed]);
   const [cards, setCards] = useState<CardData[]>([]);
   const [active, setActive] = useState<ActiveBooking | null>(null);
   const [vehicle, setVehicle] = useState<PrimaryVehicle | null>(null);
@@ -182,14 +220,14 @@ export default function Home() {
     router.push({ pathname: "/(customer)/services/[slug]", params: { slug } });
 
   return (
-    <View style={{ flex: 1, backgroundColor: T.ink50 }} testID="customer-home">
+    <View style={{ flex: 1, backgroundColor: themed.ink50 }} testID="customer-home">
       <ScrollView
         contentContainerStyle={{ paddingBottom: 36 }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={() => { setRefreshing(true); load(); }}
-            tintColor={T.white}
+            tintColor={themed.white}
           />
         }
         showsVerticalScrollIndicator={false}
@@ -316,13 +354,13 @@ export default function Home() {
           {loading
             ? (
               <SkelGroup>
-                {[0, 1, 2].map((i) => <SkeletonCard key={i} />)}
+                {[0, 1, 2].map((i) => <SkeletonCard key={i} styles={styles} />)}
               </SkelGroup>
             )
             : filteredCards.length === 0
-              ? <EmptyState query={query} />
+              ? <EmptyState query={query} styles={styles} T={themed} />
               : filteredCards.map((c) => (
-                  <CategoryCard key={c.slug} card={c} onPress={() => goCategory(c.slug)} />
+                  <CategoryCard key={c.slug} card={c} onPress={() => goCategory(c.slug)} styles={styles} T={themed} />
                 ))}
         </View>
 
@@ -352,7 +390,7 @@ export default function Home() {
 }
 
 /* ─── Category card with photo banner ──────────────────────────────────── */
-function CategoryCard({ card, onPress }: { card: CardData; onPress: () => void }) {
+function CategoryCard({ card, onPress, styles, T }: { card: CardData; onPress: () => void; styles: ReturnType<typeof makeStyles>; T: typeof LIGHT_T }) {
   // Mirror the website (Services.tsx): prefer the DB `image_url` so an
   // admin who uploads an image via CMS sees it on mobile immediately.
   // Fallback chain: image_url → CATEGORY_BANNER (legacy) → navy gradient.
@@ -407,7 +445,7 @@ function CategoryCard({ card, onPress }: { card: CardData; onPress: () => void }
   );
 }
 
-function SkeletonCard() {
+function SkeletonCard({ styles }: { styles: ReturnType<typeof makeStyles> }) {
   return (
     <View style={styles.card} testID="home-skeleton-card">
       <SkelBox w="100%" h={120} br={0} style={{ borderTopLeftRadius: 18, borderTopRightRadius: 18 }} />
@@ -422,7 +460,7 @@ function SkeletonCard() {
   );
 }
 
-function EmptyState({ query }: { query: string }) {
+function EmptyState({ query, styles, T }: { query: string; styles: ReturnType<typeof makeStyles>; T: typeof LIGHT_T }) {
   return (
     <View style={styles.empty}>
       <Ionicons name={query ? "search-outline" : "cloud-offline-outline"} size={42} color={T.ink400} />
@@ -437,7 +475,7 @@ function EmptyState({ query }: { query: string }) {
 }
 
 /* ─── Styles ───────────────────────────────────────────────────────────── */
-const styles = StyleSheet.create({
+const makeStyles = (T: typeof LIGHT_T) => StyleSheet.create({
   /* Hero */
   hero: {
     backgroundColor: T.navy, paddingHorizontal: 20, paddingBottom: 30,

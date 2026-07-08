@@ -173,7 +173,7 @@ export default function Account() {
           </View>
         )}
 
-        <TouchableOpacity testID="logout-btn" style={styles.logout} onPress={async () => { await signOut(); router.replace("/"); }}>
+        <TouchableOpacity testID="logout-btn" style={styles.logout} onPress={async () => { await signOut(); router.replace("/(auth)/login"); }}>
           <Text style={{ color: colors.emergency, fontWeight: "800" }}>SIGN OUT</Text>
         </TouchableOpacity>
 
