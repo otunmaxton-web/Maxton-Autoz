@@ -81,33 +81,43 @@ export default function Vehicles() {
     }
     setSaving(true);
     try {
-      await api.post("/vehicles", {
-        make: form.make.trim(),
-        model: form.model.trim(),
-        year: yr,
-        color: form.color.trim() || "—",
-        plate: form.plate.trim().toUpperCase(),
-      });
-
-      // Best-effort mirror to website-Postgres so the same garage appears on
-      // maxtonautoz.com /dashboard/vehicles. Fire-and-forget: failures here
-      // never block the user. The website endpoint expects `year` as a
-      // 4-char string; numeric `year_int` is auto-derived on the server.
-      WebVehicles.create({
+      // Session B.2b post-hotfix: Netlify Postgres is now the primary source
+      // of truth for the customer garage. FastAPI/Mongo becomes a best-effort
+      // mirror so legacy rescue-booking flows still see the same vehicles.
+      // The APK could not authenticate against FastAPI (JWTs are Netlify-
+      // issued) — user report "Missing or malformed auth token" on Add.
+      await WebVehicles.create({
         make: form.make.trim(),
         model: form.model.trim(),
         year: String(yr),
         plate: form.plate.trim().toUpperCase(),
         color: form.color.trim() || "—",
         notes: "",
+      });
+
+      // Best-effort mirror to FastAPI/Mongo — fire-and-forget. Any failure
+      // (auth, network, endpoint retirement) is silent because the primary
+      // write already succeeded on Postgres.
+      api.post("/vehicles", {
+        make: form.make.trim(),
+        model: form.model.trim(),
+        year: yr,
+        color: form.color.trim() || "—",
+        plate: form.plate.trim().toUpperCase(),
       }).catch((err) => {
-        console.log("[vehicles] website mirror skipped:", err?.message || err);
+        // eslint-disable-next-line no-console
+        console.log("[vehicles] FastAPI mirror skipped:", err?.message || err);
       });
 
       setForm({ make: "", model: "", year: "", color: "", plate: "" });
       load();
     } catch (e: any) {
-      Alert.alert("Could not save", e?.response?.data?.detail || "Try again in a moment.");
+      const detail =
+        e?.response?.data?.error ||
+        e?.response?.data?.detail ||
+        e?.message ||
+        "Try again in a moment.";
+      Alert.alert("Could not save", detail);
     }
     setSaving(false);
   };
@@ -123,7 +133,13 @@ export default function Vehicles() {
           style: "destructive",
           onPress: async () => {
             try {
-              await api.delete(`/vehicles/${v.vehicle_id}`);
+              // Prefer Netlify Postgres (auth-aware). FastAPI mirror is fire-
+              // and-forget. `vehicle_id` here is the Netlify id (string) when
+              // the row came from Postgres, otherwise the legacy FastAPI id.
+              await WebVehicles.remove(String(v.vehicle_id)).catch(() =>
+                api.delete(`/vehicles/${v.vehicle_id}`),
+              );
+              api.delete(`/vehicles/${v.vehicle_id}`).catch(() => {});
               load();
             } catch {
               Alert.alert("Error", "Could not remove vehicle.");
