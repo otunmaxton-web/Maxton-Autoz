@@ -56,6 +56,16 @@ const inner: Handler = async (event: HandlerEvent) => {
     });
   }
 
+  // SECURITY: Never demote an admin to mechanic. Admins must remain admins;
+  // if they want to accept jobs they should use a separate provider account.
+  if (auth.user.role === "admin") {
+    return jsonResponse(403, {
+      ok: false,
+      error: "admin_cannot_register_as_mechanic",
+      message: "Admin accounts cannot self-register as a Service Pro. Use a separate email for provider testing.",
+    });
+  }
+
   // Flip role -> mechanic (idempotent for users who already had the role set).
   if (auth.user.role !== "mechanic") {
     await db.update(schema.users).set({ role: "mechanic" }).where(eq(schema.users.id, userId));

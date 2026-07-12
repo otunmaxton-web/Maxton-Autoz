@@ -33,7 +33,7 @@ type User = {
 type AuthCtx = {
   user: User | null;
   loading: boolean;
-  signIn: (email: string, password: string) => Promise<void>;
+  signIn: (email: string, password: string) => Promise<User>;
   signUp: (data: { email: string; password: string; name: string; phone?: string; role: LocalRole }) => Promise<void>;
   signInGoogle: (sessionId: string, role: LocalRole) => Promise<User>;
   signOut: () => Promise<void>;
@@ -88,8 +88,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = async (email: string, password: string) => {
     const res = await Auth.login(email, password);
     await setTokens(res.access_token, res.refresh_token);
-    setUser(mapWebUser(res.user));
+    const mapped = mapWebUser(res.user);
+    setUser(mapped);
     track(FirebaseEvents.LOGIN, { method: "email", role: res.user.role });
+    return mapped;
   };
 
   const signUp = async (data: { email: string; password: string; name: string; phone?: string; role: LocalRole }) => {

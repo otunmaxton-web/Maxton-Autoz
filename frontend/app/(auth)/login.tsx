@@ -89,12 +89,17 @@ export default function Login() {
     }
     setBusy(true);
     try {
-      await signIn(cleanEmail, password);
+      const signedInUser = await signIn(cleanEmail, password);
       // Honor the "I'm a Pro" toggle at login. If the user selected Pro but
       // their backend role isn't already mechanic/admin, promote them to
       // mechanic (idempotent) and refresh /me so /app/index.tsx routes them
       // into the (provider) tab group instead of the customer home.
-      if (role === "provider") {
+      //
+      // SECURITY: Admin accounts must never be promoted/demoted — a stray
+      // click on "I'm a Pro" used to flip admin -> mechanic and lock them
+      // out of the admin console. Skip the promote flow entirely for admins.
+      const alreadyAdmin = signedInUser?.role === "admin";
+      if (role === "provider" && !alreadyAdmin) {
         try {
           await Mechanics.register({});
           await refresh();
