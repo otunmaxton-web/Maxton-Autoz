@@ -1,7 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { Search, Trash2, AlertCircle, User, Route } from "lucide-react";
+import { Search, Trash2, AlertCircle, User } from "lucide-react";
 import AdminShell from "@/components/admin/AdminShell";
 import { useAuth } from "@/lib/authContext";
 
@@ -149,13 +148,6 @@ function Inner() {
               <div className="text-right">
                 <div className="text-[11px] font-bold text-ink-500">#{b.id}</div>
                 <div className="mt-2 flex items-center gap-1">
-                  <Link
-                    href={`/admin/bookings/${b._id}`}
-                    className="flex items-center gap-1 rounded-lg bg-navy px-2 py-1.5 text-[10px] font-black uppercase tracking-[0.12em] text-white hover:bg-navy/90"
-                    title="View full dispatch flow"
-                  >
-                    <Route size={11} /> Flow
-                  </Link>
                   <select value={b.status} onChange={(e) => updateStatus(b, e.target.value)} disabled={busyId === b._id}
                     className="rounded-lg bg-ink-50 border border-ink-200 px-2 py-1.5 text-xs font-bold text-navy outline-none focus:border-navy">
                     {STATUSES.map((s) => <option key={s} value={s}>{s.replace("_", " ")}</option>)}

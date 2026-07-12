@@ -9,7 +9,6 @@ import {
   RefreshControl, Alert, ScrollView, Modal, Pressable,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
 import AdminShell, { ADMIN_THEME as T } from "@/src/components/AdminShell";
 import { websiteApi } from "@/src/services/website";
 
@@ -38,7 +37,6 @@ const STATUS_STYLE: Record<string, { bg: string; fg: string }> = {
 };
 
 export default function AdminBookings() {
-  const router = useRouter();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<string>("");
@@ -187,14 +185,6 @@ export default function AdminBookings() {
                 <Text style={s.bookId}>#{b.id}</Text>
                 <View style={{ flexDirection: "row", gap: 4 }}>
                   <TouchableOpacity
-                    onPress={() => router.push(`/admin-console/bookings/${b._id}`)}
-                    style={s.flowBtn}
-                    testID={`booking-flow-${b._id}`}
-                  >
-                    <Ionicons name="git-branch-outline" size={11} color="#fff" />
-                    <Text style={s.flowBtnText}>Flow</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
                     onPress={() => setStatusModal(b)}
                     disabled={busyId === b._id}
                     style={[s.smallBtn, busyId === b._id && { opacity: 0.3 }]}
@@ -279,8 +269,6 @@ const s = StyleSheet.create({
   bookId: { color: T.ink500, fontSize: 10, fontWeight: "800" },
   smallBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: T.ink50, borderWidth: 1, borderColor: T.ink200 },
   smallBtnText: { color: T.navy, fontSize: 11, fontWeight: "800", textTransform: "capitalize", maxWidth: 90 },
-  flowBtn: { flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 8, backgroundColor: T.navy },
-  flowBtnText: { color: "#fff", fontSize: 10, fontWeight: "900", letterSpacing: 0.6 },
   deleteBtn: { width: 30, height: 30, borderRadius: 8, justifyContent: "center", alignItems: "center", backgroundColor: T.rose50 },
 
   modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", alignItems: "center", padding: 24 },
