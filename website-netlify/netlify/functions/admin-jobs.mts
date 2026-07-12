@@ -50,12 +50,36 @@ const inner: Handler = async (event: HandlerEvent) => {
     }
 
     const where = conds.length === 0 ? undefined : conds.length === 1 ? conds[0] : and(...conds);
-    const rows = await db.select().from(schema.jobs)
+    const rows = await db.select({
+      job: schema.jobs,
+      booking_ref: schema.bookings.bookingId,
+      service: schema.bookings.service,
+      customer_name: schema.bookings.name,
+      customer_email: schema.bookings.email,
+      location: schema.bookings.location,
+      mechanic_name: schema.users.name,
+      mechanic_email: schema.users.email,
+    }).from(schema.jobs)
+      .leftJoin(schema.bookings, eq(schema.bookings.id, schema.jobs.bookingId))
+      .leftJoin(schema.mechanics, eq(schema.mechanics.id, schema.jobs.mechanicId))
+      .leftJoin(schema.users, eq(schema.users.id, schema.mechanics.userId))
       .where(where as any)
       .orderBy(desc(schema.jobs.offeredAt))
       .limit(200);
 
-    return jsonResponse(200, { ok: true, jobs: rows.map(serializeJob) });
+    return jsonResponse(200, {
+      ok: true,
+      jobs: rows.map((r: any) => ({
+        ...serializeJob(r.job),
+        booking_ref: r.booking_ref || null,
+        service: r.service || "",
+        customer_name: r.customer_name || "",
+        customer_email: r.customer_email || "",
+        location: r.location || "",
+        mechanic_name: r.mechanic_name || "",
+        mechanic_email: r.mechanic_email || "",
+      })),
+    });
   }
 
   if (event.httpMethod === "POST") {

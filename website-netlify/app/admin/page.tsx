@@ -2,19 +2,28 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  Users, Calendar, ClipboardList, Car, Clock, AlertCircle, ShieldCheck, RefreshCw, Wifi,
+  Users, Calendar, ClipboardList, Clock, AlertCircle, ShieldCheck, RefreshCw, Wifi,
+  Briefcase, Wrench, Banknote,
 } from "lucide-react";
 import AdminShell from "@/components/admin/AdminShell";
 import { DashboardCharts, type Breakdowns } from "@/components/admin/AdminCharts";
 import { useAuth } from "@/lib/authContext";
 
 type Stats = {
-  counts: { users: number; bookings: number; quotes: number; vehicles: number; pending_bookings: number; new_quotes: number };
+  counts: {
+    users: number; bookings: number; quotes: number; vehicles: number;
+    pending_bookings: number; new_quotes: number;
+    pros: number; pros_pending: number; pros_online: number;
+    jobs_active: number; jobs_completed: number;
+    revenue_kobo: number; withdrawals_pending: number; withdrawals_pending_kobo: number;
+    contacts_new: number;
+  };
   breakdowns?: Breakdowns;
   recent: {
     bookings: { id: string; name: string; email: string; service: string; status: string; created_at: string }[];
     quotes: { id: string; name: string; email: string; service: string; status: string; created_at: string }[];
     users: { id: string; name: string; email: string; role: string; created_at: string }[];
+    contacts?: { id: string; name: string; email: string; topic: string; status: string; created_at: string }[];
   };
 };
 
@@ -108,7 +117,14 @@ function Inner() {
         <Stat title="Users" value={stats.counts.users} Icon={Users} href="/admin/users" />
         <Stat title="Bookings" value={stats.counts.bookings} hint={stats.counts.pending_bookings ? `${stats.counts.pending_bookings} pending` : undefined} Icon={Calendar} href="/admin/bookings" />
         <Stat title="Quotes" value={stats.counts.quotes} hint={stats.counts.new_quotes ? `${stats.counts.new_quotes} new` : undefined} Icon={ClipboardList} href="/admin/quotes" />
-        <Stat title="Vehicles" value={stats.counts.vehicles} Icon={Car} />
+        <Stat title="Revenue" value={naira(stats.counts.revenue_kobo)} hint="completed jobs" Icon={Banknote} href="/admin/analytics" />
+      </div>
+
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat title="Professionals" value={stats.counts.pros ?? 0} hint={stats.counts.pros_pending ? `${stats.counts.pros_pending} awaiting approval` : undefined} Icon={Briefcase} href="/admin/professionals" />
+        <Stat title="Pros online" value={stats.counts.pros_online ?? 0} Icon={Wifi} href="/admin/professionals" />
+        <Stat title="Active jobs" value={stats.counts.jobs_active ?? 0} hint={stats.counts.jobs_completed ? `${stats.counts.jobs_completed} completed` : undefined} Icon={Wrench} href="/admin/jobs" />
+        <Stat title="Pending payouts" value={stats.counts.withdrawals_pending ?? 0} hint={stats.counts.withdrawals_pending_kobo ? naira(stats.counts.withdrawals_pending_kobo) : undefined} Icon={Banknote} href="/admin/withdrawals" />
       </div>
 
       {/* Color-coded service & status breakdowns (matches mobile admin) */}
@@ -140,6 +156,12 @@ function Inner() {
           {stats.recent.quotes.length === 0 ? null : stats.recent.quotes.map((q) => (
             <Row key={q.id} primary={titleize(q.service)} secondary={`${q.name} · ${q.email}`}
               right={<Pill text={q.status} />} time={q.created_at} />
+          ))}
+        </Panel>
+        <Panel title="Recent contacts" empty="No contact messages yet." link="/admin/contacts">
+          {(stats.recent.contacts || []).length === 0 ? null : (stats.recent.contacts || []).map((c) => (
+            <Row key={c.id} primary={c.name} secondary={`${c.topic} · ${c.email}`}
+              right={<Pill text={c.status} variant={c.status === "new" ? "navy" : "muted"} />} time={c.created_at} />
           ))}
         </Panel>
       </div>
@@ -189,6 +211,8 @@ function Inner() {
 /* ---------- helpers ---------- */
 function titleize(s: string) { return s.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()); }
 
+function naira(k: number | undefined) { return `₦${((Number(k) || 0) / 100).toLocaleString("en-NG", { maximumFractionDigits: 0 })}`; }
+
 function shortAgent(ua: string) {
   if (!ua) return "—";
   // Best-effort browser + OS extraction.
@@ -208,7 +232,7 @@ function relTime(iso: string) {
   return new Date(iso).toLocaleDateString();
 }
 
-function Stat({ title, value, hint, Icon, href }: { title: string; value: number; hint?: string; Icon: React.ElementType; href?: string }) {
+function Stat({ title, value, hint, Icon, href }: { title: string; value: number | string; hint?: string; Icon: React.ElementType; href?: string }) {
   const inner = (
     <div className="card p-5 h-full hover:border-navy/30 transition">
       <div className="flex items-center justify-between">

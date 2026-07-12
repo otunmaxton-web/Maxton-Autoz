@@ -395,3 +395,34 @@ User reported "Admin dashboard looks broken/wrong" and asked to undo latest admi
 - Removed admin-booking-flow refs from tests/phase3_jobs_wiring.test.mjs — all 48 wiring tests pass.
 - Pro "New Offers" job broadcast feature (jobs.tsx / pro.mts) KEPT intact.
 - NOTE: web changes require Netlify redeploy to appear on maxtonautoz.com.
+
+## 2026-06 (fork): ADMIN DASHBOARD RESTORE & STANDARDIZATION (web, /app/website-netlify)
+User directive: restore a clean, professional admin dashboard on the current stack (Netlify Postgres + Drizzle + existing JWT auth), add missing modules, remove dead code. NO data migration/loss; auth untouched.
+
+### New Netlify functions (+ /api redirects in netlify.toml + wiring tests)
+- admin-contacts.mts   → GET/POST /api/admin/contacts   (contact_messages inbox, status flow new→read→replied→archived)
+- admin-wallets.mts    → GET /api/admin/wallets[?mechanic_id=] (balances + immutable txn ledger)
+- admin-analytics.mts  → GET /api/admin/analytics (revenue rollups/by-day, bookings/day, user growth, service usage, jobs by status, top pros)
+- admin-settings.mts   → GET/POST /api/admin/settings (whitelisted KV; new site_settings table, idempotent migration 20260712030215)
+- admin-audit-log.mts  → GET /api/admin/audit-log (system logs from admin_audit_log)
+
+### Upgraded functions
+- admin-stats.mts: counts now include pros/pros_pending/pros_online, jobs_active/jobs_completed, revenue_kobo, withdrawals_pending(+kobo), contacts_new + recent.contacts. Backward compatible (mobile admin unaffected).
+- admin-professionals.mts: status filter now incl. rejected/banned; new "ban" action; doc_action "resubmit" (marks rejected w/ resubmission note — mobile re-upload flow compatible).
+- admin-jobs.mts GET: enriched with booking (service/customer/location/ref) + mechanic (name/email) joins.
+
+### New admin pages (all wrapped in AdminShell, same navy/ink theme)
+/admin/contacts, /admin/jobs, /admin/wallets, /admin/analytics, /admin/reports (CSV exports), /admin/settings, /admin/logs
+
+### Updated pages
+- AdminShell: grouped sidebar (Operations/People/Money/Catalog/System) — 16 links.
+- /admin overview: 8 stat cards (adds Revenue, Pros, Online, Active/Completed jobs, Pending payouts) + Recent contacts panel.
+- /admin/professionals: rejected+banned tabs, Ban/Lift-ban buttons, per-doc "Resubmit" action.
+
+### Cleanup
+- Removed stale /app/website dir (old marketing-site build manifests; superseded by website-netlify).
+- Removed unused /app/frontend/app/admin-verify.tsx (superseded by admin-console/providers; zero inbound refs).
+
+### Verification (local)
+- 68/68 function wiring tests pass; `tsc --noEmit` clean; `next build` clean — all 16 /admin routes compile; `next start` smoke: all admin pages 200.
+- NOTE: new endpoints/pages appear on maxtonautoz.com ONLY AFTER the user deploys (migration auto-applies on deploy). Local env has no Postgres.

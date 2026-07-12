@@ -34,7 +34,7 @@ const inner: Handler = async (event: HandlerEvent) => {
     const q = (params.q || "").trim();
 
     const clauses: any[] = [];
-    if (status && ["pending", "approved", "suspended"].includes(status)) clauses.push(eq(schema.mechanics.status, status));
+    if (status && ["pending", "approved", "suspended", "rejected", "banned"].includes(status)) clauses.push(eq(schema.mechanics.status, status));
     if (q) {
       const like = `%${q.toLowerCase()}%`;
       clauses.push(or(ilike(schema.users.email, like), ilike(schema.users.name, like), ilike(schema.users.phone, like)));
@@ -105,12 +105,17 @@ const inner: Handler = async (event: HandlerEvent) => {
   if (body.document_id != null) {
     const docId = Number(body.document_id);
     const docAction = String(body.doc_action || "").trim();
-    if (!["approve", "reject"].includes(docAction)) return jsonResponse(400, { ok: false, error: "invalid_doc_action" });
+    if (!["approve", "reject", "resubmit"].includes(docAction)) return jsonResponse(400, { ok: false, error: "invalid_doc_action" });
     if (!Number.isFinite(docId)) return jsonResponse(400, { ok: false, error: "invalid_doc_id" });
+    // "resubmit" marks the doc rejected with a resubmission note — the pro app
+    // already knows how to re-upload rejected documents.
     const nextStatus = docAction === "approve" ? "approved" : "rejected";
+    const noteText = docAction === "resubmit"
+      ? `Resubmission requested: ${String(body.note || "Please re-upload this document.")}`.slice(0, 500)
+      : String(body.note || "").slice(0, 500);
     await db
       .update(schema.professionalDocuments)
-      .set({ status: nextStatus, reviewNote: String(body.note || "").slice(0, 500), reviewedByUserId: adminId, reviewedAt: now })
+      .set({ status: nextStatus, reviewNote: noteText, reviewedByUserId: adminId, reviewedAt: now })
       .where(eq(schema.professionalDocuments.id, docId));
     await logAdminAction(event, { id: adminId, email: auth.user.email }, `pro.document.${docAction}`, String(docId), { note: body.note });
     return jsonResponse(200, { ok: true, status: nextStatus });
@@ -121,7 +126,7 @@ const inner: Handler = async (event: HandlerEvent) => {
   const action = String(body.action || "").trim();
   const note = String(body.note || "").slice(0, 500);
   if (!Number.isFinite(mechanicId)) return jsonResponse(400, { ok: false, error: "invalid_mechanic_id" });
-  if (!["approve", "reject", "suspend", "activate"].includes(action)) {
+  if (!["approve", "reject", "suspend", "activate", "ban"].includes(action)) {
     return jsonResponse(400, { ok: false, error: "invalid_action" });
   }
 
@@ -132,7 +137,7 @@ const inner: Handler = async (event: HandlerEvent) => {
     .limit(1);
   if (!mech) return jsonResponse(404, { ok: false, error: "not_found" });
 
-  const statusMap: Record<string, string> = { approve: "approved", reject: "rejected", suspend: "suspended", activate: "approved" };
+  const statusMap: Record<string, string> = { approve: "approved", reject: "rejected", suspend: "suspended", activate: "approved", ban: "banned" };
   const nextStatus = statusMap[action];
 
   // On rejection or suspension, force offline.
@@ -150,6 +155,7 @@ const inner: Handler = async (event: HandlerEvent) => {
       reject: "Your Maxton Autoz application needs attention",
       suspend: "Your Maxton Autoz Pro account has been suspended",
       activate: "Your Maxton Autoz Pro account has been reactivated",
+      ban: "Your Maxton Autoz Pro account has been banned",
     };
     void sendEmail({
       to: u.email,

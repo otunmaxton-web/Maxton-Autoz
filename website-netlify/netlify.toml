@@ -173,6 +173,41 @@
   status = 200
   force = true
 
+# Contact-form inbox (list + status updates).
+[[redirects]]
+  from = "/api/admin/contacts"
+  to = "/.netlify/functions/admin-contacts"
+  status = 200
+  force = true
+
+# Pro wallet balances + transaction ledger.
+[[redirects]]
+  from = "/api/admin/wallets"
+  to = "/.netlify/functions/admin-wallets"
+  status = 200
+  force = true
+
+# Analytics aggregates (revenue, growth, service usage).
+[[redirects]]
+  from = "/api/admin/analytics"
+  to = "/.netlify/functions/admin-analytics"
+  status = 200
+  force = true
+
+# Site settings key/value store.
+[[redirects]]
+  from = "/api/admin/settings"
+  to = "/.netlify/functions/admin-settings"
+  status = 200
+  force = true
+
+# System logs: admin action audit trail.
+[[redirects]]
+  from = "/api/admin/audit-log"
+  to = "/.netlify/functions/admin-audit-log"
+  status = 200
+  force = true
+
 # ─── Phase 3: Mechanic & Jobs (2026-Q2) ──────────────────────────────
 [[redirects]]
   from = "/api/mechanics/register"

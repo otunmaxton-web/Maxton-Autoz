@@ -615,3 +615,13 @@ export const professionalMessages = pgTable(
     readAt: timestamp("read_at", { withTimezone: true }),
   },
 );
+
+/**
+ * Site-wide admin-managed settings. Simple key/value store — keys are
+ * whitelisted in admin-settings.mts so arbitrary rows can't be injected.
+ */
+export const siteSettings = pgTable("site_settings", {
+  key: text().primaryKey(),
+  value: text().notNull().default(""),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

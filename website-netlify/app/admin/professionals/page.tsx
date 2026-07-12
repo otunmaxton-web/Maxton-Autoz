@@ -18,7 +18,7 @@ type Pro = {
   docs: ProDoc[]; doc_count: number; docs_approved: number; docs_pending: number;
 };
 
-const STATUSES = ["pending", "approved", "suspended"] as const;
+const STATUSES = ["pending", "approved", "suspended", "rejected", "banned"] as const;
 const DOC_LABELS: Record<string, string> = {
   nin: "NIN",
   drivers_license: "Driver's License",
@@ -64,7 +64,7 @@ function Inner() {
 
   useEffect(() => { if (isAuthenticated) load(); }, [isAuthenticated, load]);
 
-  async function act(pro: Pro, action: "approve" | "reject" | "suspend" | "activate", note?: string) {
+  async function act(pro: Pro, action: "approve" | "reject" | "suspend" | "activate" | "ban", note?: string) {
     setActing(`m${pro.mechanic_id}`);
     try {
       const res = await fetchAuthed(`/api/admin/professionals`, {
@@ -79,7 +79,7 @@ function Inner() {
     finally { setActing(null); }
   }
 
-  async function actDoc(docId: number, docAction: "approve" | "reject", note?: string) {
+  async function actDoc(docId: number, docAction: "approve" | "reject" | "resubmit", note?: string) {
     setActing(`d${docId}`);
     try {
       const res = await fetchAuthed(`/api/admin/professionals`, {
@@ -150,10 +150,22 @@ function Inner() {
                     </>
                   )}
                   {p.status === "approved" && (
-                    <button disabled={acting === `m${p.mechanic_id}`} onClick={() => { const n = window.prompt("Suspension reason:", ""); if (n === null) return; act(p, "suspend", n); }} className="inline-flex items-center gap-1.5 rounded-full bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 text-xs font-bold disabled:opacity-60">Suspend</button>
+                    <>
+                      <button disabled={acting === `m${p.mechanic_id}`} onClick={() => { const n = window.prompt("Suspension reason:", ""); if (n === null) return; act(p, "suspend", n); }} className="inline-flex items-center gap-1.5 rounded-full bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 text-xs font-bold disabled:opacity-60">Suspend</button>
+                      <button disabled={acting === `m${p.mechanic_id}`} onClick={() => { const n = window.prompt("Ban reason (permanent — shared with pro):", ""); if (n === null) return; act(p, "ban", n); }} className="inline-flex items-center gap-1.5 rounded-full bg-red-700 hover:bg-red-800 text-white px-3 py-1.5 text-xs font-bold disabled:opacity-60">Ban</button>
+                    </>
                   )}
                   {p.status === "suspended" && (
-                    <button disabled={acting === `m${p.mechanic_id}`} onClick={() => act(p, "activate")} className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-xs font-bold disabled:opacity-60">Reactivate</button>
+                    <>
+                      <button disabled={acting === `m${p.mechanic_id}`} onClick={() => act(p, "activate")} className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-xs font-bold disabled:opacity-60">Reactivate</button>
+                      <button disabled={acting === `m${p.mechanic_id}`} onClick={() => { const n = window.prompt("Ban reason (permanent — shared with pro):", ""); if (n === null) return; act(p, "ban", n); }} className="inline-flex items-center gap-1.5 rounded-full bg-red-700 hover:bg-red-800 text-white px-3 py-1.5 text-xs font-bold disabled:opacity-60">Ban</button>
+                    </>
+                  )}
+                  {p.status === "rejected" && (
+                    <button disabled={acting === `m${p.mechanic_id}`} onClick={() => act(p, "approve")} className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-xs font-bold disabled:opacity-60"><Check size={12}/> Approve</button>
+                  )}
+                  {p.status === "banned" && (
+                    <button disabled={acting === `m${p.mechanic_id}`} onClick={() => { if (!window.confirm("Lift the ban and reactivate this pro?")) return; act(p, "activate"); }} className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-xs font-bold disabled:opacity-60">Lift ban</button>
                   )}
                 </div>
               </div>
@@ -181,8 +193,9 @@ function Inner() {
                         ) : null}
                         {d.review_note ? <p className="mt-2 text-[11px] text-ink-500 italic">Note: {d.review_note}</p> : null}
                         {d.status === "pending" && (
-                          <div className="mt-3 flex gap-2">
+                          <div className="mt-3 flex flex-wrap gap-2">
                             <button disabled={acting === `d${d.id}`} onClick={() => { const n = window.prompt("Rejection reason:", "") || ""; if (!n) return; actDoc(d.id, "reject", n); }} className="flex-1 rounded-full border border-ink-200 bg-white text-navy px-2 py-1.5 text-[11px] font-bold hover:bg-ink-50">Reject</button>
+                            <button disabled={acting === `d${d.id}`} onClick={() => { const n = window.prompt("What should the pro fix before re-uploading?", "Document is unclear — please re-upload."); if (n === null) return; actDoc(d.id, "resubmit", n); }} className="flex-1 rounded-full border border-amber-300 bg-amber-50 text-amber-800 px-2 py-1.5 text-[11px] font-bold hover:bg-amber-100">Resubmit</button>
                             <button disabled={acting === `d${d.id}`} onClick={() => actDoc(d.id, "approve")} className="flex-1 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-1.5 text-[11px] font-bold">Approve</button>
                           </div>
                         )}
@@ -205,6 +218,7 @@ function StatusPill({ status }: { status: string }) {
     approved: "bg-emerald-100 text-emerald-800",
     rejected: "bg-rose-100 text-rose-800",
     suspended: "bg-red-100 text-red-800",
+    banned: "bg-red-700 text-white",
   };
   return <span className={`text-[10px] font-bold uppercase tracking-[0.1em] px-2 py-0.5 rounded ${styles[status] || "bg-ink-100 text-ink-700"}`}>{status}</span>;
 }
