@@ -5,7 +5,7 @@ import Footer from "@/components/Footer";
 import { Providers } from "@/components/Providers";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://maxtonautoz.com"),
+  metadataBase: new URL("https://www.maxtonautoz.com"),
   title: "Maxton Autoz & Services — Your One-Stop Auto Solution | Lagos, Nigeria",
   description:
     "Roadside assistance, auto repairs, vehicle inspections, diagnostics, brake service, oil change, detailing, fleet maintenance & more. Book online. Lagos & expanding across Nigeria.",
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     title: "Maxton Autoz & Services — Your One-Stop Auto Solution",
     description: "Book any automotive service online: repairs, inspections, detailing, fleet maintenance. Lagos, Nigeria.",
     type: "website",
-    url: "https://maxtonautoz.com",
+    url: "https://www.maxtonautoz.com",
     siteName: "Maxton Autoz & Services",
     images: ["/logo.png"],
   },

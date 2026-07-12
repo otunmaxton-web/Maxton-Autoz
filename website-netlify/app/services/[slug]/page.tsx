@@ -29,7 +29,7 @@ import { notFound } from "next/navigation";
 import { ArrowRight, ArrowUpRight, Check, Clock, Phone, ShieldCheck, ChevronRight, Star, Search } from "lucide-react";
 import type { Metadata } from "next";
 import { fetchServiceDetail, fetchCategoryPage, formatNaira, type ServiceDetailDTO, type CategoryPageDTO } from "@/lib/server/service-fetch";
-import { SERVICES } from "@/lib/services";
+import { SERVICES, isComingSoon } from "@/lib/services";
 import ServiceGallery from "@/components/services/ServiceGallery";
 import FaqAccordion from "@/components/services/FaqAccordion";
 import ReviewsSection from "@/components/services/ReviewsSection";
@@ -91,6 +91,19 @@ export async function generateMetadata({ params }: { params: { slug: string } })
 }
 
 export default async function ServiceDetail({ params }: { params: { slug: string } }) {
+  // Coming-soon categories are visible in listings but never bookable.
+  if (isComingSoon(params.slug)) {
+    return (
+      <main className="section">
+        <div className="container-x max-w-2xl mx-auto text-center py-24">
+          <span className="inline-block rounded-full bg-amber-400 text-navy px-4 py-1.5 text-[11px] font-black uppercase tracking-[0.16em]">Coming soon</span>
+          <h1 className="h1 text-navy mt-6">This service isn&apos;t available yet.</h1>
+          <p className="mt-4 text-ink-500">This service will be available in a future release. In the meantime, explore our other services.</p>
+          <Link href="/services" className="btn-primary inline-flex items-center gap-2 mt-8">Browse services</Link>
+        </div>
+      </main>
+    );
+  }
   // First try the category lookup — if the slug matches a top-level category
   // (parent_slug IS NULL) we render the category landing page (banner +
   // sub-service grid + search). This enforces the navigation contract: parent

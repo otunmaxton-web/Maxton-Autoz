@@ -25,6 +25,7 @@ const inner: Handler = async (event: HandlerEvent) => {
 
   const bookings = rows.map((d) => ({
     id: d.bookingId || String(d.id),
+    numeric_id: d.id,
     service: d.service,
     vehicle: `${d.vehicleMake || ""} ${d.vehicleModel || ""} ${d.vehicleYear || ""}`.trim(),
     preferred_date: d.preferredDate,
@@ -34,6 +35,12 @@ const inner: Handler = async (event: HandlerEvent) => {
     status: d.status || "pending",
     created_at: new Date(d.createdAt).toISOString(),
     is_owned: d.userId === userId,
+    price_kobo: d.priceKobo != null ? Number(d.priceKobo) : null,
+    provider_name: d.providerName || null,
+    payment_method: d.paymentMethod || "",
+    cancelled_at: d.cancelledAt ? new Date(d.cancelledAt).toISOString() : null,
+    cancellation_reason: d.cancellationReason || "",
+    cancellation_fee_kobo: d.cancellationFeeKobo != null ? Number(d.cancellationFeeKobo) : null,
   }));
 
   return jsonResponse(200, { ok: true, bookings });

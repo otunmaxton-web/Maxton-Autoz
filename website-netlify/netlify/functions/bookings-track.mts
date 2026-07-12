@@ -108,11 +108,17 @@ const inner: Handler = async (event: HandlerEvent) => {
       lat: b.lat ? Number(b.lat) : null,
       lng: b.lng ? Number(b.lng) : null,
       address: b.address || b.location,
+      created_at: b.createdAt,
+      cancelled_at: b.cancelledAt || null,
+      cancellation_reason: b.cancellationReason || "",
+      cancellation_fee_kobo: b.cancellationFeeKobo != null ? Number(b.cancellationFeeKobo) : null,
     },
     job: job
       ? {
           id: job.id, status: job.status,
-          accepted_at: job.acceptedAt, started_at: job.startedAt, completed_at: job.completedAt,
+          offered_at: job.offeredAt, accepted_at: job.acceptedAt,
+          started_at: job.startedAt, completed_at: job.completedAt,
+          cancelled_at: job.cancelledAt || null,
         }
       : null,
     pro,

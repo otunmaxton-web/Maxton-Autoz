@@ -7,7 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { colors } from "@/src/api";
-import { Catalog, type ServiceCategory, type Subservice } from "@/src/services/website";
+import { Catalog, type ServiceCategory, type Subservice, isComingSoon } from "@/src/services/website";
 
 /**
  * Category landing screen (mobile parity with website /services/[slug]).
@@ -99,6 +99,25 @@ export default function CategoryScreen() {
 
   const startingKobo = useMemo(() => startingAtKobo(subs), [subs]);
   const subCount = subs.length;
+
+  // Coming-soon categories are browsable in the catalog but never bookable.
+  if (isComingSoon(String(slug || ""))) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center", padding: 32 }} testID={`category-${slug}`}>
+        <Stack.Screen options={{ headerShown: false }} />
+        <SafeAreaView edges={["top"]} style={{ position: "absolute", top: 0, left: 0, right: 0, padding: 16 }}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} testID="category-back">
+            <Ionicons name="chevron-back" size={22} color={colors.text} />
+          </TouchableOpacity>
+        </SafeAreaView>
+        <Ionicons name="time-outline" size={48} color={colors.textDim} />
+        <Text style={{ color: colors.text, fontSize: 22, fontWeight: "900", marginTop: 16, letterSpacing: 1 }}>COMING SOON</Text>
+        <Text style={{ color: colors.textDim, fontSize: 14, marginTop: 8, textAlign: "center", lineHeight: 20 }}>
+          This service will be available in a future release.
+        </Text>
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }} testID={`category-${slug}`}>

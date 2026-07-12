@@ -18,6 +18,12 @@ export type Service = {
   duration: string;
 };
 
+/** Catalog categories that are visible but not bookable yet ("COMING SOON").
+ * Server-side enforcement lives in netlify/functions/booking.mts and is
+ * admin-configurable via the `coming_soon_services` site setting. */
+export const COMING_SOON_SLUGS = new Set(["car_rental_fleet", "maxton_premium"]);
+export const isComingSoon = (slug?: string | null) => !!slug && COMING_SOON_SLUGS.has(slug);
+
 export const SERVICES: Service[] = [
   { slug: "roadside-assistance", name: "Roadside Assistance", icon: Car,
     short: "24/7 emergency rescue — jump starts, fuel delivery, lockouts.",

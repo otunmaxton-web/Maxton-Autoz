@@ -16,7 +16,7 @@ import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import { api, colors } from "@/src/api";
+import { colors } from "@/src/api";
 import { Pro } from "@/src/services/website";
 
 type DocType = "nin" | "drivers_license" | "vehicle_registration" | "insurance" | "vehicle_photo";
@@ -131,7 +131,8 @@ export default function Verification() {
     try {
       const mime = res.assets[0].mimeType || "image/jpeg";
       const b64 = `data:${mime};base64,${res.assets[0].base64}`;
-      await api.post("/provider/documents/upload", {
+      // Netlify Postgres — the same store the admin Verification Center reads.
+      await Pro.uploadDocument({
         doc_type: docKey,
         image_base64: b64,
         doc_number: numbers[docKey] || undefined,
@@ -140,7 +141,7 @@ export default function Verification() {
       Alert.alert("Uploaded", "Document submitted. We'll verify within 24 hours.");
       load();
     } catch (e: any) {
-      Alert.alert("Upload failed", e?.response?.data?.detail || "Try a smaller image (max 5MB).");
+      Alert.alert("Upload failed", e?.response?.data?.error || e?.response?.data?.detail || "Try a smaller image (max 5MB).");
     }
     setBusy(null);
   };

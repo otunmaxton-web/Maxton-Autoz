@@ -3,7 +3,7 @@ import { View, Text, ScrollView, StyleSheet, RefreshControl, TouchableOpacity } 
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { api, colors } from "@/src/api";
+import { colors } from "@/src/api";
 import { Bookings as WebBookings } from "@/src/services/website";
 
 /**
@@ -53,22 +53,16 @@ export default function Notifications() {
 
   const load = useCallback(async () => {
     try {
-      // Session B.2b — Netlify Postgres is now the primary source. FastAPI is
-      // read as best-effort fallback for legacy rescue bookings still in Mongo.
-      const [netList, fastList] = await Promise.all([
-        WebBookings.mine().catch(() => []),
-        api.get("/bookings").then((r) => (r.data?.bookings || []) as any[]).catch(() => []),
-      ]);
-      const normalized: Booking[] = [
-        ...fastList,
-        ...netList.map((b: any) => ({
-          booking_id: b.id,
-          service_name: b.service || "Service",
-          service_id: undefined,
-          status: b.status || "pending",
-          created_at: b.created_at,
-        })),
-      ];
+      // Netlify Postgres is the single source of truth for bookings.
+      const netList = await WebBookings.mine().catch(() => []);
+      const normalized: Booking[] = netList.map((b: any) => ({
+        booking_id: b.id,
+        service_name: b.service || "Service",
+        service_id: undefined,
+        status: b.status || "pending",
+        created_at: b.created_at,
+        provider_name: b.provider_name || undefined,
+      }));
       setBookings(normalized);
     } catch {}
     setLoading(false);

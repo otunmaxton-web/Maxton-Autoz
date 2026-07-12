@@ -1,4 +1,5 @@
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Platform, Alert, Linking } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Platform, Alert, Linking, Modal, KeyboardAvoidingView, TextInput, ActivityIndicator } from "react-native";
+import { useState } from "react";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -6,13 +7,46 @@ import { useAuth } from "@/src/context/AuthContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import type { ThemeMode } from "@/src/theme/palette";
 import { colors } from "@/src/api";
+import { Auth } from "@/src/services/website";
 
-const WEBSITE_URL = "https://maxton-autoz-website-y4nh.vercel.app";
+const WEBSITE_URL = "https://www.maxtonautoz.com";
 
 export default function ProviderAccount() {
   const { user, signOut } = useAuth();
   const router = useRouter();
   const { mode, setMode } = useTheme();
+
+  // Delete-account modal state (Apple 5.1.1(v) + Google Play requirement).
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [errMsg, setErrMsg] = useState<string | null>(null);
+
+  const openDelete = () => { setPassword(""); setErrMsg(null); setDeleteOpen(true); };
+  const closeDelete = () => { if (!submitting) setDeleteOpen(false); };
+  const onConfirmDelete = async () => {
+    setErrMsg(null);
+    if (!password) { setErrMsg("Please enter your current password to confirm."); return; }
+    setSubmitting(true);
+    try {
+      await Auth.deleteMe(password);
+      setDeleteOpen(false);
+      setSubmitting(false);
+      const msg = "Your Pro account has been deleted. Financial records are retained for compliance.";
+      if (Platform.OS === "web") window.alert(msg); else Alert.alert("Account deleted", msg);
+      await signOut();
+      router.replace("/");
+    } catch (e: any) {
+      setSubmitting(false);
+      const server = e?.response?.data?.error;
+      setErrMsg(
+        server === "invalid_password" ? "That password doesn't match. Please try again."
+        : server === "password_required" ? "Please enter your current password to confirm."
+        : server === "rate_limited" ? "Too many attempts. Please wait a few minutes and try again."
+        : (server || e?.message || "Please try again in a moment."),
+      );
+    }
+  };
 
   const verifStatus = (user as any)?.verification_status || "not_started";
   const statusTone = verifStatus === "approved" ? colors.success : verifStatus === "rejected" ? colors.emergency : colors.primary;
@@ -162,6 +196,18 @@ export default function ProviderAccount() {
           <Text style={styles.logoutText}>SIGN OUT</Text>
         </TouchableOpacity>
 
+        {/* Delete account */}
+        <TouchableOpacity
+          testID="delete-account-btn"
+          style={styles.deleteAccount}
+          onPress={openDelete}
+          accessibilityRole="button"
+          accessibilityLabel="Delete my Pro account permanently"
+        >
+          <Ionicons name="trash-outline" size={16} color={colors.emergency} />
+          <Text style={{ color: colors.emergency, fontWeight: "700", fontSize: 13 }}>Delete my account</Text>
+        </TouchableOpacity>
+
         {/* Website */}
         <TouchableOpacity
           testID="visit-website"
@@ -174,12 +220,56 @@ export default function ProviderAccount() {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.websiteTitle}>Visit maxtonautoz.com</Text>
-            <Text style={styles.websiteSub} numberOfLines={1}>maxton-autoz-website-y4nh.vercel.app</Text>
+            <Text style={styles.websiteSub} numberOfLines={1}>www.maxtonautoz.com</Text>
           </View>
           <Ionicons name="open-outline" size={18} color={colors.textDim} />
         </TouchableOpacity>
         <Text style={styles.versionText}>Maxton Autoz · v1.0.0</Text>
       </ScrollView>
+
+      {/* Delete confirm modal */}
+      <Modal visible={deleteOpen} animationType="fade" transparent onRequestClose={closeDelete}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.modalBackdrop}>
+          <View style={styles.modalCard} testID="delete-modal">
+            <View style={styles.modalIconWrap}>
+              <Ionicons name="warning-outline" size={22} color={colors.emergency} />
+            </View>
+            <Text style={styles.modalTitle}>Delete your Pro account?</Text>
+            <Text style={styles.modalBody}>
+              Your personal data, availability and verification documents will be permanently removed.
+              Completed jobs and financial records are retained for compliance. This cannot be undone.
+            </Text>
+            <Text style={styles.modalLabel}>CONFIRM YOUR PASSWORD</Text>
+            <TextInput
+              testID="delete-password"
+              value={password}
+              onChangeText={setPassword}
+              placeholder="Current password"
+              placeholderTextColor={colors.textDim}
+              secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="current-password"
+              style={styles.modalInput}
+              editable={!submitting}
+            />
+            {errMsg ? <Text style={styles.modalError} testID="delete-error">{errMsg}</Text> : null}
+            <View style={styles.modalBtnRow}>
+              <TouchableOpacity testID="delete-cancel" onPress={closeDelete} style={[styles.modalBtn, styles.modalBtnGhost]} disabled={submitting}>
+                <Text style={styles.modalBtnGhostText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="delete-confirm"
+                onPress={onConfirmDelete}
+                style={[styles.modalBtn, styles.modalBtnDanger, (!password || submitting) && { opacity: 0.6 }]}
+                disabled={submitting || !password}
+              >
+                {submitting ? <ActivityIndicator color="#fff" size="small" /> : <Text style={styles.modalBtnDangerText}>Yes, delete</Text>}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
@@ -228,6 +318,23 @@ const styles = StyleSheet.create({
 
   logout: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, padding: 16, marginHorizontal: 20, marginTop: 28, borderWidth: 1, borderColor: colors.emergency, borderRadius: 100 },
   logoutText: { color: colors.emergency, fontWeight: "800", letterSpacing: 1, fontSize: 13 },
+  deleteAccount: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, padding: 14, marginHorizontal: 20, marginTop: 12 },
+
+  // Delete modal
+  modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center", padding: 24 },
+  modalCard: { width: "100%", maxWidth: 420, backgroundColor: colors.surface, borderRadius: 20, padding: 24, borderWidth: 1, borderColor: colors.border },
+  modalIconWrap: { width: 46, height: 46, borderRadius: 23, backgroundColor: `${colors.emergency}22`, alignItems: "center", justifyContent: "center", marginBottom: 14 },
+  modalTitle: { color: colors.text, fontSize: 19, fontWeight: "800" },
+  modalBody: { color: colors.textDim, fontSize: 13, lineHeight: 19, marginTop: 8 },
+  modalLabel: { color: colors.textDim, fontSize: 10, fontWeight: "800", letterSpacing: 1.2, marginTop: 18, marginBottom: 6 },
+  modalInput: { backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, color: colors.text, fontSize: 15 },
+  modalError: { color: colors.emergency, fontSize: 12, marginTop: 8 },
+  modalBtnRow: { flexDirection: "row", gap: 10, marginTop: 20 },
+  modalBtn: { flex: 1, height: 48, borderRadius: 100, alignItems: "center", justifyContent: "center" },
+  modalBtnGhost: { borderWidth: 1, borderColor: colors.border },
+  modalBtnGhostText: { color: colors.text, fontWeight: "700" },
+  modalBtnDanger: { backgroundColor: colors.emergency },
+  modalBtnDangerText: { color: "#fff", fontWeight: "800" },
   websiteCard: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.surface, padding: 14, borderRadius: 14, marginTop: 16, marginHorizontal: 20, borderWidth: 1, borderColor: colors.borderSoft },
   websiteIcon: { width: 38, height: 38, borderRadius: 10, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" },
   websiteTitle: { color: colors.text, fontSize: 14, fontWeight: "800" },

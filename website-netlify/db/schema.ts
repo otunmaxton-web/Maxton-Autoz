@@ -114,6 +114,15 @@ export const bookings = pgTable(
     priceKobo: bigint("price_kobo", { mode: "number" }),
     providerId: integer("provider_id"),
     providerName: text("provider_name"),
+    /** Customer's chosen payment method: "card" | "transfer" | "" (legacy). */
+    paymentMethod: text("payment_method").notNull().default(""),
+    /** Dispatch state trail: Open(pending) → Reserved → Assigned(confirmed). */
+    reservedAt: timestamp("reserved_at", { withTimezone: true }),
+    reservedBy: integer("reserved_by"),
+    /** Customer cancellation trail (30% service-charge policy). */
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancellationReason: text("cancellation_reason").notNull().default(""),
+    cancellationFeeKobo: bigint("cancellation_fee_kobo", { mode: "number" }),
     /**
      * Phase 5 Booking Intelligence — captured service-specific field values
      * (e.g. tire_size, battery_ah) keyed by the booking_fields.key from the

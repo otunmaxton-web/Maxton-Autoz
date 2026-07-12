@@ -5,10 +5,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { api, colors, formatPrice, DEFAULT_LOCATION } from "@/src/api";
+import { colors, formatPrice, DEFAULT_LOCATION } from "@/src/api";
 import { track, FirebaseEvents } from "@/src/analytics";
 import { useAuth } from "@/src/context/AuthContext";
-import { Bookings as WebsiteBookings, Catalog } from "@/src/services/website";
+import { Bookings as WebsiteBookings, Catalog, Vehicles as WebsiteVehicles } from "@/src/services/website";
 
 type SubService = { id: string; name: string; desc: string; price: number; market_low: number; market_high: number; eta_min: number };
 
@@ -66,13 +66,13 @@ export default function Booking() {
   const [busy, setBusy] = useState(false);
 
   // B — Mobile booking polish: scheduling, payment method, optional photos.
-  // Defaults are "ASAP" (no date) + "Cash on completion" so a one-tap rescue
-  // (Emergency CTA flow) still works without any extra interaction.
+  // Default is "ASAP" (no date). Cash on completion has been retired — the
+  // default payment method is now card (Paystack).
   const [scheduledAt, setScheduledAt] = useState<Date | null>(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showTimePicker, setShowTimePicker] = useState(false);
-  type PayMethod = "cash" | "card" | "transfer";
-  const [payMethod, setPayMethod] = useState<PayMethod>("cash");
+  type PayMethod = "card" | "transfer";
+  const [payMethod, setPayMethod] = useState<PayMethod>("card");
   type Photo = { uri: string; base64: string };
   const [photos, setPhotos] = useState<Photo[]>([]);
   // Photo upload limits — keeps Netlify payloads bounded (each ~50KB base64).
@@ -114,32 +114,27 @@ export default function Booking() {
       // Catalog-first: if the previous screen forwarded a website service_slug
       // (Phase 5B navigation contract — Home → Category → Sub-Service → Booking)
       // we resolve the service via the website Catalog API (Postgres source of
-      // truth). This guarantees mobile-website parity: same name, description,
-      // price, ETA, booking_fields, EVERY time.
-      //
-      // We only fall back to the FastAPI /services list when the legacy
-      // serviceId path is used (e.g. legacy home tiles or deep-links).
+      // truth). This guarantees mobile-website parity.
       const websiteSlug = typeof service_slug === "string" && service_slug ? service_slug : "";
       const websiteName = typeof serviceNameOverride === "string" && serviceNameOverride ? serviceNameOverride : "";
       const websitePriceKobo = base_price_kobo ? Number(base_price_kobo) : NaN;
       const isCustomQuote = customQuoteParam === "1";
 
-      // Vehicles — auth-protected. Keep resilient to 401 (FastAPI auth gap).
-      const vehiclesPromise = api.get("/vehicles").catch(() => ({ data: { vehicles: [] } }));
+      // Garage vehicles — Postgres is the single source of truth.
+      const vehiclesPromise = WebsiteVehicles.list().catch(() => []);
 
+      let synthesized: any = {
+        id: websiteSlug || String(serviceId || ""),
+        slug: websiteSlug,
+        name: websiteName || websiteSlug || String(serviceId || "Service"),
+        desc: "",
+        category: typeof category_slug === "string" ? category_slug : websiteSlug || String(serviceId || ""),
+        base_price: Number.isFinite(websitePriceKobo) ? websitePriceKobo : 0,
+        eta_min: 0,
+        subservices: [],
+        custom_quote: isCustomQuote,
+      };
       if (websiteSlug) {
-        // Try the Catalog API for the freshest service data.
-        let synthesized: any = {
-          id: websiteSlug,
-          slug: websiteSlug,
-          name: websiteName || websiteSlug,
-          desc: "",
-          category: typeof category_slug === "string" ? category_slug : websiteSlug,
-          base_price: Number.isFinite(websitePriceKobo) ? websitePriceKobo : 0,
-          eta_min: 0,
-          subservices: [],
-          custom_quote: isCustomQuote,
-        };
         try {
           const detail = await Catalog.service(websiteSlug);
           synthesized = {
@@ -158,30 +153,11 @@ export default function Booking() {
         } catch {
           // Catalog miss — keep synthesized fallback (no crash).
         }
-        const v = await vehiclesPromise;
-        setService(synthesized);
-        const vehList = Array.isArray(v.data.vehicles) ? v.data.vehicles : [];
-        setVehicles(vehList);
-        if (vehList[0]) setSelectedVehicle(vehList[0].vehicle_id);
-        return;
       }
-
-      // Legacy path — pull from FastAPI services list by id.
-      const s = await api.get("/services").catch(() => ({ data: { services: [] } }));
-      const v = await vehiclesPromise;
-      const svc = s.data.services.find((x: any) => x.id === serviceId);
-      setService(svc || (serviceNameOverride ? {
-        id: String(serviceId || ""),
-        name: String(serviceNameOverride),
-        desc: "",
-        category: String(serviceId || ""),
-        base_price: 0,
-        eta_min: 0,
-        subservices: [],
-      } : null));
-      const vehList = Array.isArray(v.data.vehicles) ? v.data.vehicles : [];
-      setVehicles(vehList);
-      if (vehList[0]) setSelectedVehicle(vehList[0].vehicle_id);
+      const vehList = await vehiclesPromise;
+      setService(synthesized);
+      setVehicles(Array.isArray(vehList) ? vehList : []);
+      if (Array.isArray(vehList) && vehList[0]) setSelectedVehicle(vehList[0].id);
     })();
   }, [serviceId, serviceNameOverride, service_slug, category_slug, base_price_kobo, customQuoteParam]);
 
@@ -196,7 +172,7 @@ export default function Booking() {
   //   2. Vehicle    — done when selectedVehicle is set
   //   3. Schedule   — done when scheduledAt is set OR "ASAP" is the only option
   //   4. Location   — always considered done (uses GPS default)
-  //   5. Payment    — done when payMethod is set (defaults to "cash")
+  //   5. Payment    — done when payMethod is set (defaults to "card")
   //   6. Confirm    — final step; reached when busy or after submit
   const progress = useMemo(() => {
     const hasJob = subservices.length === 0 ? !!service : !!selectedSub;
@@ -257,7 +233,6 @@ export default function Booking() {
   const removePhoto = (idx: number) => setPhotos((p) => p.filter((_, i) => i !== idx));
 
   const PAY_OPTIONS: { id: PayMethod; label: string; icon: keyof typeof Ionicons.glyphMap; sub: string }[] = [
-    { id: "cash", label: "Cash on completion", icon: "cash-outline", sub: "Pay the technician after the job is done" },
     { id: "card", label: "Pay with card", icon: "card-outline", sub: "Secure online payment (Paystack)" },
     { id: "transfer", label: "Bank transfer", icon: "swap-horizontal-outline", sub: "Bank details sent on confirmation" },
   ];
@@ -284,6 +259,15 @@ export default function Booking() {
       const base = scheduledAt || new Date();
       const next = new Date(base);
       next.setHours(picked.getHours(), picked.getMinutes(), 0, 0);
+      if (next.getTime() < Date.now() - 60_000) {
+        setFeedback({
+          kind: "error",
+          title: "Invalid time",
+          message: "Please select a future date and time.",
+          primary: { label: "OK", onPress: dismissFeedback },
+        });
+        return;
+      }
       setScheduledAt(next);
     }
   };
@@ -299,19 +283,25 @@ export default function Booking() {
       });
       return;
     }
+    // Past date/time guard — scheduling in the past is never allowed.
+    if (scheduledAt && scheduledAt.getTime() < Date.now() - 60_000) {
+      setFeedback({
+        kind: "error",
+        title: "Invalid schedule",
+        message: "Please select a future date and time.",
+        primary: { label: "OK", onPress: dismissFeedback },
+      });
+      return;
+    }
     setBusy(true);
     try {
-      // Phase 5: forward `booking_fields` (raw JSON object). Existing FastAPI
-      // bookings endpoint ignores unknown extras; the Netlify Postgres
-      // endpoint persists them in the bookings.booking_fields JSONB column.
       let parsedExtras: Record<string, string> | null = null;
       if (extras_json) {
         try { const p = JSON.parse(String(extras_json)); if (p && typeof p === "object" && !Array.isArray(p)) parsedExtras = p; } catch {}
       }
 
-      // B — Mobile booking polish: pack scheduling, payment method, and
-      // (optionally) up to MAX_PHOTOS small base64 thumbnails into the
-      // booking_fields JSON so they reach the dispatcher console + Postgres.
+      // Pack scheduling, payment method and (optionally) small base64 photo
+      // markers into booking_fields so they reach the dispatcher + pros.
       const polishFields: Record<string, string> = {
         ...(parsedExtras || {}),
         payment_method: payMethod,
@@ -319,100 +309,57 @@ export default function Booking() {
         photo_count: String(photos.length),
       };
       photos.slice(0, MAX_PHOTOS).forEach((p, i) => {
-        // Truncate to a short marker for now — full Cloudinary upload TBD when
-        // CLOUDINARY_CLOUD_NAME / UPLOAD_PRESET arrive on Netlify.
         polishFields[`photo_${i + 1}`] = p.base64.slice(0, 240);
       });
 
-      // Phase 2b — dual-write strategy (resilient against the Phase 1 auth gap):
-      //   1. POST to legacy FastAPI /bookings → unlocks mock GPS dispatch + tracking.
-      //   2. POST to Netlify /api/booking      → persists booking_fields in Postgres
-      //      for the dispatcher console.
-      // We RACE both writes. If the legacy write succeeds, we navigate to the
-      // real-time tracking screen as before. If only the Netlify write succeeds
-      // (e.g. user only has a Netlify token + FastAPI 401s), we still confirm the
-      // booking to the user and navigate to /history so they can see it.
-      const chosenVehicle = vehicles.find((vv) => vv.vehicle_id === selectedVehicle);
+      const chosenVehicle = vehicles.find((vv) => vv.id === selectedVehicle);
       const serviceLabel = (chosenSub?.name || service?.name || serviceId || "").toString().slice(0, 120);
-      // Phase 2b — Netlify endpoint validates vehicle_make/model/year as
-      // non-empty. When the user has no synced vehicle (because /api/vehicles
-      // is currently 401 against legacy auth), we substitute placeholder
-      // values so the booking still lands. The dispatcher console will surface
-      // this as "Unspecified" and can follow up.
-      const safeMake = (chosenVehicle?.make || "Unspecified").toString().slice(0, 80);
-      const safeModel = (chosenVehicle?.model || "Unspecified").toString().slice(0, 80);
-      const safeYear = String(chosenVehicle?.year || new Date().getFullYear());
-      const netlifyPayload = user?.email ? {
-        name: (user.name || "Maxton Customer").slice(0, 120),
-        email: user.email,
-        phone: (user.phone || "+2340000000000").slice(0, 40),
+
+      // Netlify/Postgres is the single write path — the same database the
+      // pro job broadcast reads from, so online pros see this instantly.
+      const res = await WebsiteBookings.create({
+        name: (user?.name || "Maxton Customer").slice(0, 120),
+        email: user?.email || "",
+        phone: (user?.phone || "+2340000000000").slice(0, 40),
         service: serviceLabel,
-        vehicle_make: safeMake,
-        vehicle_model: safeModel,
-        vehicle_year: safeYear,
-        preferred_date: new Date().toISOString().slice(0, 10),
-        preferred_time: "",
+        vehicle_make: (chosenVehicle?.make || "Unspecified").toString().slice(0, 80),
+        vehicle_model: (chosenVehicle?.model || "Unspecified").toString().slice(0, 80),
+        vehicle_year: String(chosenVehicle?.year || new Date().getFullYear()),
+        preferred_date: (scheduledAt || new Date()).toISOString().slice(0, 10),
+        preferred_time: scheduledAt ? scheduledAt.toTimeString().slice(0, 5) : "",
         location: DEFAULT_LOCATION.address || "",
         notes,
-        ...(parsedExtras ? { booking_fields: parsedExtras } : {}),
-      } : null;
+        booking_fields: polishFields,
+        lat: DEFAULT_LOCATION.lat,
+        lng: DEFAULT_LOCATION.lng,
+        price_kobo: Number(displayPrice) || 0,
+        payment_method: payMethod,
+        service_slug: (service?.slug || "").toString(),
+        category_slug: (service?.category || "").toString(),
+        source: "mobile",
+      });
 
-      const [legacyRes, netlifyRes] = await Promise.allSettled([
-        api.post("/bookings", {
-          service_id: serviceId,
-          sub_service_id: selectedSub || null,
-          vehicle_id: selectedVehicle,
-          location_lat: DEFAULT_LOCATION.lat,
-          location_lng: DEFAULT_LOCATION.lng,
-          location_address: DEFAULT_LOCATION.address,
-          notes,
-          emergency: emergency === "1",
-          ...(scheduledAt ? { scheduled_at: scheduledAt.toISOString() } : {}),
-          payment_method: payMethod,
-          booking_fields: polishFields,
-        }),
-        netlifyPayload
-          ? WebsiteBookings.create({ ...netlifyPayload, booking_fields: polishFields, preferred_date: scheduledAt ? scheduledAt.toISOString().slice(0, 10) : netlifyPayload.preferred_date, preferred_time: scheduledAt ? scheduledAt.toTimeString().slice(0, 5) : netlifyPayload.preferred_time }).then((r) => ({ data: r }))
-          : Promise.reject(new Error("no_netlify_payload")),
-      ]);
-
-      if (legacyRes.status === "fulfilled") {
-        const res: any = legacyRes.value;
-        track(FirebaseEvents.BOOKING_CREATED, { booking_id: res.data.booking_id, service_id: serviceId, sub_service_id: selectedSub, price_kobo: res.data.price, emergency: emergency === "1" });
-        // Tracking removed — send the customer to their booking history instead.
-        setFeedback({
-          kind: "success",
-          title: "Booking confirmed",
-          message: `Your ${serviceLabel} request has been received. We'll reach out shortly.`,
-          primary: { label: "View history", onPress: () => { dismissFeedback(); router.replace("/(customer)/history"); } },
-          secondary: { label: "Book another", onPress: dismissFeedback },
-        });
-      } else if (netlifyRes.status === "fulfilled") {
-        const id = (netlifyRes.value as any)?.data?.id || "pending";
-        track(FirebaseEvents.BOOKING_CREATED, { booking_id: id, service_id: serviceId, sub_service_id: selectedSub, price_kobo: 0, emergency: emergency === "1" });
-        setFeedback({
-          kind: "success",
-          title: "Booking received",
-          message: `Your request for ${serviceLabel} has been logged.\nOur dispatch team will reach you shortly.`,
-          primary: { label: "View history", onPress: () => { dismissFeedback(); router.replace("/(customer)/history"); } },
-          secondary: { label: "Stay here", onPress: dismissFeedback },
-        });
-      } else {
-        const legacyErr = (legacyRes as any).reason;
-        const netlifyErr = (netlifyRes as any).reason;
-        const msg = legacyErr?.response?.data?.detail || netlifyErr?.response?.data?.error || netlifyErr?.message || "Try again";
-        setFeedback({
-          kind: "error",
-          title: "Booking failed",
-          message: String(msg),
-          primary: { label: "OK", onPress: dismissFeedback },
-        });
-      }
+      track(FirebaseEvents.BOOKING_CREATED, {
+        booking_id: res.id, service_id: serviceId, sub_service_id: selectedSub,
+        price_kobo: Number(displayPrice) || 0, emergency: emergency === "1",
+      });
+      setFeedback({
+        kind: "success",
+        title: "Booking confirmed",
+        message: `Your ${serviceLabel} request has been received.\nNearby professionals are being notified now.`,
+        primary: { label: "View history", onPress: () => { dismissFeedback(); router.replace("/(customer)/history"); } },
+        secondary: { label: "Book another", onPress: dismissFeedback },
+      });
     } catch (e: any) {
+      const err = e?.response?.data;
+      const message =
+        err?.error === "past_datetime" ? "Please select a future date and time." :
+        err?.error === "service_coming_soon" ? "This service will be available in a future release." :
+        err?.message || err?.error || "Try again";
       setFeedback({
         kind: "error",
         title: "Booking failed",
-        message: e?.response?.data?.detail || "Try again",
+        message: String(message),
         primary: { label: "OK", onPress: dismissFeedback },
       });
     }
@@ -539,12 +486,12 @@ export default function Booking() {
         ) : (
           <View style={styles.list}>
             {vehicles.map((v, i) => {
-              const active = selectedVehicle === v.vehicle_id;
+              const active = selectedVehicle === v.id;
               return (
                 <TouchableOpacity
-                  key={v.vehicle_id}
-                  testID={`vehicle-${v.vehicle_id}`}
-                  onPress={() => setSelectedVehicle(v.vehicle_id)}
+                  key={v.id}
+                  testID={`vehicle-${v.id}`}
+                  onPress={() => setSelectedVehicle(v.id)}
                   activeOpacity={0.6}
                   style={[styles.row, i !== vehicles.length - 1 && styles.rowDivider, active && styles.rowActive]}
                 >
@@ -556,7 +503,7 @@ export default function Booking() {
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.rowTitle}>{v.year} {v.make} {v.model}</Text>
-                    <Text style={styles.rowSub}>{v.plate} · {v.color}</Text>
+                    <Text style={styles.rowSub}>{[v.plate, v.color].filter(Boolean).join(" · ") || "No plate on file"}</Text>
                   </View>
                 </TouchableOpacity>
               );

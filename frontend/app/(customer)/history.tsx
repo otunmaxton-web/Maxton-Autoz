@@ -1,30 +1,26 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, RefreshControl } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, RefreshControl, Alert, ActivityIndicator } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { api, colors, formatPrice } from "@/src/api";
-import { Bookings as WebBookings } from "@/src/services/website";
+import { colors, formatPrice } from "@/src/api";
+import { Bookings as WebBookings, Booking as WebBooking } from "@/src/services/website";
 import { SkelLine, SkelBox, SkelCircle, SkelGroup } from "@/src/components/Skeleton";
 
-// 2026-Q2 Phase 2a (bridge): merge two sources of bookings.
-//  - FastAPI `/bookings` is the primary -- mobile-rescue dispatch lives there
-//    with kobo pricing, provider matching, sub_service_id, etc.
-//  - Website `/api/bookings/mine` returns rows the user created on
-//    maxtonautoz.com /book (service-form bookings). We display them here so
-//    the user sees a unified history across surfaces.
-// Booking IDs do not collide -- FastAPI uses `bkg_` and the website uses `bk_`.
+// Postgres (Netlify) is the single source of truth for service history —
+// the same bookings the pro dispatch + admin console read.
 type Booking = {
   booking_id: string;
+  numeric_id?: number;
   service_name: string;
-  service_id?: string;
   status: string;
   price?: number;
   created_at?: string;
   provider_name?: string;
-  /** "fastapi" = mobile rescue; "website" = service-form booking from /book. */
-  source: "fastapi" | "website";
+  cancellation_fee_kobo?: number | null;
 };
+
+type TimelineStep = { label: string; at: string | null; done: boolean; tone?: string };
 
 function statusTone(s: string) {
   if (s === "completed") return colors.success;
@@ -41,44 +37,98 @@ export default function History() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<"all" | "completed" | "active" | "cancelled">("all");
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [timeline, setTimeline] = useState<Record<string, TimelineStep[]>>({});
+  const [timelineLoading, setTimelineLoading] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    // Session B.2b: Netlify Postgres is now the primary source. FastAPI is
-    // read as a best-effort fallback for legacy rescue bookings (`bkg_` prefix)
-    // that still live in Mongo -- until Session B.2c ports them.
-    const [websiteBookings, fastapiBookings] = await Promise.all([
-      WebBookings.mine().catch(() => []),
-      api.get("/bookings").then((r) => (r.data.bookings || []) as any[]).catch(() => []),
-    ]);
-    const merged: Booking[] = [
-      ...websiteBookings.map((b): Booking => ({
-        booking_id: b.id,
-        service_name: b.service || "Service",
-        service_id: undefined,
-        status: b.status || "pending",
-        price: undefined,
-        created_at: b.created_at,
-        provider_name: undefined,
-        source: "website",
-      })),
-      ...fastapiBookings.map((b: any): Booking => ({
-        booking_id: b.booking_id,
-        service_name: b.service_name || b.service_id || "Service",
-        service_id: b.service_id,
-        status: b.status || "pending",
-        price: b.price,
-        created_at: b.created_at,
-        provider_name: b.provider_name,
-        source: "fastapi",
-      })),
-    ];
-    // Sort newest first (defensive -- backends may not always agree on order)
-    merged.sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
-    setItems(merged);
+    const websiteBookings: WebBooking[] = await WebBookings.mine().catch(() => []);
+    const mapped: Booking[] = websiteBookings.map((b) => ({
+      booking_id: b.id,
+      numeric_id: b.numeric_id,
+      service_name: b.service || "Service",
+      status: b.status || "pending",
+      price: b.price_kobo || undefined,
+      created_at: b.created_at,
+      provider_name: b.provider_name || undefined,
+      cancellation_fee_kobo: b.cancellation_fee_kobo ?? null,
+    }));
+    mapped.sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
+    setItems(mapped);
     setLoading(false);
     setRefreshing(false);
   }, []);
   useEffect(() => { load(); }, [load]);
+
+  const loadTimeline = useCallback(async (b: Booking) => {
+    setTimelineLoading(b.booking_id);
+    try {
+      const t = await WebBookings.track(b.booking_id);
+      const bk = t?.booking || {};
+      const job = t?.job || null;
+      const steps: TimelineStep[] = [
+        { label: "Request created", at: bk.created_at || b.created_at || null, done: true },
+        { label: "Professional assigned", at: job?.accepted_at || null, done: !!job?.accepted_at },
+        { label: "Work started", at: job?.started_at || null, done: !!job?.started_at },
+        { label: "Completed", at: job?.completed_at || null, done: !!job?.completed_at, tone: colors.success },
+      ];
+      if (bk.status === "cancelled" || job?.cancelled_at) {
+        steps.push({
+          label: bk.cancellation_fee_kobo
+            ? `Cancelled · ${formatPrice(Number(bk.cancellation_fee_kobo))} fee`
+            : "Cancelled",
+          at: bk.cancelled_at || job?.cancelled_at || null,
+          done: true,
+          tone: colors.emergency,
+        });
+      }
+      setTimeline((m) => ({ ...m, [b.booking_id]: steps }));
+    } catch {
+      setTimeline((m) => ({ ...m, [b.booking_id]: [{ label: "Request created", at: b.created_at || null, done: true }] }));
+    } finally {
+      setTimelineLoading(null);
+    }
+  }, []);
+
+  const toggleExpand = (b: Booking) => {
+    if (expanded === b.booking_id) { setExpanded(null); return; }
+    setExpanded(b.booking_id);
+    if (!timeline[b.booking_id]) loadTimeline(b);
+  };
+
+  const confirmCancel = (b: Booking) => {
+    Alert.alert(
+      "Cancel this request?",
+      "Cancellation may incur a 30% service charge.",
+      [
+        { text: "Keep Request", style: "cancel" },
+        {
+          text: "Continue Cancellation",
+          style: "destructive",
+          onPress: async () => {
+            setCancelling(b.booking_id);
+            try {
+              const res = await WebBookings.cancel(b.booking_id);
+              const fee = Number(res?.fee_kobo || 0);
+              Alert.alert(
+                "Request cancelled",
+                fee > 0
+                  ? `A ${formatPrice(fee)} cancellation charge applies because a professional was already assigned.`
+                  : "Your request has been cancelled at no charge.",
+              );
+              setTimeline((m) => { const { [b.booking_id]: _gone, ...rest } = m; return rest; });
+              await load();
+            } catch (e: any) {
+              Alert.alert("Could not cancel", e?.response?.data?.error || "Try again in a moment.");
+            } finally {
+              setCancelling(null);
+            }
+          },
+        },
+      ],
+    );
+  };
 
   const filtered = useMemo(() => {
     if (filter === "all") return items;
@@ -174,44 +224,83 @@ export default function History() {
           </View>
         ) : (
           <View style={styles.list}>
-            {filtered.map((b, i) => (
-              <TouchableOpacity
-                key={b.booking_id}
-                testID={`history-${b.booking_id}`}
-                onPress={() => { /* Tracking removed. Booking rows are display-only. */ }}
-                style={[styles.row, i !== filtered.length - 1 && styles.rowDivider]}
-                activeOpacity={1}
-                accessibilityRole="summary"
-                accessibilityLabel={`Booking ${b.service_name}, status ${statusLabel(b.status).toLowerCase()}${b.price ? `, ${formatPrice(b.price)}` : ""}`}
-              >
-                <View style={styles.rowIcon}>
-                  <Ionicons name="receipt-outline" size={20} color={colors.primary} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                    <Text style={styles.rowTitle}>{b.service_name}</Text>
-                    {b.source === "website" && (
-                      <View style={styles.webPill}>
-                        <Ionicons name="globe-outline" size={9} color={colors.primary} />
-                        <Text style={styles.webPillText}>FROM WEB</Text>
+            {filtered.map((b, i) => {
+              const isOpen = expanded === b.booking_id;
+              const canCancel = !["completed", "cancelled"].includes(b.status);
+              const steps = timeline[b.booking_id];
+              return (
+                <View key={b.booking_id} style={i !== filtered.length - 1 ? styles.rowDivider : undefined}>
+                  <TouchableOpacity
+                    testID={`history-${b.booking_id}`}
+                    onPress={() => toggleExpand(b)}
+                    style={styles.row}
+                    activeOpacity={0.7}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Booking ${b.service_name}, status ${statusLabel(b.status).toLowerCase()}${b.price ? `, ${formatPrice(b.price)}` : ""}`}
+                  >
+                    <View style={styles.rowIcon}>
+                      <Ionicons name="receipt-outline" size={20} color={colors.primary} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.rowTitle}>{b.service_name}</Text>
+                      <Text style={styles.rowSub}>
+                        {b.created_at ? new Date(b.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : ""}
+                        {b.provider_name ? ` · ${b.provider_name}` : ""}
+                      </Text>
+                      <View style={[styles.statusPill, { borderColor: statusTone(b.status) }]}>
+                        <View style={[styles.statusDot, { backgroundColor: statusTone(b.status) }]} />
+                        <Text style={[styles.statusText, { color: statusTone(b.status) }]}>{statusLabel(b.status)}</Text>
                       </View>
-                    )}
-                  </View>
-                  <Text style={styles.rowSub}>
-                    {b.created_at ? new Date(b.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : ""}
-                    {b.provider_name ? ` · ${b.provider_name}` : ""}
-                  </Text>
-                  <View style={[styles.statusPill, { borderColor: statusTone(b.status) }]}>
-                    <View style={[styles.statusDot, { backgroundColor: statusTone(b.status) }]} />
-                    <Text style={[styles.statusText, { color: statusTone(b.status) }]}>{statusLabel(b.status)}</Text>
-                  </View>
+                    </View>
+                    <View style={{ alignItems: "flex-end" }}>
+                      <Text style={styles.rowAmount}>{b.price ? formatPrice(b.price) : "—"}</Text>
+                      <Ionicons name={isOpen ? "chevron-up" : "chevron-down"} size={16} color={colors.textMuted} style={{ marginTop: 6 }} />
+                    </View>
+                  </TouchableOpacity>
+
+                  {isOpen ? (
+                    <View style={styles.expandBox}>
+                      {timelineLoading === b.booking_id && !steps ? (
+                        <ActivityIndicator color={colors.primary} style={{ marginVertical: 12 }} />
+                      ) : (
+                        (steps || []).map((st, si) => (
+                          <View key={si} style={styles.timelineRow}>
+                            <View style={styles.timelineRail}>
+                              <View style={[styles.timelineDot, { backgroundColor: st.done ? (st.tone || colors.primary) : colors.border }]} />
+                              {si !== (steps || []).length - 1 ? <View style={styles.timelineLine} /> : null}
+                            </View>
+                            <View style={{ flex: 1, paddingBottom: 12 }}>
+                              <Text style={[styles.timelineLabel, !st.done && { color: colors.textMuted }]}>{st.label}</Text>
+                              {st.at ? (
+                                <Text style={styles.timelineTime}>{new Date(st.at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</Text>
+                              ) : null}
+                            </View>
+                          </View>
+                        ))
+                      )}
+                      {canCancel ? (
+                        <TouchableOpacity
+                          testID={`cancel-${b.booking_id}`}
+                          onPress={() => confirmCancel(b)}
+                          disabled={cancelling === b.booking_id}
+                          style={styles.cancelBtn}
+                          activeOpacity={0.8}
+                        >
+                          {cancelling === b.booking_id ? (
+                            <ActivityIndicator color={colors.emergency} size="small" />
+                          ) : (
+                            <>
+                              <Ionicons name="close-circle-outline" size={15} color={colors.emergency} />
+                              <Text style={styles.cancelBtnText}>Cancel request</Text>
+                            </>
+                          )}
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                  ) : null}
                 </View>
-                <View style={{ alignItems: "flex-end" }}>
-                  <Text style={styles.rowAmount}>{b.price ? formatPrice(b.price) : "—"}</Text>
-                  <Ionicons name="chevron-forward" size={16} color={colors.textMuted} style={{ marginTop: 6 }} />
-                </View>
-              </TouchableOpacity>
-            ))}
+              );
+            })}
           </View>
         )}
       </ScrollView>
@@ -249,16 +338,18 @@ const styles = StyleSheet.create({
   emptyTitle: { color: colors.text, fontSize: 15, fontWeight: "700", marginTop: 8 },
   emptySub: { color: colors.textDim, fontSize: 13, textAlign: "center" },
 
-  // Tiny "FROM WEB" chip used when the row originated on maxtonautoz.com /book
-  // and was mirrored from the website Postgres `/api/bookings/mine`.
-  webPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    backgroundColor: colors.primarySoft,
+  // Expanded timeline + cancellation
+  expandBox: { paddingHorizontal: 16, paddingBottom: 14, paddingTop: 2, backgroundColor: colors.surfaceAlt },
+  timelineRow: { flexDirection: "row", gap: 10 },
+  timelineRail: { alignItems: "center", width: 14 },
+  timelineDot: { width: 10, height: 10, borderRadius: 5, marginTop: 3 },
+  timelineLine: { flex: 1, width: 2, backgroundColor: colors.border, marginTop: 2 },
+  timelineLabel: { color: colors.text, fontSize: 13, fontWeight: "700" },
+  timelineTime: { color: colors.textDim, fontSize: 11, marginTop: 1 },
+  cancelBtn: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
+    borderWidth: 1, borderColor: colors.emergency, borderRadius: 100,
+    paddingVertical: 10, marginTop: 6,
   },
-  webPillText: { color: colors.primary, fontSize: 8, fontWeight: "900", letterSpacing: 0.8 },
+  cancelBtnText: { color: colors.emergency, fontSize: 13, fontWeight: "800" },
 });

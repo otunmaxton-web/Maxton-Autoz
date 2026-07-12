@@ -295,6 +295,13 @@
   to = "/.netlify/functions/bookings-rate?id=:splat"
   status = 200
   force = true
+
+# Customer cancellation (30% service-charge policy once a pro is assigned).
+[[redirects]]
+  from = "/api/bookings/*/cancel"
+  to = "/.netlify/functions/bookings-cancel?id=:splat"
+  status = 200
+  force = true
 [[redirects]]
   from = "/api/jobs/earnings"
   to = "/.netlify/functions/jobs-earnings"

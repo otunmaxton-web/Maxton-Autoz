@@ -22,6 +22,19 @@ const TOGGLE_FIELDS: { key: string; label: string; hint: string }[] = [
   { key: "maintenance_mode", label: "Maintenance mode", hint: "Shows the maintenance message to visitors." },
 ];
 
+const DISPATCH_FIELDS: { key: string; label: string; hint?: string }[] = [
+  { key: "dispatch_window_seconds", label: "Broadcast window (seconds)", hint: "How long each dispatch round lasts before rebroadcast." },
+  { key: "dispatch_base_radius_km", label: "Base search radius (km)", hint: "Round-1 radius around the customer." },
+  { key: "dispatch_radius_increment_km", label: "Radius increment (km)", hint: "Added each rebroadcast round." },
+  { key: "dispatch_max_radius_km", label: "Max search radius (km)" },
+  { key: "weight_distance", label: "Priority weight: distance" },
+  { key: "weight_rating", label: "Priority weight: rating" },
+  { key: "weight_acceptance", label: "Priority weight: acceptance rate" },
+  { key: "weight_completion", label: "Priority weight: completion rate" },
+  { key: "weight_activity", label: "Priority weight: recent activity" },
+  { key: "coming_soon_services", label: "Coming-soon service slugs", hint: "Comma-separated slugs blocked from booking (shown as COMING SOON)." },
+];
+
 export default function AdminSettingsPage() { return <AdminShell><Inner /></AdminShell>; }
 
 function Inner() {
@@ -122,6 +135,21 @@ function Inner() {
               placeholder="We're doing scheduled maintenance — back shortly."
               className="mt-1 w-full rounded-xl bg-white border border-ink-200 px-3 py-2.5 text-sm font-medium text-navy outline-none focus:border-navy" />
           </label>
+        </div>
+      </div>
+
+      <div className="mt-6 card p-6">
+        <h3 className="text-sm font-extrabold text-navy uppercase tracking-[0.1em]">Dispatch engine</h3>
+        <p className="mt-1 text-xs text-ink-500">Controls the Uber-style job broadcast: window length, radius expansion per round, and how professionals are priority-scored.</p>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          {DISPATCH_FIELDS.map((f) => (
+            <label key={f.key} className="block">
+              <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink-500">{f.label}</span>
+              <input value={settings[f.key] ?? ""} onChange={(e) => set(f.key, e.target.value)}
+                className="mt-1 w-full rounded-xl bg-white border border-ink-200 px-3 py-2.5 text-sm font-medium text-navy outline-none focus:border-navy" />
+              {f.hint && <span className="mt-1 block text-[11px] text-ink-500">{f.hint}</span>}
+            </label>
+          ))}
         </div>
       </div>
 

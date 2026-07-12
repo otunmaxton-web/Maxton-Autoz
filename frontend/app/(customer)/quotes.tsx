@@ -68,13 +68,13 @@ export default function CustomerQuotes() {
       <Stack.Screen options={{ headerShown: false }} />
       <View style={s.header}>
         <Text style={s.title}>Quotes</Text>
-        <Text style={s.subtitle}>Custom price requests you've submitted.</Text>
+        <Text style={s.subtitle}>Custom price requests you&apos;ve submitted.</Text>
       </View>
       {items.length === 0 ? (
         <View style={s.empty}>
           <Ionicons name="document-text-outline" color={colors.textDim} size={48} />
           <Text style={s.emptyTitle}>No quotes yet</Text>
-          <Text style={s.emptySub}>Request a custom quote from any service that shows "Get a quote" instead of a fixed price.</Text>
+          <Text style={s.emptySub}>Request a custom quote from any service that shows &quot;Get a quote&quot; instead of a fixed price.</Text>
           <TouchableOpacity onPress={() => router.push("/(customer)/home" as any)} style={s.emptyBtn} testID="quotes-goto-home">
             <Text style={s.emptyBtnTxt}>Browse services</Text>
           </TouchableOpacity>

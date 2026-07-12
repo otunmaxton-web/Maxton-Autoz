@@ -174,6 +174,12 @@ export const Bookings = {
   // Phase 5: optional `booking_fields` (flat string map) is persisted to the bookings.booking_fields JSONB column.
   create: (b: BookingPayload) =>
     websiteApi.post<{ ok: true; id: string }>("/booking", b).then((r) => r.data),
+  /** Customer cancellation. 30% fee applies once a pro is assigned. */
+  cancel: (idOrRef: string | number, reason?: string) =>
+    websiteApi.post<{ ok: true; cancelled: boolean; fee_kobo: number }>(`/bookings/${idOrRef}/cancel`, { reason: reason || "" }).then((r) => r.data),
+  /** Live tracker/timeline for one booking (owner only). */
+  track: (idOrRef: string | number) =>
+    websiteApi.get<any>(`/bookings/${idOrRef}/track`).then((r) => r.data),
 };
 
 /**
@@ -195,6 +201,14 @@ export type BookingPayload = {
   notes?: string;
   /** Phase 5 Booking Intelligence — service-specific captured field values. */
   booking_fields?: Record<string, string>;
+  /** Dispatch extensions (mobile): GPS + price + payment method + slugs. */
+  lat?: number;
+  lng?: number;
+  price_kobo?: number;
+  payment_method?: "card" | "transfer";
+  service_slug?: string;
+  category_slug?: string;
+  source?: "mobile" | "website";
 };
 
 export const Quotes = {
@@ -270,6 +284,12 @@ export const Jobs = {
 };
 
 /* ───── service catalog (Phase 5B) ───── */
+
+/** Services that are visible in the catalog but not bookable yet.
+ * Server-side enforcement lives in booking.mts (admin-configurable via the
+ * `coming_soon_services` site setting); this mirrors the default list. */
+export const COMING_SOON_SLUGS = new Set(["car_rental_fleet", "maxton_premium"]);
+export const isComingSoon = (slug?: string | null) => !!slug && COMING_SOON_SLUGS.has(slug);
 
 export type ServiceCategory = {
   id: string;
@@ -479,6 +499,13 @@ export type Booking = {
   id: string; service: string; vehicle: string; preferred_date: string;
   preferred_time: string; location: string; notes: string; status: string;
   created_at: string; is_owned: boolean;
+  numeric_id?: number;
+  price_kobo?: number | null;
+  provider_name?: string | null;
+  payment_method?: string;
+  cancelled_at?: string | null;
+  cancellation_reason?: string;
+  cancellation_fee_kobo?: number | null;
 };
 export type BookingInput = Omit<Booking, "id" | "status" | "created_at" | "is_owned">;
 
@@ -533,6 +560,11 @@ export type ProAvailableOffer = {
   expected_payout_kobo: number | null;
   platform_fee_kobo: number | null;
   distance_km: number | null;
+  /** Broadcast round metadata (Uber-style rebroadcast + radius expansion). */
+  round: number;
+  radius_km: number;
+  window_seconds: number;
+  expires_in_seconds: number;
   created_at: string | null;
 };
 

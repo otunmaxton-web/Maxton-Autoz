@@ -49,6 +49,7 @@ const ENDPOINTS = [
   "admin-analytics",           // revenue/growth aggregates
   "admin-settings",            // site settings KV
   "admin-audit-log",           // system logs
+  "bookings-cancel",           // customer cancellation (30% fee policy)
 ];
 
 // Endpoints that DO NOT require auth (public).

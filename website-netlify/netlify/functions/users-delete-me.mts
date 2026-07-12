@@ -105,7 +105,29 @@ const inner: Handler = async (event: HandlerEvent) => {
 
   // --- Hard-delete PII-only rows -----------------------------------------
   await db.delete(schema.vehicles).where(eq(schema.vehicles.userId, uidText));
-  await db.delete(schema.mechanics).where(eq(schema.mechanics.userId, uidNum));
+
+  // --- Professional (Service Pro) data -------------------------------------
+  // Spec: delete/anonymise personal data + documents + availability, but
+  // PRESERVE financial records (wallet, transactions, withdrawals) and
+  // completed jobs for compliance. The mechanics row is therefore kept and
+  // marked status='deleted' (not hard-deleted) so job/wallet history stays
+  // consistent; KYC documents are hard-deleted (raw PII).
+  const mechRows = await db
+    .select({ id: schema.mechanics.id })
+    .from(schema.mechanics)
+    .where(eq(schema.mechanics.userId, uidNum))
+    .limit(1);
+  if (mechRows[0]) {
+    const mechId = mechRows[0].id;
+    await db.delete(schema.professionalDocuments).where(eq(schema.professionalDocuments.mechanicId, mechId));
+    try {
+      await db.delete(schema.professionalProfiles).where(eq(schema.professionalProfiles.mechanicId, mechId));
+    } catch { /* profile table may not exist on old envs */ }
+    await db
+      .update(schema.mechanics)
+      .set({ status: "deleted", online: false })
+      .where(eq(schema.mechanics.id, mechId));
+  }
 
   // --- Delete the user itself (also invalidates refresh_token_hash column) --
   await db.delete(schema.users).where(eq(schema.users.id, uidNum));

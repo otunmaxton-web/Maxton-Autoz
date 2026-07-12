@@ -21,6 +21,18 @@ const DEFAULTS: Record<string, string> = {
   bookings_enabled: "true",
   maintenance_mode: "false",
   maintenance_message: "",
+  // ─── Dispatch engine (Uber-style broadcast) ───
+  dispatch_window_seconds: "60",
+  dispatch_base_radius_km: "10",
+  dispatch_radius_increment_km: "10",
+  dispatch_max_radius_km: "50",
+  weight_distance: "40",
+  weight_rating: "20",
+  weight_acceptance: "15",
+  weight_completion: "15",
+  weight_activity: "10",
+  // Comma-separated service/category slugs that are not bookable yet.
+  coming_soon_services: "car_rental_fleet,maxton_premium",
 };
 
 const inner: Handler = async (event: HandlerEvent) => {

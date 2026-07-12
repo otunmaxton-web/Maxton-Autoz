@@ -32,6 +32,12 @@ function toPublic(b: BookingRow, assignments?: Map<number, { mechanic_id: number
     assigned_mechanic_id: assigned?.mechanic_id ?? null,
     assigned_mechanic_name: assigned?.mechanic_name ?? null,
     job_status: assigned?.job_status ?? null,
+    // Payment + cancellation trail (customer 30% fee policy).
+    price_kobo: b.priceKobo != null ? Number(b.priceKobo) : null,
+    payment_method: b.paymentMethod || "",
+    cancelled_at: b.cancelledAt ? new Date(b.cancelledAt).toISOString() : null,
+    cancellation_reason: b.cancellationReason || "",
+    cancellation_fee_kobo: b.cancellationFeeKobo != null ? Number(b.cancellationFeeKobo) : null,
   };
 }
 

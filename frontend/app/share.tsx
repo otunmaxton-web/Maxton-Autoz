@@ -10,9 +10,9 @@ import { NavHeader } from "@/src/components/NavHeader";
 const PACKAGE_ID = "com.maxtonautoz.app";
 const PLAY_STORE_URL = `https://play.google.com/store/apps/details?id=${PACKAGE_ID}`;
 const APP_STORE_URL = "https://apps.apple.com/app/maxton-autoz/id0000000000"; // Update when published
-const PREVIEW_URL = process.env.EXPO_PUBLIC_BACKEND_URL || "https://emergency-garage.preview.emergentagent.com";
+const WEBSITE_URL = "https://www.maxtonautoz.com";
 
-type Tab = "play" | "ios" | "preview";
+type Tab = "play" | "ios" | "web";
 
 export default function Share_() {
   const router = useRouter();
@@ -21,7 +21,7 @@ export default function Share_() {
   const urls: Record<Tab, { url: string; label: string; logo: string; bg: string }> = {
     play: { url: PLAY_STORE_URL, label: "Google Play Store", logo: "▶", bg: "#34C759" },
     ios: { url: APP_STORE_URL, label: "Apple App Store", logo: "", bg: "#FFFFFF" },
-    preview: { url: PREVIEW_URL, label: "Web Preview", logo: "🌐", bg: "#007AFF" },
+    web: { url: WEBSITE_URL, label: "maxtonautoz.com", logo: "🌐", bg: "#007AFF" },
   };
   const current = urls[tab];
 
@@ -49,10 +49,10 @@ export default function Share_() {
 
         {/* Tabs */}
         <View style={styles.tabs}>
-          {(["play", "ios", "preview"] as Tab[]).map(t => (
+          {(["play", "ios", "web"] as Tab[]).map(t => (
             <TouchableOpacity key={t} testID={`tab-${t}`} onPress={() => setTab(t)} style={[styles.tab, tab === t && styles.tabActive]}>
               <Text style={[styles.tabText, tab === t && { color: colors.onPrimary }]}>
-                {t === "play" ? "Play Store" : t === "ios" ? "App Store" : "Web"}
+                {t === "play" ? "Play Store" : t === "ios" ? "App Store" : "Website"}
               </Text>
             </TouchableOpacity>
           ))}
@@ -62,7 +62,7 @@ export default function Share_() {
         <View style={styles.qrCard}>
           <View style={[styles.storeChip, { backgroundColor: current.bg }]}>
             <Text style={{ color: tab === "ios" ? "#000" : "#fff", fontSize: 16, fontWeight: "900" }}>
-              {tab === "play" ? "▶  GOOGLE PLAY" : tab === "ios" ? "  APP STORE" : "🌐  WEB PREVIEW"}
+              {tab === "play" ? "▶  GOOGLE PLAY" : tab === "ios" ? "  APP STORE" : "🌐  MAXTONAUTOZ.COM"}
             </Text>
           </View>
           <View style={styles.qrBox}>

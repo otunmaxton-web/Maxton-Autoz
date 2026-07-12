@@ -38,6 +38,8 @@ export default function ProJobs() {
   const [actingId, setActingId] = useState<number | null>(null);
   const [claimingBooking, setClaimingBooking] = useState<number | null>(null);
   const [filter, setFilter] = useState<string>("active");
+  const [fetchedAt, setFetchedAt] = useState<number>(Date.now());
+  const [nowTick, setNowTick] = useState<number>(Date.now());
 
   const load = useCallback(async () => {
     try {
@@ -48,6 +50,7 @@ export default function ProJobs() {
       setJobs(rows);
       setOffers(avail.offers || []);
       setOfflineReason(avail.reason || "");
+      setFetchedAt(Date.now());
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -56,12 +59,25 @@ export default function ProJobs() {
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  // Poll for new offers every 10s while the screen is focused. Cheap until
-  // we upgrade to Pusher/Ably WebSockets.
+  // Poll for new offers every 5s while the screen is focused (HTTP long-poll
+  // dispatch — upgrades to Pusher/Ably WebSockets when keys are provided).
   useEffect(() => {
-    const t = setInterval(() => { load(); }, 10_000);
+    const t = setInterval(() => { load(); }, 5_000);
     return () => clearInterval(t);
   }, [load]);
+
+  // 1s ticker drives the per-offer broadcast countdown chips.
+  useEffect(() => {
+    if (offers.length === 0) return;
+    const t = setInterval(() => setNowTick(Date.now()), 1_000);
+    return () => clearInterval(t);
+  }, [offers.length]);
+
+  /** Seconds left in this offer's current broadcast round (client-side). */
+  const countdownFor = (offer: ProAvailableOffer): number => {
+    const elapsed = Math.floor((nowTick - fetchedAt) / 1000);
+    return Math.max(0, (offer.expires_in_seconds || 60) - elapsed);
+  };
 
   const act = async (job: ProJob, action: "accept" | "decline" | "en_route" | "arrived" | "start" | "complete" | "cancel") => {
     if (action === "decline" || action === "cancel") {
@@ -163,7 +179,7 @@ export default function ProJobs() {
           <View style={s.smallEmpty}>
             <Ionicons name="hourglass-outline" size={22} color={colors.textDim} />
             <Text style={s.smallEmptyText}>No new requests right now.</Text>
-            <Text style={s.smallEmptySub}>Auto-refreshing every 10s. You&apos;ll see any incoming booking here.</Text>
+            <Text style={s.smallEmptySub}>Auto-refreshing every 5s. You&apos;ll see any incoming booking here.</Text>
           </View>
         ) : (
           offers.map((offer) => (
@@ -176,12 +192,25 @@ export default function ProJobs() {
                   </View>
                   <Text style={s.jobId}>#{offer.booking_ref}</Text>
                 </View>
-                {offer.distance_km !== null ? (
-                  <View style={s.distPill}>
-                    <Ionicons name="navigate-outline" size={10} color={colors.warning} />
-                    <Text style={s.distText}>{offer.distance_km} km</Text>
-                  </View>
-                ) : null}
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  {(() => {
+                    const left = countdownFor(offer);
+                    return (
+                      <View style={[s.timerPill, left <= 10 && { backgroundColor: "rgba(239,68,68,0.15)" }]}>
+                        <Ionicons name="timer-outline" size={10} color={left <= 10 ? "#EF4444" : colors.warning} />
+                        <Text style={[s.timerText, left <= 10 && { color: "#EF4444" }]}>
+                          {left > 0 ? `${left}s` : "expanding…"}
+                        </Text>
+                      </View>
+                    );
+                  })()}
+                  {offer.distance_km !== null ? (
+                    <View style={s.distPill}>
+                      <Ionicons name="navigate-outline" size={10} color={colors.warning} />
+                      <Text style={s.distText}>{offer.distance_km} km</Text>
+                    </View>
+                  ) : null}
+                </View>
               </View>
 
               <Text style={s.custName}>{offer.customer_name || "New customer"}</Text>
@@ -341,6 +370,8 @@ const s = StyleSheet.create({
   newPillText: { fontSize: 9, fontWeight: "900", color: "#92400e", letterSpacing: 0.8 },
   distPill: { flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 100, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.borderSoft },
   distText: { color: colors.text, fontSize: 10, fontWeight: "800" },
+  timerPill: { flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 100, backgroundColor: "rgba(245,158,11,0.12)", borderWidth: 1, borderColor: "rgba(245,158,11,0.3)" },
+  timerText: { color: colors.warning, fontSize: 10, fontWeight: "800", fontVariant: ["tabular-nums"] },
   pill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 100 },
   pillText: { fontSize: 9, fontWeight: "800", letterSpacing: 0.8 },
   custName: { color: colors.text, fontSize: 17, fontWeight: "800", marginTop: 6 },

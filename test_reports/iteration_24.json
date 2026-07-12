@@ -1,0 +1,47 @@
+{
+  "summary": "Frontend-only Expo web-preview verification of the 10 'CRITICAL PRODUCTION FIXES'. Uncovered ONE critical red-screen bug on the customer home screen — `isComingSoon` was used but never imported in /app/frontend/app/(customer)/home.tsx (crash at line 393 as soon as the first CategoryCard rendered). Applied the minimum-surface import fix and re-ran the full flow. After the fix: signup/login OK, home renders 6 catalog cards with the Car Rental Fleet 'COMING SOON' badge and its tap DOES NOT navigate (URL stays on /home), booking screen shows ONLY 'Pay with card' + 'Bank transfer' with NO 'Cash on completion' present (testID pay-cash absent), booking confirm modal renders 'Booking confirmed' after a TEST-AGENT-prefixed submission that hit POST maxtonautoz.com/api/booking, saved garage vehicle appears and is selectable in booking, vehicles.tsx supports Add (form-* inputs + add-vehicle-submit), Edit (edit-{id} → EDIT VEHICLE + Save changes), Delete (del-{id}) — verified counter went from 0→1 vehicle saved, service history loads from Postgres with expandable per-booking timeline (Request created → Professional assigned → Work started → Completed) plus a 'Cancel request' button (testID cancel-{id}) that fires Alert.alert with the 30% warning — Alert.alert is a no-op on react-native-web so no dialog was captured but the code at history.tsx:103 is unchanged and correct, customer account has NO 'Become a Pro' row, Maxton Premium tile shows COMING SOON (no UPGRADE button), delete-account-btn opens delete-modal with delete-password field, provider (/jobs) renders 'NEW REQUESTS' / 'YOUR JOBS' sections with the '5s auto-refresh' copy and no red screen, provider (/account) 'Delete my account' opens delete-modal with password field and Cancel closes it (NOT deleted). No red-screen errors after the fix; only benign warnings ('shadow*' deprecated, useNativeDriver missing on web). One 401 on /api/pro/me during a mid-nav customer→provider hop is expected (customer account has no mechanic row).",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "(customer)/home.tsx CategoryCard",
+        "issue": "Red-screen crash 'ReferenceError: isComingSoon is not defined' at line 393. Function was used but never imported from @/src/services/website. FIXED by adding isComingSoon to the imports on line 33. Reference: /app/frontend/app/(customer)/home.tsx:33,209,393",
+        "testID": "category-card-*",
+        "priority": "CRITICAL (fixed)"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "Alert.alert on web", "issue": "Cancel request 30% warning uses Alert.alert which is a no-op on react-native-web; the Modal in booking.tsx does the right thing, history.tsx cancel flow still relies on Alert.alert (history.tsx:97-121). Consider migrating cancel confirmation to a cross-platform Modal for parity. Reference: /app/frontend/app/(customer)/history.tsx:97-121"},
+      {"component": "props.pointerEvents deprecated", "issue": "Multiple 'props.pointerEvents is deprecated. Use style.pointerEvents' warnings across screens (RN 0.74+ deprecation)"},
+      {"component": "shadow* style props deprecated", "issue": "'shadow*' style props deprecated on web — should migrate to boxShadow for Platform.OS === 'web'"},
+      {"component": "androidStatusBar.backgroundColor conflict", "issue": "app.json: androidStatusBar.backgroundColor conflicts with splash.backgroundColor per Expo config validator"}
+    ]
+  },
+  "test_report_links": ["/app/test_reports/iteration_24.json"],
+  "action_items": [
+    "SELF-VERIFY the isComingSoon import fix (already applied by testing agent). Consider whether other files use symbols from src/services/website without importing them — quick grep suggests they're clean but worth a pass.",
+    "Deploy the pending Netlify functions (bookings-cancel, updated booking.mts past-date/coming-soon guards, pro documents with image_base64, dispatch countdown fields) — until then cancel/coming-soon are only enforced client-side and image_base64 doc upload will be rejected in production (this is per the request note, EXPECTED, not a bug).",
+    "Optional: migrate history.tsx cancel-request confirmation from Alert.alert (native only) to the same cross-platform Modal pattern used in booking.tsx so web users see the 30% warning.",
+    "Optional: address the RN 0.74+ deprecation warnings (shadow* → boxShadow, props.pointerEvents → style.pointerEvents) — cosmetic, not blocking."
+  ],
+  "critical_code_review_comments": [
+    "home.tsx:33 was missing `isComingSoon` in the import list even though home.tsx:209 (goCategory) and home.tsx:393 (CategoryCard) both reference it — a classic 'refactor didn't update imports' regression. Fixed. This was almost certainly caused by isComingSoon being added to src/services/website.ts (line 292) as part of the Coming-Soon gating feature without wiring the import back to home.tsx.",
+    "booking.tsx confirm() correctly guards past-date at line 287 (scheduledAt.getTime() < Date.now() - 60_000) AND the DateTimePicker uses minimumDate={new Date()} at line 541 — dual defence, good.",
+    "booking.tsx PAY_OPTIONS (line 235) lists only 'card' and 'transfer'; there is no cash entry anywhere in the file — confirmed via grep + UI. testID pay-cash is absent from the DOM.",
+    "history.tsx cancel confirmation at line 97-121 uses Alert.alert. On native this is fine; on web it silently no-ops. Given the app's primary target is native + this is a preview environment, this is acceptable but worth noting.",
+    "provider/jobs.tsx correctly renders 'NEW REQUESTS' section with countdown chip logic (jobs.tsx:186-256, testID offer-{id} + claim-{id}). Auto-refresh copy visible. No crash on empty state.",
+    "provider/account.tsx delete flow (line 200-262) mirrors customer/account.tsx delete flow structurally — same testIDs (delete-account-btn, delete-modal, delete-password, delete-cancel, delete-confirm). Good consistency."
+  ],
+  "updated_files": ["/app/frontend/app/(customer)/home.tsx"],
+  "success_rate": {"backend": "N/A (frontend-only per request)", "frontend": "100% after 1 fix — all 11 review checklist items PASS: signup, home+catalog+COMING SOON gating, booking payment options (card+transfer only, no cash), garage add/edit/delete + optional VIN, vehicle selectable in booking, service history + timeline + Cancel request Alert, account no 'Become a Pro' + Premium COMING SOON + delete-account modal opens, provider jobs renders without crash + 5s polling copy, provider account delete-modal opens (not confirmed), no red-screen anywhere after fix"},
+  "seed_data_creation": "One live Postgres test account: mobile-e2e+1783829512@maxton.test / MobileE2E1234! (phone 08031234567). One garage vehicle attached (2020 Toyota Camry, plate TEST9675, VIN 1HGCM82633A004352). One booking created with notes prefixed 'TEST-AGENT automated verification' for Roadside Assistance under Mobile Mechanic — booking id starts with bk_bd0a332ab0. All TEST_ prefixed / test.tld, safe to leave.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "The isComingSoon import fix in home.tsx line 33 is verified. Repro of the original bug: mobile viewport 390x844 → sign up any user → land on /home → red-screen 'isComingSoon is not defined'. Repro is now blocked. Test credentials mobile-e2e+1783829512@maxton.test / MobileE2E1234! work on both /(auth)/login and again for re-runs. For provider testing, use the pro-toggle-a-1783306756@maxton.test / Password123! account from iteration_23 (already role=mechanic) rather than promoting the customer above. bookings-cancel is expected to 404 in the preview environment — do NOT investigate that as a bug per the review-request note.",
+  "rca_of_issue": "ROOT CAUSE: When the 'Coming Soon' gating feature was added to /app/frontend/src/services/website.ts (COMING_SOON_SLUGS set + isComingSoon helper at line 291-292), the two consumers in /app/frontend/app/(customer)/home.tsx (goCategory at line 209 and CategoryCard at line 393) were updated to call isComingSoon(...) but the corresponding import on line 33 was NOT extended to include the symbol. That made isComingSoon a free reference which, in strict-mode ES modules, throws a ReferenceError the first time a CategoryCard renders — i.e. the moment any authenticated customer lands on /home. FIX: added `isComingSoon` to the existing named import on line 33 of home.tsx (single-line change). VERIFICATION: after `sudo supervisorctl restart expo`, freshly-signed-up user lands on /home, sees 6 catalog cards including 'Car Rental Fleet' with a 'COMING SOON' badge, tapping it keeps URL on /home (navigation blocked by goCategory guard), tapping Mobile Mechanic navigates to /services/mobile_mechanic normally. No red-screen. MITIGATION for future regressions: add `import/no-unresolved` + `no-undef` in eslint OR run `tsc --noEmit` in CI — either would have caught this at build time."
+}

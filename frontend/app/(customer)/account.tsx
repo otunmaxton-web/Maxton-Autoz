@@ -7,14 +7,14 @@ import { useAuth } from "@/src/context/AuthContext";
 import { useTheme } from "@/src/context/ThemeContext";
 import type { ThemeMode } from "@/src/theme/palette";
 import { colors } from "@/src/api";
-import { Auth, Mechanics } from "@/src/services/website";
+import { Auth } from "@/src/services/website";
 
 // Prod domain. Keep in sync with EAS builds — this is the URL surfaced under
 // "Visit maxtonautoz.com" and used as the fallback website link.
-const WEBSITE_URL = "https://maxtonautoz.com";
+const WEBSITE_URL = "https://www.maxtonautoz.com";
 
 export default function Account() {
-  const { user, signOut, refresh } = useAuth();
+  const { user, signOut } = useAuth();
   const router = useRouter();
   const { mode, setMode } = useTheme();
 
@@ -23,7 +23,6 @@ export default function Account() {
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
-  const [promoting, setPromoting] = useState(false);
 
   const onSwitchTheme = async (next: ThemeMode) => {
     if (next === mode) return;
@@ -92,7 +91,6 @@ export default function Account() {
           { id: "history", label: "📋 Service History", path: "/(customer)/history", show: true },
           { id: "max", label: "💬 Chat with Max (24/7 Support)", path: "/max", show: true },
           { id: "diagnose", label: "🤖 AI Mechanic", path: "/(customer)/diagnose", show: true },
-          { id: "become-pro", label: promoting ? "💼 Switching…" : "💼 Become a Pro (earn with Maxton)", path: "/(provider)", show: true },
           { id: "share", label: "📲 Share App / QR Code", path: "/share", show: true },
           { id: "dashboard", label: "🛡 Admin Console", path: "/admin-console", show: !!user?.is_admin },
         ].filter(it => it.show).map(it => (
@@ -100,31 +98,7 @@ export default function Account() {
             key={it.id}
             testID={`acct-${it.id}`}
             style={styles.row}
-            disabled={it.id === "become-pro" && promoting}
-            onPress={async () => {
-              // "Become a Pro" promotes the current user to role=mechanic on the
-              // backend, refreshes the local auth state so /app/index.tsx picks
-              // up the new role, then swaps into the (provider) tab group via
-              // router.replace() -- fully unmounting the customer surface so
-              // the user only ever sees the Pro dashboard from here on.
-              if (it.id === "become-pro") {
-                if (promoting) return;
-                setPromoting(true);
-                try {
-                  await Mechanics.register({});
-                  await refresh();
-                  router.replace(it.path as any);
-                } catch (e: any) {
-                  const msg = e?.response?.data?.error || e?.message || "Could not upgrade to a Pro account. Please try again.";
-                  if (Platform.OS === "web") window.alert(msg);
-                  else Alert.alert("Become a Pro", msg);
-                } finally {
-                  setPromoting(false);
-                }
-              } else {
-                router.push(it.path as any);
-              }
-            }}
+            onPress={() => router.push(it.path as any)}
           >
             <Text style={styles.rowText}>{it.label}</Text>
             <Text style={{ color: colors.textDim }}>›</Text>
@@ -159,17 +133,15 @@ export default function Account() {
             : "Always uses dark theme, regardless of system."}
         </Text>
 
-        {/* ── Maxton Premium — hidden on iOS builds until StoreKit IAP
-              is integrated (Apple 3.1.1 requires digital subscriptions to
-              use in-app purchase). ────────────────────────────────────── */}
+        {/* ── Maxton Premium — COMING SOON (not bookable yet) ─────────── */}
         {Platform.OS !== "ios" && (
           <View style={styles.upsellBox}>
             <Text style={styles.upsellTitle}>⭐ Maxton Premium</Text>
             <Text style={styles.upsellSub}>Unlimited rescues, priority dispatch, 20% off all services.</Text>
-            <Text style={styles.upsellPrice}>₦4,999/mo</Text>
-            <TouchableOpacity testID="subscribe-cta" style={styles.upsellBtn}>
-              <Text style={{ color: colors.primary, fontWeight: "900", letterSpacing: 1 }}>UPGRADE</Text>
-            </TouchableOpacity>
+            <Text style={styles.upsellSub}>This service will be available in a future release.</Text>
+            <View style={[styles.upsellBtn, { opacity: 0.8 }]}>
+              <Text style={{ color: colors.primary, fontWeight: "900", letterSpacing: 1 }}>COMING SOON</Text>
+            </View>
           </View>
         )}
 

@@ -116,25 +116,6 @@ export default function DashboardPage() {
           <a href="tel:+2348109964986" className="inline-flex items-center gap-2 rounded-full bg-gold px-5 py-3 text-sm font-bold text-navy">+234 810 996 4986 <ArrowRight size={14} /></a>
         </div>
 
-        {/* Become a Pro CTA — visible for all authenticated customers.
-            The link routes to /pro/dashboard which either surfaces the
-            in-progress onboarding step or the pro's approved status. */}
-        <div className="mt-8 card p-6 md:p-7 bg-gradient-to-br from-navy to-navy/90 text-white border-navy">
-          <div className="flex items-start justify-between gap-4 flex-wrap">
-            <div className="flex-1 min-w-[240px]">
-              <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-gold">• Earn with Maxton</span>
-              <h3 className="mt-1 font-display text-2xl font-black">Become a Pro</h3>
-              <p className="mt-2 text-sm text-white/75 max-w-md">Apply to join Nigeria&apos;s fastest-growing mobile mechanic network. Receive jobs from customers near you and cash out fast.</p>
-            </div>
-            <Link
-              href="/pro/dashboard"
-              className="inline-flex items-center gap-2 rounded-full bg-gold text-navy px-5 py-3 text-sm font-bold hover:opacity-90"
-            >
-              Apply now <ArrowRight size={14} />
-            </Link>
-          </div>
-        </div>
-
         {/* Account settings ── delete account (Google Play + Apple 5.1.1(v)) */}
         <div className="mt-10 card p-6 md:p-7 border-red-200">
           <div className="flex items-start justify-between gap-4 flex-wrap">

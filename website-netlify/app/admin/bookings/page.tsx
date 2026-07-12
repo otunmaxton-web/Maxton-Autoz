@@ -11,6 +11,7 @@ type Booking = {
   preferred_date: string; preferred_time: string;
   location: string; notes: string;
   status: string; user_id: string | null; created_at: string;
+  cancellation_fee_kobo?: number | null;
   // Session B follow-up — live dispatch visibility
   assigned_mechanic_id: number | null;
   assigned_mechanic_name: string | null;
@@ -123,6 +124,11 @@ function Inner() {
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-base font-extrabold text-navy capitalize">{b.service.replace(/-/g, " ")}</span>
                   <span className={`text-[10px] font-black uppercase tracking-[0.14em] px-2 py-0.5 rounded-full ${STATUS_STYLE[b.status] || "bg-ink-100 text-ink-700"}`}>{b.status.replace("_", " ")}</span>
+                  {b.status === "cancelled" && b.cancellation_fee_kobo ? (
+                    <span className="ml-2 text-[10px] font-black uppercase tracking-[0.1em] bg-rose-100 text-rose-800 px-1.5 py-0.5 rounded" title="30% cancellation service charge">
+                      ₦{(Number(b.cancellation_fee_kobo) / 100).toLocaleString()} fee
+                    </span>
+                  ) : null}
                 </div>
                 <div className="mt-1 text-xs text-ink-500">
                   <span className="font-bold text-navy">{b.name}</span> · {b.email} · {b.phone}

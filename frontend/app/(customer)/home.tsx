@@ -22,15 +22,15 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
 import {
   View, Text, TouchableOpacity, ScrollView, StyleSheet,
-  RefreshControl, Platform, Image, ImageBackground,
+  RefreshControl, Platform, Image, ImageBackground, Alert,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { api, DEFAULT_LOCATION } from "@/src/api";
+import { DEFAULT_LOCATION } from "@/src/api";
 import { useAuth } from "@/src/context/AuthContext";
 import { useTheme } from "@/src/context/ThemeContext";
-import { Catalog, type ServiceCategory, Bookings as WebBookings, Vehicles as WebVehicles } from "@/src/services/website";
+import { Catalog, type ServiceCategory, Bookings as WebBookings, Vehicles as WebVehicles, isComingSoon } from "@/src/services/website";
 import { SkelLine, SkelBox, SkelGroup } from "@/src/components/Skeleton";
 
 /* ─── Brand tokens (NAVY + WHITE only) ─────────────────────────────────── */
@@ -151,16 +151,13 @@ export default function Home() {
 
   const load = useCallback(async () => {
     try {
-      // Session B.2b — bookings & vehicles now read from Netlify Postgres first,
-      // falling back to legacy FastAPI (rescue bookings still live in Mongo).
-      // Any Netlify shape mismatch is normalized inline so downstream UI is
-      // untouched.
-      const [cats, netBookings, netVehicles, fastB, fastV] = await Promise.all([
+      // Netlify Postgres is the single source of truth — bookings, vehicles
+      // and the service catalog all come from the same database the pro
+      // dispatch + admin console read.
+      const [cats, netBookings, netVehicles] = await Promise.all([
         Catalog.categories().catch(() => [] as ServiceCategory[]),
         WebBookings.mine().catch(() => []),
         WebVehicles.list().catch(() => []),
-        api.get("/bookings").then((r) => (r.data?.bookings || []) as any[]).catch(() => []),
-        api.get("/vehicles").then((r) => (r.data?.vehicles || []) as any[]).catch(() => []),
       ]);
       const enriched = await Promise.all(
         cats.map(async (c) => {
@@ -179,18 +176,10 @@ export default function Home() {
       );
       setCards(enriched);
 
-      // Prefer FastAPI rescue bookings (they carry live status/price), then
-      // Netlify website bookings for the "active" indicator.
-      const bookings: any[] = [
-        ...fastB,
-        ...netBookings.map((b: any) => ({ booking_id: b.id, status: b.status, service_id: b.service, created_at: b.created_at })),
-      ];
-      const live = bookings.find((bk) => !["completed", "cancelled"].includes(bk.status)) || null;
-      setActive(live);
+      const live = netBookings.find((bk: any) => !["completed", "cancelled"].includes(bk.status)) || null;
+      setActive(live ? { booking_id: live.id, status: live.status, service_id: live.service, created_at: live.created_at } : null);
 
-      // Vehicles: FastAPI first (has `vehicle_id`/`year:int` shape), Netlify
-      // rows normalized to the same shape as a defensive fallback.
-      const vehList: any[] = fastV.length ? fastV : netVehicles.map((v: any) => ({
+      const vehList: any[] = netVehicles.map((v: any) => ({
         vehicle_id: v.id, make: v.make, model: v.model,
         year: parseInt(v.year, 10) || v.year, color: v.color || "", plate: v.plate,
       }));
@@ -216,8 +205,13 @@ export default function Home() {
     );
   }, [query, cards]);
 
-  const goCategory = (slug: string) =>
+  const goCategory = (slug: string) => {
+    if (isComingSoon(slug)) {
+      Alert.alert("Coming soon", "This service will be available in a future release.");
+      return;
+    }
     router.push({ pathname: "/(customer)/services/[slug]", params: { slug } });
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: themed.ink50 }} testID="customer-home">
@@ -396,7 +390,8 @@ function CategoryCard({ card, onPress, styles, T }: { card: CardData; onPress: (
   // Fallback chain: image_url → CATEGORY_BANNER (legacy) → navy gradient.
   const apiImage = (card as ServiceCategory & { image_url?: string }).image_url || "";
   const banner = apiImage.trim() || CATEGORY_BANNER[card.slug] || "";
-  const a11yLabel = `${card.name}. Starting at ${nairaFromKobo(card.startingFromKobo)}`;
+  const comingSoon = isComingSoon(card.slug);
+  const a11yLabel = comingSoon ? `${card.name}. Coming soon` : `${card.name}. Starting at ${nairaFromKobo(card.startingFromKobo)}`;
   return (
     <TouchableOpacity
       activeOpacity={0.88}
@@ -432,13 +427,21 @@ function CategoryCard({ card, onPress, styles, T }: { card: CardData; onPress: (
           {card.short_description ? (
             <Text style={styles.cardDesc} numberOfLines={2}>{card.short_description}</Text>
           ) : null}
-          <View style={styles.priceRow}>
-            <Text style={styles.priceLabel}>Starting at</Text>
-            <Text style={styles.priceValue}>{nairaFromKobo(card.startingFromKobo)}</Text>
-          </View>
+          {comingSoon ? (
+            <View style={styles.priceRow}>
+              <View style={{ backgroundColor: "rgba(245,158,11,0.15)", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}>
+                <Text style={{ color: "#B45309", fontSize: 10, fontWeight: "900", letterSpacing: 1 }}>COMING SOON</Text>
+              </View>
+            </View>
+          ) : (
+            <View style={styles.priceRow}>
+              <Text style={styles.priceLabel}>Starting at</Text>
+              <Text style={styles.priceValue}>{nairaFromKobo(card.startingFromKobo)}</Text>
+            </View>
+          )}
         </View>
-        <View style={styles.arrowCircle}>
-          <Ionicons name="arrow-forward" size={18} color={T.white} />
+        <View style={[styles.arrowCircle, comingSoon && { opacity: 0.35 }]}>
+          <Ionicons name={comingSoon ? "time-outline" : "arrow-forward"} size={18} color={T.white} />
         </View>
       </View>
     </TouchableOpacity>

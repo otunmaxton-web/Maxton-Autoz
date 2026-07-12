@@ -28,6 +28,51 @@ import {
 } from "./lib/auth";
 import { wrapHandler } from "./lib/wrap";
 import { requirePro, requireOnlinePro, getOrCreatePro, payoutKobo, platformFeeKobo } from "./lib/pro";
+import { logAdminAction } from "./lib/admin-audit";
+
+/* ─── Dispatch engine configuration (admin-tunable via site_settings) ─── */
+
+type DispatchConfig = {
+  windowSec: number; baseKm: number; incrKm: number; maxKm: number;
+  weights: { distance: number; rating: number; acceptance: number; completion: number; activity: number };
+};
+
+const DISPATCH_DEFAULTS: DispatchConfig = {
+  windowSec: 60, baseKm: 10, incrKm: 10, maxKm: 50,
+  weights: { distance: 40, rating: 20, acceptance: 15, completion: 15, activity: 10 },
+};
+
+async function dispatchConfig(): Promise<DispatchConfig> {
+  try {
+    const rows = await db.select().from(schema.siteSettings);
+    const m = new Map<string, string>(rows.map((r: { key: string; value: string }) => [r.key, r.value]));
+    const num = (k: string, d: number) => { const v = Number(m.get(k)); return Number.isFinite(v) && v > 0 ? v : d; };
+    return {
+      windowSec: num("dispatch_window_seconds", 60),
+      baseKm: num("dispatch_base_radius_km", 10),
+      incrKm: num("dispatch_radius_increment_km", 10),
+      maxKm: num("dispatch_max_radius_km", 50),
+      weights: {
+        distance: num("weight_distance", 40),
+        rating: num("weight_rating", 20),
+        acceptance: num("weight_acceptance", 15),
+        completion: num("weight_completion", 15),
+        activity: num("weight_activity", 10),
+      },
+    };
+  } catch {
+    return DISPATCH_DEFAULTS; // site_settings table not deployed yet
+  }
+}
+
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLng = ((lng2 - lng1) * Math.PI) / 180;
+  const s = Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(s));
+}
 
 function pathOf(event: HandlerEvent): string {
   // Path arrives as either /api/pro/foo (rewrite) or /.netlify/functions/pro/foo (direct).
@@ -164,7 +209,10 @@ async function uploadDocHandler(event: HandlerEvent) {
 
   const body = event.body ? JSON.parse(event.body) : {};
   const docType = String(body.doc_type || "").trim();
-  const dataUrl = String(body.data_url || "").trim();
+  // Accept both `data_url` (web) and `image_base64` (mobile verification screen).
+  const dataUrl = String(body.data_url || body.image_base64 || "").trim();
+  const docNumber = String(body.doc_number || "").trim().slice(0, 80) || null;
+  const expiresAt = /^\d{4}-\d{2}-\d{2}$/.test(String(body.expires_at || "")) ? String(body.expires_at) : null;
   const allowedTypes = ["nin", "drivers_license", "proof_of_address", "passport_photo", "professional_id"];
   if (!allowedTypes.includes(docType)) return jsonResponse(400, { ok: false, error: "invalid_doc_type" });
   if (!dataUrl.startsWith("data:") || dataUrl.length > 3_500_000) {
@@ -178,7 +226,7 @@ async function uploadDocHandler(event: HandlerEvent) {
 
   const [row] = await db
     .insert(schema.professionalDocuments)
-    .values({ mechanicId: p.mechanicId, docType, dataUrl, status: "pending" })
+    .values({ mechanicId: p.mechanicId, docType, dataUrl, docNumber, expiresAt, status: "pending" })
     .returning({ id: schema.professionalDocuments.id });
 
   return jsonResponse(200, { ok: true, document_id: row.id });
@@ -250,20 +298,21 @@ async function jobsFeedHandler(event: HandlerEvent) {
 }
 
 /**
- * GET /api/pro/jobs/available
- * Broadcast job pool: returns pending bookings that have no active job yet
- * (no offered/accepted/en_route/started/completed job row). The caller must
- * be an approved + online pro; offline or unapproved pros get an empty list
- * with a friendly reason so the UI can show a "Go online" nudge.
+ * GET /api/pro/jobs/available — Uber-style broadcast pool.
  *
- * Ordered by createdAt DESC and capped at 20 rows so the feed stays cheap.
+ * A booking is "Open" while status='pending' and no active job exists.
+ * Broadcast rounds: every `dispatch_window_seconds` the search radius grows
+ * by `dispatch_radius_increment_km` (capped at `dispatch_max_radius_km`), so
+ * unclaimed jobs are automatically rebroadcast to a wider pool. Offers carry
+ * `expires_in_seconds` (countdown to the next rebroadcast) + `radius_km`.
+ *
+ * Eligibility: when both sides have GPS coords, the pro must be inside the
+ * current-round radius. Bookings without coords broadcast to everyone.
  */
 async function availableJobsHandler(event: HandlerEvent) {
   const p = await requirePro(event);
   if ("error" in p) return p.error;
 
-  // Not approved → return empty with a reason so the UI can render the right
-  // empty state ("finish verification / go online").
   if (p.status !== "approved") {
     return jsonResponse(200, { ok: true, offers: [], reason: "not_approved", status: p.status });
   }
@@ -271,14 +320,9 @@ async function availableJobsHandler(event: HandlerEvent) {
     return jsonResponse(200, { ok: true, offers: [], reason: "offline" });
   }
 
-  // A booking is "open" iff:
-  //   • bookings.status = 'pending'
-  //   • no jobs row exists with status IN (accepted, en_route, started, completed)
-  //   • AND this pro hasn't already declined the offer for the same booking
-  //
-  // We deliberately DO NOT exclude bookings where someone was offered but
-  // hasn't accepted -- for the broadcast model, ANY approved online pro can
-  // race to claim until one accepts.
+  const cfg = await dispatchConfig();
+
+  // Open bookings from the last 7 days (older unclaimed requests are stale).
   const rows = await db.execute(sql`
     SELECT b.id, b.booking_id, b.name, b.email, b.phone, b.service,
            b.vehicle_make, b.vehicle_model, b.vehicle_year,
@@ -287,10 +331,11 @@ async function availableJobsHandler(event: HandlerEvent) {
            b.created_at
     FROM bookings b
     WHERE b.status = 'pending'
+      AND b.created_at > now() - interval '7 days'
       AND NOT EXISTS (
         SELECT 1 FROM jobs j
         WHERE j.booking_id = b.id
-          AND j.status IN ('accepted', 'en_route', 'started', 'completed')
+          AND j.status IN ('accepted', 'en_route', 'arrived', 'started', 'completed')
       )
       AND NOT EXISTS (
         SELECT 1 FROM jobs j2
@@ -299,64 +344,97 @@ async function availableJobsHandler(event: HandlerEvent) {
           AND j2.status IN ('declined', 'cancelled')
       )
     ORDER BY b.created_at DESC
-    LIMIT 20
+    LIMIT 30
   `);
   const raw = (rows.rows || rows) as any[];
 
-  // Enrich with distance to the pro's last-known location (if both sides have coords).
   const [mechRow] = await db.select({ lat: schema.mechanics.lat, lng: schema.mechanics.lng })
     .from(schema.mechanics)
     .where(eq(schema.mechanics.id, p.mechanicId))
     .limit(1);
-  const proLat = mechRow?.lat !== null && mechRow?.lat !== undefined ? Number(mechRow.lat) : null;
-  const proLng = mechRow?.lng !== null && mechRow?.lng !== undefined ? Number(mechRow.lng) : null;
+  const proLat = mechRow?.lat != null ? Number(mechRow.lat) : null;
+  const proLng = mechRow?.lng != null ? Number(mechRow.lng) : null;
 
-  const offers = raw.map((b) => {
-    const bLat = b.lat !== null && b.lat !== undefined ? Number(b.lat) : null;
-    const bLng = b.lng !== null && b.lng !== undefined ? Number(b.lng) : null;
-    let distanceKm: number | null = null;
-    if (bLat !== null && bLng !== null && proLat !== null && proLng !== null) {
-      const R = 6371;
-      const dLat = ((bLat - proLat) * Math.PI) / 180;
-      const dLng = ((bLng - proLng) * Math.PI) / 180;
-      const s = Math.sin(dLat / 2) ** 2 +
-        Math.cos((proLat * Math.PI) / 180) * Math.cos((bLat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
-      distanceKm = Number((2 * R * Math.asin(Math.sqrt(s))).toFixed(2));
-    }
-    const priceKobo = Number(b.price_kobo || 0);
-    return {
-      booking_id: b.id,
-      booking_ref: b.booking_id,
-      customer_name: b.name,
-      customer_phone: b.phone,
-      service: b.service,
-      vehicle: `${b.vehicle_make || ""} ${b.vehicle_model || ""} ${b.vehicle_year || ""}`.trim(),
-      location: b.location,
-      address: b.address,
-      lat: bLat, lng: bLng,
-      notes: b.notes,
-      preferred_date: b.preferred_date,
-      preferred_time: b.preferred_time,
-      booking_fields: b.booking_fields || {},
-      price_kobo: priceKobo || null,
-      expected_payout_kobo: priceKobo ? payoutKobo(priceKobo) : null,
-      platform_fee_kobo: priceKobo ? platformFeeKobo(priceKobo) : null,
-      distance_km: distanceKm,
-      created_at: b.created_at ? new Date(b.created_at).toISOString() : null,
-    };
+  const nowMs = Date.now();
+  const offers = raw
+    .map((b) => {
+      const bLat = b.lat != null ? Number(b.lat) : null;
+      const bLng = b.lng != null ? Number(b.lng) : null;
+      let distanceKm: number | null = null;
+      if (bLat !== null && bLng !== null && proLat !== null && proLng !== null) {
+        distanceKm = Number(haversineKm(proLat, proLng, bLat, bLng).toFixed(2));
+      }
+
+      // Broadcast round + expanding radius.
+      const createdMs = b.created_at ? new Date(b.created_at).getTime() : nowMs;
+      const elapsedSec = Math.max(0, (nowMs - createdMs) / 1000);
+      const round = Math.floor(elapsedSec / cfg.windowSec);
+      const radiusKm = Math.min(cfg.baseKm + round * cfg.incrKm, cfg.maxKm);
+      const expiresIn = Math.max(1, Math.ceil(cfg.windowSec - (elapsedSec % cfg.windowSec)));
+
+      // Outside the current-round radius → not eligible YET (will appear on a
+      // later rebroadcast as the radius grows).
+      if (distanceKm !== null && distanceKm > radiusKm) return null;
+
+      const priceKobo = Number(b.price_kobo || 0);
+      return {
+        booking_id: b.id,
+        booking_ref: b.booking_id,
+        customer_name: b.name,
+        customer_phone: b.phone,
+        service: b.service,
+        vehicle: `${b.vehicle_make || ""} ${b.vehicle_model || ""} ${b.vehicle_year || ""}`.trim(),
+        location: b.location,
+        address: b.address,
+        lat: bLat, lng: bLng,
+        notes: b.notes,
+        preferred_date: b.preferred_date,
+        preferred_time: b.preferred_time,
+        booking_fields: b.booking_fields || {},
+        price_kobo: priceKobo || null,
+        expected_payout_kobo: priceKobo ? payoutKobo(priceKobo) : null,
+        platform_fee_kobo: priceKobo ? platformFeeKobo(priceKobo) : null,
+        distance_km: distanceKm,
+        round,
+        radius_km: radiusKm,
+        window_seconds: cfg.windowSec,
+        expires_in_seconds: expiresIn,
+        created_at: b.created_at ? new Date(b.created_at).toISOString() : null,
+      };
+    })
+    .filter(Boolean) as any[];
+
+  // Nearest first; unknown distances last, newest first among those.
+  offers.sort((a, b) => {
+    if (a.distance_km === null && b.distance_km === null) return (b.created_at || "").localeCompare(a.created_at || "");
+    if (a.distance_km === null) return 1;
+    if (b.distance_km === null) return -1;
+    return a.distance_km - b.distance_km;
   });
 
-  return jsonResponse(200, { ok: true, offers, pro: { online: p.online, status: p.status } });
+  return jsonResponse(200, {
+    ok: true,
+    offers,
+    window_seconds: cfg.windowSec,
+    pro: { online: p.online, status: p.status },
+  });
 }
 
 /**
  * POST /api/pro/jobs/claim
  * Body: { booking_id: number }
  *
- * Race-safe claim: the first approved+online pro to POST wins. We use a
- * conditional INSERT with a NOT EXISTS guard so two concurrent claimers
- * cannot both create an accepted job for the same booking. On success we
- * flip bookings.status to 'confirmed' and stamp providerId/providerName.
+ * Race-safe assignment state machine (Open → Reserved → Assigned):
+ *   1. SELECT ... FOR UPDATE locks the booking row — concurrent claimers
+ *      queue behind the lock inside a single Postgres transaction.
+ *   2. Status flips to 'reserved' (reservation stamp: reserved_at/reserved_by).
+ *   3. Assignment verification re-checks no active job exists.
+ *   4. Only then: job row created + booking flips to 'confirmed' (Assigned).
+ * The losing claimer sees a non-pending status after the lock releases and
+ * receives 409 already_claimed — duplicate assignments are impossible.
+ *
+ * The winning assignment decision (distance, priority score, round) is
+ * written to the admin audit log for dispatch forensics.
  */
 async function claimJobHandler(event: HandlerEvent) {
   const p = await requirePro(event);
@@ -370,52 +448,116 @@ async function claimJobHandler(event: HandlerEvent) {
     return jsonResponse(400, { ok: false, error: "invalid_booking_id" });
   }
 
-  // Ensure booking exists and is still open.
-  const [b] = await db.select().from(schema.bookings).where(eq(schema.bookings.id, bookingId)).limit(1);
-  if (!b) return jsonResponse(404, { ok: false, error: "booking_not_found" });
-  if (b.status !== "pending") return jsonResponse(409, { ok: false, error: "booking_not_pending", status: b.status });
-
-  // Conditional insert: only if no other pro has an active claim yet.
-  // Postgres' INSERT ... SELECT ... WHERE NOT EXISTS is atomic within a single
-  // statement, so the loser sees rowCount=0 and gets a 409.
-  const now = new Date();
-  const inserted = await db.execute(sql`
-    INSERT INTO jobs (booking_id, mechanic_id, status, offered_at, accepted_at)
-    SELECT ${bookingId}, ${p.mechanicId}, 'accepted', ${now.toISOString()}, ${now.toISOString()}
-    WHERE NOT EXISTS (
-      SELECT 1 FROM jobs
-      WHERE booking_id = ${bookingId}
-        AND status IN ('accepted', 'en_route', 'started', 'completed')
-    )
-    RETURNING id
-  `);
-  const insertedRows = (inserted.rows || inserted) as any[];
-  if (!insertedRows.length) {
-    return jsonResponse(409, { ok: false, error: "already_claimed" });
-  }
-  const jobId = Number(insertedRows[0].id);
-
-  // Mirror to bookings row so the customer sees "confirmed" + which provider.
-  // Pull the pro's user row so we can stamp providerName without an extra join.
-  const [proUser] = await db
-    .select({ name: schema.users.name, phone: schema.users.phone })
+  // Pro identity + coords (outside the transaction — read-only).
+  const [proRow] = await db
+    .select({
+      name: schema.users.name,
+      lat: schema.mechanics.lat,
+      lng: schema.mechanics.lng,
+      rating: schema.mechanics.rating,
+      lastSeenAt: schema.mechanics.lastSeenAt,
+    })
     .from(schema.mechanics)
     .leftJoin(schema.users, eq(schema.users.id, schema.mechanics.userId))
     .where(eq(schema.mechanics.id, p.mechanicId))
     .limit(1);
-  await db
-    .update(schema.bookings)
-    .set({
-      status: "confirmed",
-      providerId: p.mechanicId,
-      providerName: proUser?.name || null,
-      updatedAt: now,
-    })
-    .where(eq(schema.bookings.id, bookingId));
+
+  const now = new Date();
+  let outcome: { err?: number; code?: string; status?: string; jobId?: number; bLat?: number | null; bLng?: number | null } = {};
+
+  await db.transaction(async (tx: any) => {
+    // ── Open? Lock the booking row. ──
+    const locked = await tx.execute(sql`
+      SELECT id, status, provider_id, lat, lng FROM bookings WHERE id = ${bookingId} FOR UPDATE
+    `);
+    const b = ((locked.rows || locked) as any[])[0];
+    if (!b) { outcome = { err: 404, code: "booking_not_found" }; return; }
+    if (b.status !== "pending" || b.provider_id) {
+      outcome = { err: 409, code: "already_claimed", status: b.status };
+      return;
+    }
+
+    // ── Reserved ──
+    await tx.execute(sql`
+      UPDATE bookings SET status = 'reserved', reserved_at = now(), reserved_by = ${p.mechanicId}, updated_at = now()
+      WHERE id = ${bookingId}
+    `);
+
+    // ── Assignment verification: no active job may exist. ──
+    const existing = await tx.execute(sql`
+      SELECT 1 FROM jobs
+      WHERE booking_id = ${bookingId}
+        AND status IN ('accepted', 'en_route', 'arrived', 'started', 'completed')
+      LIMIT 1
+    `);
+    if (((existing.rows || existing) as any[]).length) {
+      outcome = { err: 409, code: "already_claimed" };
+      throw new Error("rollback_already_claimed"); // roll the reservation back
+    }
+
+    // ── Assigned ──
+    const ins = await tx.execute(sql`
+      INSERT INTO jobs (booking_id, mechanic_id, status, offered_at, accepted_at)
+      VALUES (${bookingId}, ${p.mechanicId}, 'accepted', now(), now())
+      RETURNING id
+    `);
+    const jobId = Number(((ins.rows || ins) as any[])[0].id);
+    await tx.execute(sql`
+      UPDATE bookings SET status = 'confirmed', provider_id = ${p.mechanicId},
+             provider_name = ${proRow?.name || null}, updated_at = now()
+      WHERE id = ${bookingId}
+    `);
+    outcome = {
+      jobId,
+      bLat: b.lat != null ? Number(b.lat) : null,
+      bLng: b.lng != null ? Number(b.lng) : null,
+    };
+  }).catch((e: any) => {
+    if (String(e?.message || "") !== "rollback_already_claimed") throw e;
+  });
+
+  if (outcome.err) {
+    return jsonResponse(outcome.err, { ok: false, error: outcome.code, ...(outcome.status ? { status: outcome.status } : {}) });
+  }
+
+  // ── Priority-score audit trail (best-effort; never blocks the claim). ──
+  try {
+    const cfg = await dispatchConfig();
+    const proLat = proRow?.lat != null ? Number(proRow.lat) : null;
+    const proLng = proRow?.lng != null ? Number(proRow.lng) : null;
+    let distanceKm: number | null = null;
+    if (proLat !== null && proLng !== null && outcome.bLat != null && outcome.bLng != null) {
+      distanceKm = Number(haversineKm(proLat, proLng, outcome.bLat, outcome.bLng).toFixed(2));
+    }
+    const counts = await db
+      .select({ status: schema.jobs.status, c: sql<number>`count(*)::int` })
+      .from(schema.jobs).where(eq(schema.jobs.mechanicId, p.mechanicId)).groupBy(schema.jobs.status);
+    const st: Record<string, number> = {};
+    for (const r of counts as any[]) st[r.status] = Number(r.c);
+    const offered = (st.offered || 0) + (st.accepted || 0) + (st.declined || 0) + (st.completed || 0) + (st.cancelled || 0);
+    const acceptRate = offered ? ((st.accepted || 0) + (st.completed || 0)) / offered : 1;
+    const doneOrDropped = (st.completed || 0) + (st.cancelled || 0);
+    const completeRate = doneOrDropped ? (st.completed || 0) / doneOrDropped : 1;
+    const rating = Number(proRow?.rating || 0);
+    const minsSinceSeen = proRow?.lastSeenAt ? (Date.now() - new Date(proRow.lastSeenAt as any).getTime()) / 60000 : 999;
+    const activity = Math.max(0, 1 - minsSinceSeen / 60); // fades to 0 after 1h idle
+    const w = cfg.weights;
+    const distScore = distanceKm === null ? 0.5 : Math.max(0, 1 - Math.min(distanceKm, cfg.maxKm) / cfg.maxKm);
+    const score = Number((
+      w.distance * distScore + w.rating * (rating / 5) + w.acceptance * acceptRate +
+      w.completion * completeRate + w.activity * activity
+    ).toFixed(2));
+    await logAdminAction(event, { id: p.userId, email: p.user.email }, "dispatch.assign", String(bookingId), {
+      job_id: outcome.jobId, mechanic_id: p.mechanicId, distance_km: distanceKm, score,
+      components: { distance: distScore, rating, acceptance: Number(acceptRate.toFixed(2)), completion: Number(completeRate.toFixed(2)), activity: Number(activity.toFixed(2)) },
+    });
+  } catch (e) {
+    console.error("[pro/claim] score audit failed:", e);
+  }
 
   return jsonResponse(200, {
     ok: true,
-    job_id: jobId,
+    job_id: outcome.jobId,
     booking_id: bookingId,
     status: "accepted",
     accepted_at: now.toISOString(),

@@ -15,52 +15,28 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { api, colors } from "@/src/api";
-import { Vehicles as WebVehicles } from "@/src/services/website";
+import { colors } from "@/src/api";
+import { Vehicles as WebVehicles, Vehicle } from "@/src/services/website";
 
-// 2026-Q2 Phase 2a (bridge): FastAPI remains the primary source for the
-// emergency-rescue flow (it owns vehicle_ids, provider matching, kobo
-// pricing). On every successful create we ALSO best-effort mirror the row
-// into the website's Postgres (`/api/vehicles`) so the same garage shows up
-// on maxtonautoz.com /dashboard/vehicles. The mirror is fire-and-forget --
-// if it fails, the rescue flow keeps working uninterrupted.
-type Vehicle = {
-  vehicle_id: string;
-  year: number;
-  make: string;
-  model: string;
-  color: string;
-  plate: string;
-};
+// Postgres (Netlify) is the single source of truth for the customer garage —
+// the same rows power website /dashboard/vehicles AND booking vehicle
+// selection. Legacy FastAPI/Mongo mirroring has been retired.
 
 const COLOR_SWATCHES = ["#0A2540", "#D03A2D", "#3D8AE8", "#1E7A4A", "#6B6B72", "#F1F4F8"];
 
 export default function Vehicles() {
   const router = useRouter();
   const [list, setList] = useState<Vehicle[]>([]);
-  const [form, setForm] = useState({ make: "", model: "", year: "", color: "", plate: "" });
+  const [form, setForm] = useState({ make: "", model: "", year: "", color: "", plate: "", vin: "" });
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      // Session B.2b — FastAPI first (rescue-specific fields like `vehicle_id`,
-      // `year:int`), then Netlify Postgres normalized to the same shape as
-      // a fallback so the garage isn't empty when FastAPI is unreachable.
-      const [fastR, netR] = await Promise.all([
-        api.get("/vehicles").then((r) => (r.data?.vehicles || []) as Vehicle[]).catch(() => [] as Vehicle[]),
-        WebVehicles.list().catch(() => []),
-      ]);
-      const netNorm: Vehicle[] = netR.map((v: any) => ({
-        vehicle_id: v.id, make: v.make, model: v.model,
-        year: v.year_int || parseInt(v.year, 10) || 0, color: v.color || "—", plate: v.plate,
-      }));
-      // Prefer FastAPI; deduplicate by plate.
-      const combined = [...fastR];
-      const plates = new Set(fastR.map(x => (x.plate || "").toUpperCase()));
-      for (const v of netNorm) if (v.plate && !plates.has(v.plate.toUpperCase())) combined.push(v);
-      setList(combined);
+      const rows = await WebVehicles.list();
+      setList(Array.isArray(rows) ? rows : []);
     } catch {}
     setLoading(false);
     setRefreshing(false);
@@ -68,6 +44,19 @@ export default function Vehicles() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const startEdit = (v: Vehicle) => {
+    setEditingId(String(v.id));
+    const vinMatch = /VIN:\s*(\S+)/i.exec(v.notes || "");
+    setForm({
+      make: v.make || "", model: v.model || "", year: String(v.year || ""),
+      color: v.color || "", plate: v.plate || "", vin: vinMatch ? vinMatch[1] : "",
+    });
+  };
+  const cancelEdit = () => {
+    setEditingId(null);
+    setForm({ make: "", model: "", year: "", color: "", plate: "", vin: "" });
+  };
 
   const add = async () => {
     if (!form.make.trim() || !form.model.trim() || !form.year.trim() || !form.plate.trim()) {
@@ -81,35 +70,20 @@ export default function Vehicles() {
     }
     setSaving(true);
     try {
-      // Session B.2b post-hotfix: Netlify Postgres is now the primary source
-      // of truth for the customer garage. FastAPI/Mongo becomes a best-effort
-      // mirror so legacy rescue-booking flows still see the same vehicles.
-      // The APK could not authenticate against FastAPI (JWTs are Netlify-
-      // issued) — user report "Missing or malformed auth token" on Add.
-      await WebVehicles.create({
+      const payload = {
         make: form.make.trim(),
         model: form.model.trim(),
         year: String(yr),
         plate: form.plate.trim().toUpperCase(),
         color: form.color.trim() || "—",
-        notes: "",
-      });
-
-      // Best-effort mirror to FastAPI/Mongo — fire-and-forget. Any failure
-      // (auth, network, endpoint retirement) is silent because the primary
-      // write already succeeded on Postgres.
-      api.post("/vehicles", {
-        make: form.make.trim(),
-        model: form.model.trim(),
-        year: yr,
-        color: form.color.trim() || "—",
-        plate: form.plate.trim().toUpperCase(),
-      }).catch((err) => {
-        // eslint-disable-next-line no-console
-        console.log("[vehicles] FastAPI mirror skipped:", err?.message || err);
-      });
-
-      setForm({ make: "", model: "", year: "", color: "", plate: "" });
+        notes: form.vin.trim() ? `VIN: ${form.vin.trim().toUpperCase()}` : "",
+      };
+      if (editingId) {
+        await WebVehicles.update(editingId, payload);
+      } else {
+        await WebVehicles.create(payload);
+      }
+      cancelEdit();
       load();
     } catch (e: any) {
       const detail =
@@ -133,13 +107,8 @@ export default function Vehicles() {
           style: "destructive",
           onPress: async () => {
             try {
-              // Prefer Netlify Postgres (auth-aware). FastAPI mirror is fire-
-              // and-forget. `vehicle_id` here is the Netlify id (string) when
-              // the row came from Postgres, otherwise the legacy FastAPI id.
-              await WebVehicles.remove(String(v.vehicle_id)).catch(() =>
-                api.delete(`/vehicles/${v.vehicle_id}`),
-              );
-              api.delete(`/vehicles/${v.vehicle_id}`).catch(() => {});
+              await WebVehicles.remove(String(v.id));
+              if (editingId === String(v.id)) cancelEdit();
               load();
             } catch {
               Alert.alert("Error", "Could not remove vehicle.");
@@ -211,8 +180,8 @@ export default function Vehicles() {
             <View style={styles.list}>
               {list.map((v, i) => (
                 <View
-                  key={v.vehicle_id}
-                  testID={`vehicle-${v.vehicle_id}`}
+                  key={v.id}
+                  testID={`vehicle-${v.id}`}
                   style={[styles.row, i !== list.length - 1 && styles.rowDivider]}
                 >
                   <View style={styles.rowIcon}>
@@ -237,7 +206,16 @@ export default function Vehicles() {
                     </View>
                   </View>
                   <TouchableOpacity
-                    testID={`del-${v.vehicle_id}`}
+                    testID={`edit-${v.id}`}
+                    onPress={() => startEdit(v)}
+                    style={[styles.deleteBtn, { marginRight: 6 }]}
+                    activeOpacity={0.7}
+                    hitSlop={{ top: 10, right: 6, bottom: 10, left: 6 }}
+                  >
+                    <Ionicons name="create-outline" size={18} color={colors.primary} />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    testID={`del-${v.id}`}
                     onPress={() => confirmDelete(v)}
                     style={styles.deleteBtn}
                     activeOpacity={0.7}
@@ -250,7 +228,7 @@ export default function Vehicles() {
             </View>
           )}
 
-          <Text style={styles.sectionTitle}>ADD A VEHICLE</Text>
+          <Text style={styles.sectionTitle}>{editingId ? "EDIT VEHICLE" : "ADD A VEHICLE"}</Text>
           <View style={styles.outerWrap}>
             <View style={styles.formCard}>
               <View style={styles.fieldRow}>
@@ -328,6 +306,18 @@ export default function Vehicles() {
                 maxLength={12}
               />
 
+              <Text style={styles.label}>VIN (OPTIONAL)</Text>
+              <TextInput
+                testID="form-vin"
+                placeholder="1HGCM82633A004352"
+                placeholderTextColor={colors.textMuted}
+                style={[styles.input, styles.plateInput]}
+                value={form.vin}
+                onChangeText={(t) => setForm((s) => ({ ...s, vin: t.toUpperCase() }))}
+                autoCapitalize="characters"
+                maxLength={17}
+              />
+
               <TouchableOpacity
                 testID="add-vehicle-submit"
                 style={[styles.submitBtn, (saving || !form.make || !form.model || !form.year || !form.plate) && { opacity: 0.6 }]}
@@ -339,11 +329,16 @@ export default function Vehicles() {
                   <ActivityIndicator color={colors.onPrimary} />
                 ) : (
                   <>
-                    <Ionicons name="add" size={20} color={colors.onPrimary} />
-                    <Text style={styles.submitText}>Add vehicle</Text>
+                    <Ionicons name={editingId ? "checkmark" : "add"} size={20} color={colors.onPrimary} />
+                    <Text style={styles.submitText}>{editingId ? "Save changes" : "Add vehicle"}</Text>
                   </>
                 )}
               </TouchableOpacity>
+              {editingId ? (
+                <TouchableOpacity onPress={cancelEdit} style={{ alignItems: "center", marginTop: 12 }} activeOpacity={0.7}>
+                  <Text style={{ color: colors.textDim, fontSize: 13, fontWeight: "700" }}>Cancel editing</Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
           </View>
 
