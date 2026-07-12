@@ -515,6 +515,27 @@ export type ProJob = {
   price_kobo: number | null; expected_payout_kobo: number; platform_fee_kobo: number;
 };
 
+export type ProAvailableOffer = {
+  booking_id: number;
+  booking_ref: string;
+  customer_name: string;
+  customer_phone: string;
+  service: string;
+  vehicle: string;
+  location: string;
+  address: string | null;
+  lat: number | null; lng: number | null;
+  notes: string;
+  preferred_date: string;
+  preferred_time: string;
+  booking_fields: Record<string, string>;
+  price_kobo: number | null;
+  expected_payout_kobo: number | null;
+  platform_fee_kobo: number | null;
+  distance_km: number | null;
+  created_at: string | null;
+};
+
 export const Pro = {
   async me(): Promise<ProSummary> {
     const r = await websiteApi.get<ProSummary>("/pro/me");
@@ -533,6 +554,19 @@ export const Pro = {
   async jobs(status?: string): Promise<ProJob[]> {
     const r = await websiteApi.get<{ ok: true; jobs: ProJob[] }>("/pro/jobs", { params: status ? { status } : {} });
     return r.data.jobs;
+  },
+  async availableJobs(): Promise<{ offers: ProAvailableOffer[]; reason?: string; online: boolean; status: string }> {
+    const r = await websiteApi.get<{ ok: true; offers: ProAvailableOffer[]; reason?: string; pro?: { online: boolean; status: string } }>("/pro/jobs/available");
+    return {
+      offers: r.data.offers || [],
+      reason: r.data.reason,
+      online: !!r.data.pro?.online,
+      status: r.data.pro?.status || "",
+    };
+  },
+  async claimJob(bookingId: number): Promise<{ job_id: number; booking_id: number; status: string; accepted_at: string }> {
+    const r = await websiteApi.post<{ ok: true; job_id: number; booking_id: number; status: string; accepted_at: string }>("/pro/jobs/claim", { booking_id: bookingId });
+    return { job_id: r.data.job_id, booking_id: r.data.booking_id, status: r.data.status, accepted_at: r.data.accepted_at };
   },
   async jobAction(jobId: number, action: "accept" | "decline" | "en_route" | "arrived" | "start" | "complete" | "cancel", reason?: string): Promise<{ status: string }> {
     const r = await websiteApi.post<{ ok: true; status: string }>(`/pro/jobs/${jobId}/action`, { action, reason });

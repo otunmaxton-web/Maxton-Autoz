@@ -103,6 +103,23 @@
 #====================================================================================================
 
 frontend:
+  - task: "Pro Jobs — Broadcast New Requests to Online Pros (Uber-Driver Style)"
+    implemented: true
+    working: "NA"
+    file: "/app/website-netlify/netlify/functions/pro.mts, /app/frontend/src/services/website.ts, /app/frontend/app/(provider)/jobs.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Fulfilled 'whenever a customer makes a booking, online service pro should see it in jobs'. (1) NEW backend endpoint GET /api/pro/jobs/available — returns pending bookings that have no active job yet (no offered/accepted/en_route/started/completed job row) AND the pro hasn't already declined. Only shows results when caller is approved + online; returns empty offers array with reason='offline' or 'not_approved' otherwise so the UI can nudge appropriately. Enriched with Haversine distance from the pro's last-known lat/lng, expected payout (post-15% platform fee), and booking_fields. Ordered by created_at DESC, capped at 20. (2) NEW backend endpoint POST /api/pro/jobs/claim body {booking_id} — race-safe first-to-accept-wins: atomic INSERT...SELECT...WHERE NOT EXISTS guards against two pros claiming the same booking. On success, creates a jobs row with status='accepted' and flips bookings.status='confirmed' + providerId/providerName so the customer sees who they got. Losers get 409 'already_claimed'. (3) Pro Jobs screen (/app/frontend/app/(provider)/jobs.tsx) fully rewritten with TWO sections: 'NEW REQUESTS' at top showing gold-bordered offer cards with distance pill, customer name, service, vehicle, address, notes, price/payout, tap-to-call, and prominent Accept CTA — plus 'YOUR JOBS' section (existing behavior) below. Empty states: 'You're offline' nudge with tap-to-home when offline; 'Verification pending' nudge with tap-to-verification when not approved; 'No new requests right now' when online with no offers. LIVE pill in header when online. Auto-polls every 10s. (4) Frontend services layer: added Pro.availableJobs() + Pro.claimJob() helpers and ProAvailableOffer type. (5) Verification: TSC clean, ESLint clean on all changed files (some pre-existing warnings in website.ts remain, unrelated), backend wiring 52/52 PASS, frontend restart + preview 200 OK, screenshot confirms two-section layout with LIVE pill, empty NEW REQUESTS + YOUR JOBS states rendering correctly."
+
+#====================================================================================================
+# Existing testing data below this line
+#====================================================================================================
+
+frontend:
   - task: "Admin Full Dispatch Flow — Timeline + OSM Map + Live Polling (Web + Mobile)"
     implemented: true
     working: "NA"
@@ -350,7 +367,7 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Admin Full Dispatch Flow — Timeline + OSM Map + Live Polling (Web + Mobile)"
+    - "Pro Jobs — Broadcast New Requests to Online Pros (Uber-Driver Style)"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"

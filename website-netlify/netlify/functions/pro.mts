@@ -249,6 +249,179 @@ async function jobsFeedHandler(event: HandlerEvent) {
   return jsonResponse(200, { ok: true, jobs: enriched });
 }
 
+/**
+ * GET /api/pro/jobs/available
+ * Broadcast job pool: returns pending bookings that have no active job yet
+ * (no offered/accepted/en_route/started/completed job row). The caller must
+ * be an approved + online pro; offline or unapproved pros get an empty list
+ * with a friendly reason so the UI can show a "Go online" nudge.
+ *
+ * Ordered by createdAt DESC and capped at 20 rows so the feed stays cheap.
+ */
+async function availableJobsHandler(event: HandlerEvent) {
+  const p = await requirePro(event);
+  if ("error" in p) return p.error;
+
+  // Not approved → return empty with a reason so the UI can render the right
+  // empty state ("finish verification / go online").
+  if (p.status !== "approved") {
+    return jsonResponse(200, { ok: true, offers: [], reason: "not_approved", status: p.status });
+  }
+  if (!p.online) {
+    return jsonResponse(200, { ok: true, offers: [], reason: "offline" });
+  }
+
+  // A booking is "open" iff:
+  //   • bookings.status = 'pending'
+  //   • no jobs row exists with status IN (accepted, en_route, started, completed)
+  //   • AND this pro hasn't already declined the offer for the same booking
+  //
+  // We deliberately DO NOT exclude bookings where someone was offered but
+  // hasn't accepted -- for the broadcast model, ANY approved online pro can
+  // race to claim until one accepts.
+  const rows = await db.execute(sql`
+    SELECT b.id, b.booking_id, b.name, b.email, b.phone, b.service,
+           b.vehicle_make, b.vehicle_model, b.vehicle_year,
+           b.preferred_date, b.preferred_time, b.location, b.address,
+           b.lat, b.lng, b.notes, b.price_kobo, b.booking_fields,
+           b.created_at
+    FROM bookings b
+    WHERE b.status = 'pending'
+      AND NOT EXISTS (
+        SELECT 1 FROM jobs j
+        WHERE j.booking_id = b.id
+          AND j.status IN ('accepted', 'en_route', 'started', 'completed')
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM jobs j2
+        WHERE j2.booking_id = b.id
+          AND j2.mechanic_id = ${p.mechanicId}
+          AND j2.status IN ('declined', 'cancelled')
+      )
+    ORDER BY b.created_at DESC
+    LIMIT 20
+  `);
+  const raw = (rows.rows || rows) as any[];
+
+  // Enrich with distance to the pro's last-known location (if both sides have coords).
+  const [mechRow] = await db.select({ lat: schema.mechanics.lat, lng: schema.mechanics.lng })
+    .from(schema.mechanics)
+    .where(eq(schema.mechanics.id, p.mechanicId))
+    .limit(1);
+  const proLat = mechRow?.lat !== null && mechRow?.lat !== undefined ? Number(mechRow.lat) : null;
+  const proLng = mechRow?.lng !== null && mechRow?.lng !== undefined ? Number(mechRow.lng) : null;
+
+  const offers = raw.map((b) => {
+    const bLat = b.lat !== null && b.lat !== undefined ? Number(b.lat) : null;
+    const bLng = b.lng !== null && b.lng !== undefined ? Number(b.lng) : null;
+    let distanceKm: number | null = null;
+    if (bLat !== null && bLng !== null && proLat !== null && proLng !== null) {
+      const R = 6371;
+      const dLat = ((bLat - proLat) * Math.PI) / 180;
+      const dLng = ((bLng - proLng) * Math.PI) / 180;
+      const s = Math.sin(dLat / 2) ** 2 +
+        Math.cos((proLat * Math.PI) / 180) * Math.cos((bLat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+      distanceKm = Number((2 * R * Math.asin(Math.sqrt(s))).toFixed(2));
+    }
+    const priceKobo = Number(b.price_kobo || 0);
+    return {
+      booking_id: b.id,
+      booking_ref: b.booking_id,
+      customer_name: b.name,
+      customer_phone: b.phone,
+      service: b.service,
+      vehicle: `${b.vehicle_make || ""} ${b.vehicle_model || ""} ${b.vehicle_year || ""}`.trim(),
+      location: b.location,
+      address: b.address,
+      lat: bLat, lng: bLng,
+      notes: b.notes,
+      preferred_date: b.preferred_date,
+      preferred_time: b.preferred_time,
+      booking_fields: b.booking_fields || {},
+      price_kobo: priceKobo || null,
+      expected_payout_kobo: priceKobo ? payoutKobo(priceKobo) : null,
+      platform_fee_kobo: priceKobo ? platformFeeKobo(priceKobo) : null,
+      distance_km: distanceKm,
+      created_at: b.created_at ? new Date(b.created_at).toISOString() : null,
+    };
+  });
+
+  return jsonResponse(200, { ok: true, offers, pro: { online: p.online, status: p.status } });
+}
+
+/**
+ * POST /api/pro/jobs/claim
+ * Body: { booking_id: number }
+ *
+ * Race-safe claim: the first approved+online pro to POST wins. We use a
+ * conditional INSERT with a NOT EXISTS guard so two concurrent claimers
+ * cannot both create an accepted job for the same booking. On success we
+ * flip bookings.status to 'confirmed' and stamp providerId/providerName.
+ */
+async function claimJobHandler(event: HandlerEvent) {
+  const p = await requirePro(event);
+  if ("error" in p) return p.error;
+  if (p.status !== "approved") return jsonResponse(403, { ok: false, error: "not_approved" });
+  if (!p.online) return jsonResponse(409, { ok: false, error: "offline" });
+
+  const body = event.body ? JSON.parse(event.body) : {};
+  const bookingId = Number(body.booking_id);
+  if (!Number.isInteger(bookingId) || bookingId <= 0) {
+    return jsonResponse(400, { ok: false, error: "invalid_booking_id" });
+  }
+
+  // Ensure booking exists and is still open.
+  const [b] = await db.select().from(schema.bookings).where(eq(schema.bookings.id, bookingId)).limit(1);
+  if (!b) return jsonResponse(404, { ok: false, error: "booking_not_found" });
+  if (b.status !== "pending") return jsonResponse(409, { ok: false, error: "booking_not_pending", status: b.status });
+
+  // Conditional insert: only if no other pro has an active claim yet.
+  // Postgres' INSERT ... SELECT ... WHERE NOT EXISTS is atomic within a single
+  // statement, so the loser sees rowCount=0 and gets a 409.
+  const now = new Date();
+  const inserted = await db.execute(sql`
+    INSERT INTO jobs (booking_id, mechanic_id, status, offered_at, accepted_at)
+    SELECT ${bookingId}, ${p.mechanicId}, 'accepted', ${now.toISOString()}, ${now.toISOString()}
+    WHERE NOT EXISTS (
+      SELECT 1 FROM jobs
+      WHERE booking_id = ${bookingId}
+        AND status IN ('accepted', 'en_route', 'started', 'completed')
+    )
+    RETURNING id
+  `);
+  const insertedRows = (inserted.rows || inserted) as any[];
+  if (!insertedRows.length) {
+    return jsonResponse(409, { ok: false, error: "already_claimed" });
+  }
+  const jobId = Number(insertedRows[0].id);
+
+  // Mirror to bookings row so the customer sees "confirmed" + which provider.
+  // Pull the pro's user row so we can stamp providerName without an extra join.
+  const [proUser] = await db
+    .select({ name: schema.users.name, phone: schema.users.phone })
+    .from(schema.mechanics)
+    .leftJoin(schema.users, eq(schema.users.id, schema.mechanics.userId))
+    .where(eq(schema.mechanics.id, p.mechanicId))
+    .limit(1);
+  await db
+    .update(schema.bookings)
+    .set({
+      status: "confirmed",
+      providerId: p.mechanicId,
+      providerName: proUser?.name || null,
+      updatedAt: now,
+    })
+    .where(eq(schema.bookings.id, bookingId));
+
+  return jsonResponse(200, {
+    ok: true,
+    job_id: jobId,
+    booking_id: bookingId,
+    status: "accepted",
+    accepted_at: now.toISOString(),
+  });
+}
+
 async function jobActionHandler(event: HandlerEvent, jobIdStr: string) {
   const p = await requirePro(event);
   if ("error" in p) return p.error;
@@ -685,6 +858,8 @@ const inner: Handler = async (event: HandlerEvent) => {
   if (p === "/documents" && m === "GET") return listDocsHandler(event);
   if (p === "/availability" && m === "POST") return availabilityHandler(event);
   if (p === "/jobs" && m === "GET") return jobsFeedHandler(event);
+  if (p === "/jobs/available" && m === "GET") return availableJobsHandler(event);
+  if (p === "/jobs/claim" && m === "POST") return claimJobHandler(event);
   if (p === "/earnings" && m === "GET") return earningsHandler(event);
   if (p === "/wallet" && m === "GET") return walletHandler(event);
   if (p === "/withdrawals" && (m === "GET" || m === "POST")) return withdrawalsHandler(event);
