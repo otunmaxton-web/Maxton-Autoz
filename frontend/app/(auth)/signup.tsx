@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, KeyboardAvoidingView, Platform, ScrollView } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
@@ -9,6 +9,7 @@ import { colors, gradients } from "@/src/api";
 
 export default function Signup() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ role?: string }>();
   const { signUp } = useAuth();
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -18,8 +19,18 @@ export default function Signup() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPwd, setShowPwd] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
-  const [role, setRole] = useState<"customer" | "provider">("customer");
+  const initialRole: "customer" | "provider" =
+    params?.role === "provider" ? "provider" : "customer";
+  const [role, setRole] = useState<"customer" | "provider">(initialRole);
   const [busy, setBusy] = useState(false);
+
+  // Sync role toggle when the "Continue as ..." param changes.
+  useEffect(() => {
+    if (params?.role === "provider" || params?.role === "customer") {
+      setRole(params.role);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params?.role]);
 
   // Derived full name (saved to backend)
   const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();

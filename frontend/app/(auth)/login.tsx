@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -12,13 +12,25 @@ import { Mechanics } from "@/src/services/website";
 
 export default function Login() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ role?: string }>();
   const { signIn, signInGoogle, refresh } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPwd, setShowPwd] = useState(false);
-  const [role, setRole] = useState<"customer" | "provider">("customer");
+  const initialRole: "customer" | "provider" =
+    params?.role === "provider" ? "provider" : "customer";
+  const [role, setRole] = useState<"customer" | "provider">(initialRole);
   const [busy, setBusy] = useState(false);
   const [emailError, setEmailError] = useState("");
+
+  // Keep the role in sync when the query param changes (e.g. user taps
+  // "Continue as Service Pro" then navigates back and taps Customer).
+  useEffect(() => {
+    if (params?.role === "provider" || params?.role === "customer") {
+      setRole(params.role);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params?.role]);
 
   // Handle OAuth redirect (web)
   useEffect(() => {
