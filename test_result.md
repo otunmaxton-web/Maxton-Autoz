@@ -426,3 +426,5 @@ User directive: restore a clean, professional admin dashboard on the current sta
 ### Verification (local)
 - 68/68 function wiring tests pass; `tsc --noEmit` clean; `next build` clean — all 16 /admin routes compile; `next start` smoke: all admin pages 200.
 - NOTE: new endpoints/pages appear on maxtonautoz.com ONLY AFTER the user deploys (migration auto-applies on deploy). Local env has no Postgres.
+
+## 2026-06 (fork): CRITICAL PRODUCTION FIXES — tested iteration_24.json: 11/11 PASS (1 import bug found+fixed by testing agent, verified). See memory/PRD.md for full change list. New functions NOT live until Netlify deploy.

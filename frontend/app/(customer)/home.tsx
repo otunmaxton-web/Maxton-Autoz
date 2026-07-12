@@ -207,7 +207,9 @@ export default function Home() {
 
   const goCategory = (slug: string) => {
     if (isComingSoon(slug)) {
-      Alert.alert("Coming soon", "This service will be available in a future release.");
+      const msg = "This service will be available in a future release.";
+      if (Platform.OS === "web") window.alert(`Coming soon\n\n${msg}`);
+      else Alert.alert("Coming soon", msg);
       return;
     }
     router.push({ pathname: "/(customer)/services/[slug]", params: { slug } });

@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, RefreshControl, Alert, ActivityIndicator } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, RefreshControl, Alert, ActivityIndicator, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -98,36 +98,36 @@ export default function History() {
   };
 
   const confirmCancel = (b: Booking) => {
-    Alert.alert(
-      "Cancel this request?",
-      "Cancellation may incur a 30% service charge.",
-      [
-        { text: "Keep Request", style: "cancel" },
-        {
-          text: "Continue Cancellation",
-          style: "destructive",
-          onPress: async () => {
-            setCancelling(b.booking_id);
-            try {
-              const res = await WebBookings.cancel(b.booking_id);
-              const fee = Number(res?.fee_kobo || 0);
-              Alert.alert(
-                "Request cancelled",
-                fee > 0
-                  ? `A ${formatPrice(fee)} cancellation charge applies because a professional was already assigned.`
-                  : "Your request has been cancelled at no charge.",
-              );
-              setTimeline((m) => { const { [b.booking_id]: _gone, ...rest } = m; return rest; });
-              await load();
-            } catch (e: any) {
-              Alert.alert("Could not cancel", e?.response?.data?.error || "Try again in a moment.");
-            } finally {
-              setCancelling(null);
-            }
-          },
-        },
-      ],
-    );
+    const warning = "Cancellation may incur a 30% service charge.";
+    const doCancel = async () => {
+      setCancelling(b.booking_id);
+      try {
+        const res = await WebBookings.cancel(b.booking_id);
+        const fee = Number(res?.fee_kobo || 0);
+        const msg = fee > 0
+          ? `A ${formatPrice(fee)} cancellation charge applies because a professional was already assigned.`
+          : "Your request has been cancelled at no charge.";
+        if (Platform.OS === "web") window.alert(`Request cancelled\n\n${msg}`);
+        else Alert.alert("Request cancelled", msg);
+        setTimeline((m) => { const { [b.booking_id]: _gone, ...rest } = m; return rest; });
+        await load();
+      } catch (e: any) {
+        const err = e?.response?.data?.error || "Try again in a moment.";
+        if (Platform.OS === "web") window.alert(`Could not cancel\n\n${err}`);
+        else Alert.alert("Could not cancel", err);
+      } finally {
+        setCancelling(null);
+      }
+    };
+    if (Platform.OS === "web") {
+      // RN-web Alert.alert with buttons is a no-op — use a native confirm.
+      if (window.confirm(`Cancel this request?\n\n${warning}`)) doCancel();
+      return;
+    }
+    Alert.alert("Cancel this request?", warning, [
+      { text: "Keep Request", style: "cancel" },
+      { text: "Continue Cancellation", style: "destructive", onPress: doCancel },
+    ]);
   };
 
   const filtered = useMemo(() => {
