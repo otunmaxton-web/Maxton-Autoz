@@ -1,4 +1,5 @@
 import type { Handler, HandlerEvent } from "@netlify/functions";
+import { eq } from "drizzle-orm";
 import {
   authResponse, bcryptComparePassword, clearRateLimit, db, schema, getClientIp, getUserByEmail,
   header, isValidEmail, jsonResponse, methodNotAllowed, normalizeEmail, parseBody, preflightOk,
@@ -21,11 +22,30 @@ const inner: Handler = async (event: HandlerEvent) => {
   const limit = await rateLimit(key, 10, 15 * 60);
   if (!limit.ok) return jsonResponse(429, { ok: false, error: "rate_limited", retry_after: limit.retryAfterSeconds });
 
-  const user = await getUserByEmail(email);
+  let user = await getUserByEmail(email);
   if (!user) return jsonResponse(401, { ok: false, error: "invalid_credentials" });
 
   const ok = await bcryptComparePassword(password, user.passwordHash);
   if (!ok) return jsonResponse(401, { ok: false, error: "invalid_credentials" });
+
+  // SELF-HEAL: if this is the configured ADMIN_EMAIL and the DB role got
+  // corrupted (e.g. accidentally demoted to "mechanic" or "user" by the old
+  // Pro-toggle bug in mobile Login), promote them back to admin AFTER
+  // password verification succeeds. This is safe because:
+  //  1. We only reach here if bcrypt matched the admin password.
+  //  2. Only the account whose email exactly matches the ADMIN_EMAIL env
+  //     is ever touched — no other user can be silently escalated.
+  //  3. Idempotent: no-op if role is already "admin".
+  const adminEmail = normalizeEmail(process.env.ADMIN_EMAIL || "admin@maxtonautoz.com");
+  if (email === adminEmail && user.role !== "admin") {
+    try {
+      await db.update(schema.users).set({ role: "admin" }).where(eq(schema.users.id, user.id));
+      console.warn(`[auth] SELF-HEAL: restored role=admin for ${email} (was role=${user.role})`);
+      user = { ...user, role: "admin" };
+    } catch (err) {
+      console.error("[auth] SELF-HEAL failed", err);
+    }
+  }
 
   const tokens = await issueTokenPair(user);
   await setRefreshTokenHash(user.id, tokens.refreshTokenHash);
